@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 
+#include "board/board.h"
 #include "pr/basemap.h"
 #include "pr/settings.h"
 #include "pr/traffic.h"
@@ -31,6 +32,8 @@ struct State {
 
     uint16_t* frame = nullptr;                    // what is on the display
     bool testPattern = false;                     // show the panel test image instead of the interface
+    board::LcdConfig lcd;                         // panel adjustments in use
+    bool lcdChanged = false;                      // the display task must apply `lcd`
 };
 
 State& state();
@@ -39,6 +42,8 @@ const char* version();
 
 // Stores the settings a little later, so that a burst of changes costs one write.
 void settingsTouched();
+// Stores them now if a change is waiting (before a restart). Call with the mutex held.
+void settingsFlush();
 // Applies the Wi-Fi list in State to the radio and to flash.
 void wifiListChanged();
 // Applies settings changed from outside the interface (console, phone).

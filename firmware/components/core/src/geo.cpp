@@ -11,8 +11,11 @@ double clampLat(double lat) { return std::max(-85.0, std::min(85.0, lat)); }
 }  // namespace
 
 double wrap180(double d) {
-    while (d > 180.0) d -= 360.0;
-    while (d < -180.0) d += 360.0;
+    if (d >= -180.0 && d <= 180.0) return d;  // the usual case, exact
+    if (!std::isfinite(d)) return 0;
+    d = std::fmod(d, 360.0);  // never loops, whatever the input
+    if (d > 180.0) d -= 360.0;
+    else if (d < -180.0) d += 360.0;
     return d;
 }
 
@@ -22,6 +25,14 @@ double distanceKm(const LatLon& a, const LatLon& b) {
     const double s1 = std::sin(dlat / 2), s2 = std::sin(dlon / 2);
     const double h = s1 * s1 + std::cos(la) * std::cos(lb) * s2 * s2;
     return 2.0 * 6371.0 * std::asin(std::min(1.0, std::sqrt(h)));
+}
+
+bool routePlausible(const LatLon& origin, const LatLon& dest, const LatLon& aircraft) {
+    const double direct = distanceKm(origin, dest);
+    const double via = distanceKm(origin, aircraft) + distanceKm(aircraft, dest);
+    // Real flights do not follow the great circle exactly (airways, weather,
+    // closed airspace, holding near the airport): allow a quarter more plus 400 km.
+    return via <= direct * 1.25 + 400.0;
 }
 
 LatLon advance(const LatLon& p, double trackDeg, double km) {

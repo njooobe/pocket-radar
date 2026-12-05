@@ -52,6 +52,9 @@ bool fetchRoute(const char* callsign, pr::Route& out);
 // Plain HTTPS GET into a reusable buffer; keeps one connection per session.
 class HttpSession {
 public:
+    // `bodyCap`: the largest answer accepted. The buffer is taken from the
+    // external RAM at the first request.
+    explicit HttpSession(size_t bodyCap) : wanted_(bodyCap) {}
     ~HttpSession();
     // Returns the HTTP status (0 on transport errors). The body is NUL-terminated.
     int get(const char* url, const char*& body, size_t& len);
@@ -60,6 +63,7 @@ private:
     void close();
     void* client_ = nullptr;
     char* buf_ = nullptr;
+    size_t wanted_;
     size_t cap_ = 0, len_ = 0;
     bool overflow_ = false;
     friend struct HttpEvents;

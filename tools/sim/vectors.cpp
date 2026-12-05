@@ -68,7 +68,15 @@ std::string build() {
     std::strcpy(route.toName, "Paris");
     std::strcpy(route.airline, "ITA Airways");
     route.state = Route::State::Known;
+    route.hasAirports = true;
+    route.fromPos = {41.80028, 12.23889};
+    route.toPos = {49.00972, 2.54778};
     o << "  \"route\": {\"found\": true, \"callsign\": \"ITY064\", \"from\": \"FCO\", \"to\": \"CDG\", "
+         "\"fromName\": \"Rome\", \"toName\": \"Paris\", \"airline\": \"ITA Airways\", "
+         "\"fromLat\": 41.80028, \"fromLon\": 12.23889, \"toLat\": 49.00972, \"toLon\": 2.54778, \"bytes\": \""
+      << hex(buf, proto::encodeRoute(route, buf)) << "\"},\n";
+    route.hasAirports = false;
+    o << "  \"routeNoAirports\": {\"found\": true, \"callsign\": \"ITY064\", \"from\": \"FCO\", \"to\": \"CDG\", "
          "\"fromName\": \"Rome\", \"toName\": \"Paris\", \"airline\": \"ITA Airways\", \"bytes\": \""
       << hex(buf, proto::encodeRoute(route, buf)) << "\"},\n";
 

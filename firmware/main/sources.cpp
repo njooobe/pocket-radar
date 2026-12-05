@@ -2,6 +2,7 @@
 //
 // Rule: use the Wi-Fi when it works, because it costs the phone nothing;
 // otherwise ask the phone, if one is connected.
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -39,16 +40,17 @@ void serveRoutes() {
     RouteRequest req;
     while (xQueueReceive(s_routeQueue, &req, 0) == pdTRUE) {
         pr::Route route;
-        bool answered = false;
-        if (net::wifiState().connected) {
-            answered = net::fetchRoute(req.callsign, route);
+        // Same rule as for the aircraft: the Wi-Fi while it works, otherwise the phone.
+        if (wifiUsable() && net::fetchRoute(req.callsign, route)) {
+            std::lock_guard<std::mutex> lock(state().mutex);
+            state().routes.put(route);
         } else if (blePhoneReady()) {
             bleRequestRoute(req.callsign);  // the answer arrives later, from the phone
-            continue;
+        } else {
+            // Nobody to ask: forget it, the interface asks again while the flight is selected.
+            std::lock_guard<std::mutex> lock(state().mutex);
+            state().routes.forget(req.callsign);
         }
-        std::lock_guard<std::mutex> lock(state().mutex);
-        if (answered) state().routes.put(route);
-        else state().routes.forget(req.callsign);  // could not ask: try again at the next selection
     }
 }
 
@@ -64,6 +66,15 @@ void fetchOnce() {
     static std::vector<net::TrafficItem> items;
     const uint32_t t0 = nowMs();
     const bool ok = net::fetchTraffic(center, int(std::ceil(radiusKm / pr::kKmPerNm)), items);
+    if (ok && items.size() > size_t(pr::Traffic::kMax)) {
+        // More than the table holds: keep the nearest. (The query is a circle
+        // around the screen, so the first to go are outside the picture anyway.)
+        const auto nearer = [&](const net::TrafficItem& a, const net::TrafficItem& b) {
+            return pr::distanceKm(center, a.aircraft.pos) < pr::distanceKm(center, b.aircraft.pos);
+        };
+        std::nth_element(items.begin(), items.begin() + pr::Traffic::kMax, items.end(), nearer);
+        items.resize(pr::Traffic::kMax);
+    }
     if (!ok) {
         if (s_wifiFailures < 100) s_wifiFailures = s_wifiFailures + 1;
         s_wifiDataOk = false;
@@ -112,7 +123,7 @@ void task(void*) {
         }
         if (!displayOn) continue;  // nobody is looking: save power and data
         // While the phone is feeding us, only probe the Wi-Fi now and then.
-        if (s_wifiFailures >= kWifiFailuresBeforePhone && periodMs < 30000) periodMs = 30000;
+        if (s_wifiFailures >= kWifiFailuresBeforePhone && blePhoneReady() && periodMs < 30000) periodMs = 30000;
 
         const uint32_t now = nowMs();
         if (s_kick || lastFetch == 0 || now - lastFetch >= periodMs) {

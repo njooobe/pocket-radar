@@ -23,7 +23,8 @@ constexpr uint32_t kSaveDelayMs = 3000;
 
 State* s_state = nullptr;
 bool s_powerOff = false;
-uint32_t s_settingsDirtyMs = 0;            // 0 = nothing to save
+bool s_settingsDirty = false;              // a change is waiting to be stored
+uint32_t s_settingsDirtyMs = 0;            // when the latest change was made
 
 // What the interface asks the rest of the firmware to do. Called with the
 // state mutex held, so nothing here may block.
@@ -99,9 +100,14 @@ void uiTask(void*) {
             }
             show = st.ui->displayOn() || st.testPattern;
 
-            if (s_settingsDirtyMs && (now - s_settingsDirtyMs > kSaveDelayMs || s_powerOff)) {
-                storage::saveSettings(st.settings);
-                s_settingsDirtyMs = 0;
+            // `now` was read before the keys were handled, so the change can be
+            // newer than it: compare as signed, or the wait would be skipped.
+            if (s_settingsDirty && (int32_t(now - s_settingsDirtyMs) > int32_t(kSaveDelayMs) || s_powerOff)) {
+                settingsFlush();
+            }
+            if (st.lcdChanged) {  // from the console: applied here, between two frames
+                st.lcdChanged = false;
+                board::displayApply(st.lcd);
             }
         }
 
@@ -131,13 +137,20 @@ const char* version() {
 }
 
 void settingsTouched() {
-    s_settingsDirtyMs = nowMs() | 1;
+    s_settingsDirtyMs = nowMs();
+    s_settingsDirty = true;
+}
+
+void settingsFlush() {
+    if (!s_settingsDirty) return;
+    storage::saveSettings(state().settings);
+    s_settingsDirty = false;
 }
 
 void settingsApplied() {
     State& st = state();
     st.ui->invalidate();
-    board::backlightSet(st.settings.brightness);
+    if (st.ui->displayOn()) board::backlightSet(st.settings.brightness);  // not over a sleeping panel
     net::clockSetTimezone(st.settings.timezone);
     settingsTouched();
     sourcesViewChanged();
@@ -162,10 +175,10 @@ extern "C" void app_main(void) {
     st.wifiCount = storage::loadWifi(st.wifi, storage::kMaxWifi);
 
     // Display first, so that something is visible while the rest starts.
-    board::LcdConfig lcd = board::lcdDefaults();
-    storage::loadBlob("lcd", &lcd, sizeof lcd);
+    st.lcd = board::lcdDefaults();
+    storage::loadBlob("lcd", &st.lcd, sizeof st.lcd);
     board::backlightInit();
-    board::displayInit(lcd);
+    board::displayInit(st.lcd);
     board::buttonsInit();
     board::batteryInit();
 

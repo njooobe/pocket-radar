@@ -15,6 +15,8 @@ void powerOff() {
     backlightSet(0);
     displaySleep();
     backlightOffForSleep();
+    // The panel stays deselected while we sleep: a floating CS would let noise in.
+    gpio_hold_en(gpio_num_t(CONFIG_PR_LCD_PIN_CS));
 
     const gpio_num_t ok = gpio_num_t(CONFIG_PR_BTN_PIN_OK);
     // Wait for the key to be released, or the device would wake up at once.

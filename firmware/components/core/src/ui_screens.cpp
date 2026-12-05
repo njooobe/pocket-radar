@@ -175,7 +175,7 @@ void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
         fb.hline(0, H - kStripH, W, kAmber);
         fb.text(4, H - 15, sel->label(buf, sizeof buf), kWhite, kFontBold);
         const Route* r = routes_.find(sel->callsign);
-        if (r && r->state == Route::State::Known) {
+        if (r && r->state == Route::State::Known && r->fits(sel->pos)) {
             char route[12];
             std::snprintf(route, sizeof route, "%s > %s", r->from, r->to);
             fb.text(W - 4, H - 15, route, kDim, kFontRegular, Align::Right);
@@ -202,7 +202,7 @@ void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
     }
 
     drawBanner(fb, st);
-    if (toastUntil_ && nowMs <= toastUntil_) {
+    if (toastUntil_ && int32_t(nowMs - toastUntil_) <= 0) {
         const int w = Canvas::textWidth(toast_) + 12;
         fb.fillRect((W - w) / 2, H - 42, w, 14, kBar);
         fb.text(W / 2, H - 32, toast_, kText, kFontRegular, Align::Center);
@@ -255,7 +255,8 @@ void Ui::drawDetail(Canvas& fb) {
     fb.hline(6, 36, W - 12, kAmber);
 
     const Route* r = routes_.find(a->callsign);
-    if (r && r->state == Route::State::Known) {
+    // A route the aircraft cannot be flying (an old entry in the database) is not shown.
+    if (r && r->state == Route::State::Known && r->fits(a->pos)) {
         fb.text(6, 57, r->from, kAmber, kFontRegular, Align::Left, 2);
         fb.text(W - 6, 57, r->to, kAmber, kFontRegular, Align::Right, 2);
         fb.hline(53, 51, 20, kDim);

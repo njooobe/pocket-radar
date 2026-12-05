@@ -114,6 +114,15 @@ object AdsbApi {
         val from = origin?.optString("iata_code").orEmpty()
         val to = destination?.optString("iata_code").orEmpty()
         if (from.isEmpty() || to.isEmpty()) return RouteInfo(callsign, found = false)
+        val coordinates = listOf(
+            origin?.optDouble("latitude"), origin?.optDouble("longitude"),
+            destination?.optDouble("latitude"), destination?.optDouble("longitude"),
+        )
+        val airports = if (coordinates.all { it != null && !it.isNaN() }) {
+            RouteInfo.Airports(coordinates[0]!!, coordinates[1]!!, coordinates[2]!!, coordinates[3]!!)
+        } else {
+            null
+        }
         return RouteInfo(
             callsign = callsign,
             found = true,
@@ -122,6 +131,7 @@ object AdsbApi {
             fromName = origin?.optString("municipality").orEmpty(),
             toName = destination?.optString("municipality").orEmpty(),
             airline = route?.optJSONObject("airline")?.optString("name").orEmpty(),
+            airports = airports,
         )
     }
 }

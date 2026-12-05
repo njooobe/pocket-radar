@@ -109,6 +109,8 @@ private:
     bool havePhonePos_ = false;
     LatLon phonePos_;
     uint32_t lastKeyMs_ = 0;
+    uint32_t nowMs_ = 0;           // time of the latest key or frame
+    uint32_t lastRouteAskMs_ = 0;  // limits how often a missing route is asked again
     uint32_t toastUntil_ = 0;
     char toast_[24] = {};
 

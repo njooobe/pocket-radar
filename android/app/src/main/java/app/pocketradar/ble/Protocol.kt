@@ -102,7 +102,11 @@ data class RouteInfo(
     val fromName: String = "",
     val toName: String = "",
     val airline: String = "",
-)
+    /** Where the two airports are: lets the device discard a route the aircraft cannot be flying. */
+    val airports: Airports? = null,
+) {
+    data class Airports(val fromLat: Double, val fromLon: Double, val toLat: Double, val toLon: Double)
+}
 
 data class AircraftReport(
     val hex: Int,
@@ -218,10 +222,16 @@ fun encodeLocation(lat: Double, lon: Double): ByteArray =
 
 fun encodeConfigGet(): ByteArray = byteArrayOf(Proto.CONFIG_GET.toByte())
 
-fun encodeRoute(r: RouteInfo): ByteArray =
-    buffer(66).put(Proto.ROUTE.toByte()).put((if (r.found) 1 else 0).toByte())
+fun encodeRoute(r: RouteInfo): ByteArray {
+    val airports = r.airports.takeIf { r.found }
+    val flags = (if (r.found) 1 else 0) or (if (airports != null) 2 else 0)
+    return buffer(82).put(Proto.ROUTE.toByte()).put(flags.toByte())
         .put(textField(r.callsign, 8)).put(textField(r.from, 4)).put(textField(r.to, 4))
-        .put(textField(r.fromName, 16)).put(textField(r.toName, 16)).put(textField(r.airline, 16)).array()
+        .put(textField(r.fromName, 16)).put(textField(r.toName, 16)).put(textField(r.airline, 16))
+        .putInt(e5(airports?.fromLat ?: 0.0)).putInt(e5(airports?.fromLon ?: 0.0))
+        .putInt(e5(airports?.toLat ?: 0.0)).putInt(e5(airports?.toLon ?: 0.0))
+        .array()
+}
 
 fun encodeAircraft(a: AircraftReport): ByteArray {
     var field = a.hex and 0xFFFFFF

@@ -56,7 +56,7 @@ void backlightOffForSleep() {
     // The PWM stops in deep sleep and the pin would float: park it at the
     // level that keeps the light off and hold it there.
     const gpio_num_t pin = gpio_num_t(CONFIG_PR_LCD_PIN_BL);
-    ledc_stop(kMode, kChannel, kActiveLow ? 1 : 0);
+    ledc_stop(kMode, kChannel, 0);  // "off": the pin matrix inverts it for an active-low light
     gpio_hold_en(pin);
     s_ready = false;
 }

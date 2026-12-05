@@ -18,6 +18,10 @@ double wrap180(double degrees);
 double distanceKm(const LatLon& a, const LatLon& b);
 // Moves `p` by `km` along `trackDeg` (clockwise from north).
 LatLon advance(const LatLon& p, double trackDeg, double km);
+// Can an aircraft seen at `aircraft` be flying from `origin` to `dest`? The
+// route databases are keyed by callsign and sometimes hold an old route: one
+// that would need a long detour through the aircraft's position is rejected.
+bool routePlausible(const LatLon& origin, const LatLon& dest, const LatLon& aircraft);
 
 // Local equirectangular projection centred on a point. It is linear in both
 // axes, which keeps tile rendering cheap, and is accurate enough for the

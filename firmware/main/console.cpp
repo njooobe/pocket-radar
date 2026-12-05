@@ -32,7 +32,7 @@ const char kHelp[] =
     "  zoom <0..5>\n"
     "  set <brightness|timeout|refresh|units|filter> <valore>\n"
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
-    "  lcd test | bgr | rgb | invert | flip | offset <x> <y> | save\n"
+    "  lcd test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget                  dimentica i telefoni abbinati\n"
     "  log <none|error|warn|info|debug>\n"
     "  reset settings              riporta le impostazioni ai valori iniziali\n"
@@ -154,18 +154,13 @@ void cmdWifi(int argc, char** argv) {
 }
 
 void cmdLcd(int argc, char** argv) {
-    static board::LcdConfig cfg;
-    static bool loaded = false;
-    if (!loaded) {
-        cfg = board::lcdDefaults();
-        storage::loadBlob("lcd", &cfg, sizeof cfg);
-        loaded = true;
-    }
+    State& st = state();
+    std::lock_guard<std::mutex> lock(st.mutex);
+    board::LcdConfig& cfg = st.lcd;
     const char* sub = argc >= 2 ? argv[1] : "";
     if (!strcmp(sub, "test")) {
-        std::lock_guard<std::mutex> lock(state().mutex);
-        state().testPattern = !state().testPattern;
-        state().ui->invalidate();
+        st.testPattern = !st.testPattern;
+        st.ui->invalidate();
     } else if (!strcmp(sub, "bgr")) cfg.bgr = true;
     else if (!strcmp(sub, "rgb")) cfg.bgr = false;
     else if (!strcmp(sub, "invert")) cfg.invert = !cfg.invert;
@@ -173,13 +168,15 @@ void cmdLcd(int argc, char** argv) {
     else if (!strcmp(sub, "offset") && argc >= 4) {
         cfg.offsetX = int8_t(atoi(argv[2]));
         cfg.offsetY = int8_t(atoi(argv[3]));
+    } else if (!strcmp(sub, "reset")) {
+        cfg = board::lcdDefaults();
     } else if (!strcmp(sub, "save")) {
         storage::saveBlob("lcd", &cfg, sizeof cfg);
         printf("salvato\n");
     }
-    board::displayApply(cfg);
+    st.lcdChanged = true;  // the display task applies it: only that task talks to the panel
     printf("lcd: %s invert=%d flip=%d offset=%d,%d%s\n", cfg.bgr ? "bgr" : "rgb", cfg.invert, cfg.flip,
-           cfg.offsetX, cfg.offsetY, state().testPattern ? " (immagine di prova)" : "");
+           cfg.offsetX, cfg.offsetY, st.testPattern ? " (immagine di prova)" : "");
 }
 
 void cmdSet(int argc, char** argv) {
@@ -266,6 +263,10 @@ void run(int argc, char** argv) {
         settingsApplied();
         printf("ok\n");
     } else if (!strcmp(cmd, "reboot")) {
+        {
+            std::lock_guard<std::mutex> lock(st.mutex);
+            settingsFlush();  // a change made in the last seconds must not be lost
+        }
         printf("riavvio\n");
         fflush(stdout);
         vTaskDelay(pdMS_TO_TICKS(100));

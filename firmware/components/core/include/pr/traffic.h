@@ -28,7 +28,7 @@ struct Aircraft {
 
 class Traffic {
 public:
-    static constexpr int kMax = 400;
+    static constexpr int kMax = 800;  // the widest view over the busiest airspace is 600-1000
     static constexpr float kMaxCoastSec = 90;  // stop extrapolating after this long
 
     void clear();
@@ -62,8 +62,15 @@ struct Route {
     char fromName[17] = {};  // city names
     char toName[17] = {};
     char airline[17] = {};
+    bool hasAirports = false;  // fromPos and toPos are known
+    LatLon fromPos, toPos;
+    // False when the aircraft is nowhere near this route: the entry is stale.
+    bool fits(const LatLon& aircraft) const {
+        return !hasAirports || routePlausible(fromPos, toPos, aircraft);
+    }
     enum class State : uint8_t { Unknown, Pending, Known, NotFound } state = State::Unknown;
     uint32_t stamp = 0;      // for least-recently-used eviction
+    uint32_t askedAtMs = 0;  // when a Pending entry was requested
 };
 
 class RouteCache {
@@ -72,7 +79,10 @@ public:
 
     const Route* find(const char* callsign);
     // Marks a callsign as requested. Returns false if it was already known or pending.
-    bool markPending(const char* callsign);
+    bool markPending(const char* callsign, uint32_t nowMs);
+    // Forgets the requests that got no answer in `timeoutMs`: the request or the
+    // answer was lost on the way, and the next look at that flight asks again.
+    void expirePending(uint32_t nowMs, uint32_t timeoutMs);
     void put(const Route& route);  // state must be Known or NotFound
     // Drops an entry, so that the next selection asks again (the lookup could not be done).
     void forget(const char* callsign);

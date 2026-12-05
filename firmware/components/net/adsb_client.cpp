@@ -25,8 +25,13 @@ constexpr int kProviderCount = sizeof(kProviders) / sizeof(kProviders[0]);
 constexpr int kFailuresBeforeSwitch = 3;
 constexpr int kMaxRadiusNm = 250;  // limit of the services
 
-HttpSession s_traffic[kProviderCount];
-HttpSession s_routes;
+// The widest view over busy airspace is over 600 aircraft at about 500 bytes
+// each (measured: 310 KB around New York on an evening); leave room for the peaks.
+constexpr size_t kTrafficBodyCap = 1536 * 1024;
+constexpr size_t kRouteBodyCap = 16 * 1024;
+
+HttpSession s_traffic[kProviderCount] = {HttpSession(kTrafficBodyCap), HttpSession(kTrafficBodyCap)};
+HttpSession s_routes(kRouteBodyCap);
 int s_provider = 0;
 int s_failures = 0;
 

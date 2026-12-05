@@ -14,6 +14,8 @@ namespace pr {
 
 namespace {
 constexpr int kMenuItems = 5;  // place, screen, filter, info, power off
+constexpr uint32_t kRouteTimeoutMs = 15000;  // an unanswered route request is dropped after this
+constexpr uint32_t kRouteRetryMs = 5000;     // and a missing route is asked again at most this often
 constexpr uint8_t kBrightnessSteps[] = {30, 70, 100};
 }  // namespace
 
@@ -114,7 +116,10 @@ const Aircraft* Ui::current() const {
 void Ui::select(uint32_t hex) {
     sel_ = hex;
     const Aircraft* a = current();
-    if (a && a->callsign[0] && routes_.markPending(a->callsign)) host_.requestRoute(a->callsign);
+    if (a && a->callsign[0] && routes_.markPending(a->callsign, nowMs_)) {
+        lastRouteAskMs_ = nowMs_;
+        host_.requestRoute(a->callsign);
+    }
 }
 
 void Ui::cycle(int dir, bool onlyVisible) {
@@ -183,6 +188,7 @@ void Ui::menuAction() {
 }
 
 void Ui::key(Key k, uint32_t nowMs) {
+    nowMs_ = nowMs;
     lastKeyMs_ = nowMs;
     if (asleep_) {  // the first press only wakes the display
         asleep_ = false;
@@ -237,6 +243,7 @@ void Ui::key(Key k, uint32_t nowMs) {
 // --------------------------------------------------------------- frame ------
 
 void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
+    nowMs_ = nowMs;
     phoneConnected_ = st.phoneConnected;
     if (lastKeyMs_ == 0) lastKeyMs_ = nowMs ? nowMs : 1;
     if (asleep_ && st.passkey) {  // pairing must be visible
@@ -261,7 +268,18 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     } else if (screen_ == Screen::Detail) {
         screen_ = Screen::Map;
     }
-    if (toastUntil_ && nowMs > toastUntil_) toastUntil_ = 0;
+    if (toastUntil_ && int32_t(nowMs - toastUntil_) > 0) toastUntil_ = 0;
+
+    // A route request can get lost (no link at that moment, a busy queue): give
+    // up waiting after a while and ask again while the flight is still selected.
+    routes_.expirePending(nowMs, kRouteTimeoutMs);
+    if (const Aircraft* a = current()) {
+        if (a->callsign[0] && !routes_.find(a->callsign) && uint32_t(nowMs - lastRouteAskMs_) > kRouteRetryMs &&
+            routes_.markPending(a->callsign, nowMs)) {
+            lastRouteAskMs_ = nowMs;
+            host_.requestRoute(a->callsign);
+        }
+    }
 
     fb.resetClip();
     if (st.passkey) {

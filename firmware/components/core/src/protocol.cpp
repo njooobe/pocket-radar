@@ -195,21 +195,27 @@ bool decodeRouteReq(const uint8_t* msg, size_t len, char callsign[9]) {
 }
 
 size_t encodeRoute(const Route& r, uint8_t* out) {
+    const bool known = r.state == Route::State::Known;
     out[0] = uint8_t(Msg::Route);
-    out[1] = r.state == Route::State::Known ? 1 : 0;
+    out[1] = uint8_t((known ? 1 : 0) | (known && r.hasAirports ? 2 : 0));
     putText(out + 2, r.callsign, 8);
     putText(out + 10, r.from, 4);
     putText(out + 14, r.to, 4);
     putText(out + 18, r.fromName, 16);
     putText(out + 34, r.toName, 16);
     putText(out + 50, r.airline, 16);
+    const bool pos = out[1] & 2;
+    put32(out + 66, pos ? uint32_t(e5(r.fromPos.lat)) : 0);
+    put32(out + 70, pos ? uint32_t(e5(r.fromPos.lon)) : 0);
+    put32(out + 74, pos ? uint32_t(e5(r.toPos.lat)) : 0);
+    put32(out + 78, pos ? uint32_t(e5(r.toPos.lon)) : 0);
     return kRouteMsgSize;
 }
 
 bool decodeRoute(const uint8_t* msg, size_t len, Route& r) {
-    if (len < kRouteMsgSize || msg[0] != uint8_t(Msg::Route)) return false;
+    if (len < kRouteMsgBase || msg[0] != uint8_t(Msg::Route)) return false;
     r = Route();
-    r.state = msg[1] ? Route::State::Known : Route::State::NotFound;
+    r.state = (msg[1] & 1) ? Route::State::Known : Route::State::NotFound;
     getText(msg + 2, r.callsign, 8);
     char iata[5];
     getText(msg + 10, iata, 4);
@@ -221,6 +227,11 @@ bool decodeRoute(const uint8_t* msg, size_t len, Route& r) {
     getText(msg + 18, r.fromName, 16);
     getText(msg + 34, r.toName, 16);
     getText(msg + 50, r.airline, 16);
+    if ((msg[1] & 2) && len >= kRouteMsgSize) {
+        r.fromPos = {int32_t(get32(msg + 66)) / 1e5, int32_t(get32(msg + 70)) / 1e5};
+        r.toPos = {int32_t(get32(msg + 74)) / 1e5, int32_t(get32(msg + 78)) / 1e5};
+        r.hasAirports = true;
+    }
     return true;
 }
 

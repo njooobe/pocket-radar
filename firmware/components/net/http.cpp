@@ -11,8 +11,7 @@ namespace net {
 
 namespace {
 constexpr char TAG[] = "http";
-constexpr size_t kBodyCap = 512 * 1024;       // with PSRAM
-constexpr size_t kBodyCapSmall = 96 * 1024;   // without
+constexpr size_t kBodyCapSmall = 96 * 1024;   // without PSRAM
 }  // namespace
 
 struct HttpEvents {
@@ -44,16 +43,19 @@ int HttpSession::get(const char* url, const char*& body, size_t& len) {
     body = "";
     len = 0;
     if (!buf_) {
-        buf_ = static_cast<char*>(heap_caps_malloc(kBodyCap, MALLOC_CAP_SPIRAM));
-        cap_ = kBodyCap;
+        buf_ = static_cast<char*>(heap_caps_malloc(wanted_, MALLOC_CAP_SPIRAM));
+        cap_ = wanted_;
         if (!buf_) {
-            buf_ = static_cast<char*>(malloc(kBodyCapSmall));
-            cap_ = kBodyCapSmall;
+            cap_ = wanted_ < kBodyCapSmall ? wanted_ : kBodyCapSmall;
+            buf_ = static_cast<char*>(malloc(cap_));
         }
         if (!buf_) return 0;
     }
-    // A kept-alive connection may have been closed by the server: retry once on a fresh one.
-    for (int attempt = 0; attempt < 2; ++attempt) {
+    // A kept-alive connection may have been closed by the server: retry once on
+    // a fresh one. A connection that was fresh already gets no second try, or
+    // every stall would cost twice the timeout.
+    const int attempts = client_ ? 2 : 1;
+    for (int attempt = 0; attempt < attempts; ++attempt) {
         if (!client_) {
             esp_http_client_config_t cfg = {};
             cfg.url = url;
@@ -83,7 +85,7 @@ int HttpSession::get(const char* url, const char*& body, size_t& len) {
             len = len_;
             return esp_http_client_get_status_code(h);
         }
-        ESP_LOGW(TAG, "GET failed (%s)%s", esp_err_to_name(err), attempt == 0 ? ", reconnecting" : "");
+        ESP_LOGW(TAG, "GET failed (%s)%s", esp_err_to_name(err), attempt + 1 < attempts ? ", reconnecting" : "");
         close();
     }
     return 0;

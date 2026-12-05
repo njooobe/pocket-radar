@@ -95,13 +95,23 @@ Aereo (44 byte):
 
 | Offset | Tipo | Contenuto |
 |---|---|---|
-| 1 | u8 | 1 = tratta trovata, 0 = sconosciuta |
+| 1 | u8 | bit 0: tratta trovata; bit 1: le coordinate degli aeroporti sono valide |
 | 2 | 8 | nominativo |
 | 10 | 4 | aeroporto di partenza, codice IATA |
 | 14 | 4 | aeroporto di arrivo, codice IATA |
 | 18 | 16 | città di partenza |
 | 34 | 16 | città di arrivo |
 | 50 | 16 | compagnia |
+| 66 | i32 | latitudine dell'aeroporto di partenza |
+| 70 | i32 | longitudine dell'aeroporto di partenza |
+| 74 | i32 | latitudine dell'aeroporto di arrivo |
+| 78 | i32 | longitudine dell'aeroporto di arrivo |
+
+Le coordinate servono al dispositivo per scartare le tratte impossibili: gli
+archivi sono indicizzati per nominativo e a volte riportano una tratta vecchia.
+Se l'aereo non può trovarsi tra i due aeroporti (deviazione oltre il 25 % più
+400 km) la tratta non viene mostrata. Un messaggio che si ferma al byte 65 è
+accettato come tratta senza coordinate.
 
 **`0x04` ConfigSet** — dal byte 1 in poi, impostazioni in formato TLV (vedi sotto).
 Il dispositivo le applica, le salva e risponde con Config.

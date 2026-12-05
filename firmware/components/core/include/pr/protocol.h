@@ -112,7 +112,8 @@ bool decodeView(const uint8_t* msg, size_t len, ViewMsg& v);
 size_t encodeRouteReq(const char* callsign, uint8_t* out);
 bool decodeRouteReq(const uint8_t* msg, size_t len, char callsign[9]);
 
-constexpr size_t kRouteMsgSize = 1 + 1 + 8 + 4 + 4 + 16 + 16 + 16;
+constexpr size_t kRouteMsgBase = 1 + 1 + 8 + 4 + 4 + 16 + 16 + 16;  // without the airports' coordinates
+constexpr size_t kRouteMsgSize = kRouteMsgBase + 4 * 4;
 size_t encodeRoute(const Route& r, uint8_t* out);
 bool decodeRoute(const uint8_t* msg, size_t len, Route& r);
 

@@ -102,6 +102,7 @@ LcdConfig lcdDefaults() {
 }
 
 void displayInit(const LcdConfig& cfg) {
+    gpio_hold_dis(gpio_num_t(CONFIG_PR_LCD_PIN_CS));  // it was held high through the power-off sleep
     s_cfg = cfg;
 
     gpio_config_t io = {};

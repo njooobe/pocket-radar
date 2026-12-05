@@ -176,9 +176,19 @@ def fetch_route(callsign: str) -> bytes:
     fr = route.get("flightroute") or {}
     origin, dest = fr.get("origin") or {}, fr.get("destination") or {}
     found = bool(origin.get("iata_code") and dest.get("iata_code"))
-    return (bytes([ROUTE, 1 if found else 0]) + text(callsign, 8) + text(origin.get("iata_code", ""), 4) +
-            text(dest.get("iata_code", ""), 4) + text(origin.get("municipality", "").upper(), 16) +
-            text(dest.get("municipality", "").upper(), 16) + text((fr.get("airline") or {}).get("name", ""), 16))
+    coords = [origin.get("latitude"), origin.get("longitude"), dest.get("latitude"), dest.get("longitude")]
+    return route_message(callsign, found, origin.get("iata_code", ""), dest.get("iata_code", ""),
+                         origin.get("municipality", "").upper(), dest.get("municipality", "").upper(),
+                         (fr.get("airline") or {}).get("name", ""), coords)
+
+
+def route_message(callsign, found, origin, dest, origin_city, dest_city, airline, coords=None) -> bytes:
+    """coords: [from lat, from lon, to lat, to lon], or None when the airports' positions are not known."""
+    has_coords = bool(found and coords and all(isinstance(c, (int, float)) for c in coords))
+    flags = (1 if found else 0) | (2 if has_coords else 0)
+    tail = struct.pack("<4i", *(e5(c) for c in coords)) if has_coords else bytes(16)
+    return (bytes([ROUTE, flags]) + text(callsign, 8) + text(origin, 4) + text(dest, 4) +
+            text(origin_city, 16) + text(dest_city, 16) + text(airline, 16) + tail)
 
 
 # -------------------------------------------------------- pairing (BlueZ) ----
@@ -384,8 +394,11 @@ def self_test(path: str) -> int:
         "hello": struct.pack("<BBIh", HELLO, 1, v["hello"]["unixTime"], v["hello"]["tzOffsetMin"]).hex(),
     }
     r = v["route"]
-    checks["route"] = (bytes([ROUTE, 1]) + text(r["callsign"], 8) + text(r["from"], 4) + text(r["to"], 4) +
-                       text(r["fromName"], 16) + text(r["toName"], 16) + text(r["airline"], 16)).hex()
+    checks["route"] = route_message(r["callsign"], True, r["from"], r["to"], r["fromName"], r["toName"], r["airline"],
+                                    [r["fromLat"], r["fromLon"], r["toLat"], r["toLon"]]).hex()
+    r = v["routeNoAirports"]
+    checks["routeNoAirports"] = route_message(r["callsign"], True, r["from"], r["to"], r["fromName"], r["toName"],
+                                              r["airline"]).hex()
     failed = [name for name, got in checks.items() if got != v[name]["bytes"]]
     lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", bytes.fromhex(v["view"]["bytes"]), 1)
     if (lat, lon, radius, refresh, flags) != (e5(v["view"]["lat"]), e5(v["view"]["lon"]), 66, 8, 3):

@@ -1,6 +1,7 @@
 #include "pr/adsb_json.h"
 
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 
 namespace pr {
@@ -200,6 +201,13 @@ void trimRight(char* s) {
 }
 
 // Returns true when the object carried a position.
+// The services are run by volunteers and the numbers come from the aircraft
+// themselves: whatever arrives is brought into a range the rest can rely on.
+double clampNum(double v, double lo, double hi) {
+    if (!(v >= lo)) return lo;  // also catches NaN
+    return v > hi ? hi : v;
+}
+
 bool parseOne(JsonCursor& c, Aircraft& a, float& ageSec) {
     if (!c.beginObject()) return false;
     char key[24];
@@ -231,7 +239,7 @@ bool parseOne(JsonCursor& c, Aircraft& a, float& ageSec) {
         } else if (!std::strcmp(key, "alt_baro")) {
             if (c.isNumber()) {
                 c.readNumber(v);
-                a.altFt = int32_t(v);
+                a.altFt = int32_t(clampNum(v, -5000, 200000));
                 hasBaro = true;
             } else {
                 c.skipValue();  // "ground"
@@ -241,39 +249,41 @@ bool parseOne(JsonCursor& c, Aircraft& a, float& ageSec) {
             }
         } else if (!std::strcmp(key, "alt_geom") && c.isNumber()) {
             c.readNumber(v);
-            if (!hasBaro) a.altFt = int32_t(v);
+            if (!hasBaro) a.altFt = int32_t(clampNum(v, -5000, 200000));
         } else if (!std::strcmp(key, "gs") && c.isNumber()) {
             c.readNumber(v);
-            a.gsKt = float(v);
+            a.gsKt = float(clampNum(v, 0, 5000));
         } else if (!std::strcmp(key, "track") && c.isNumber()) {
             c.readNumber(v);
-            a.trackDeg = float(v);
+            a.trackDeg = float(clampNum(v, 0, 360));
             a.hasTrack = true;
         } else if (!std::strcmp(key, "true_heading") && c.isNumber()) {
             c.readNumber(v);
             if (!a.hasTrack) {
-                a.trackDeg = float(v);
+                a.trackDeg = float(clampNum(v, 0, 360));
                 a.hasTrack = true;
             }
         } else if (!std::strcmp(key, "baro_rate") && c.isNumber()) {
             c.readNumber(v);
-            a.vrateFpm = int16_t(v);
+            a.vrateFpm = int16_t(clampNum(v, -32000, 32000));
             hasBaroRate = true;
         } else if (!std::strcmp(key, "geom_rate") && c.isNumber()) {
             c.readNumber(v);
-            if (!hasBaroRate) a.vrateFpm = int16_t(v);
+            if (!hasBaroRate) a.vrateFpm = int16_t(clampNum(v, -32000, 32000));
         } else if (!std::strcmp(key, "category")) {
             c.readString(tmp, sizeof tmp);
             a.category = uint8_t(std::strtoul(tmp, nullptr, 16));
         } else if (!std::strcmp(key, "seen_pos") && c.isNumber()) {
             c.readNumber(v);
-            ageSec = float(v);
+            ageSec = float(clampNum(v, 0, 3600));
         } else {
             c.skipValue();
         }
         if (!c.ok()) return false;
     }
-    return hasLat && hasLon && a.hex != 0;
+    // A position that is not on Earth is no position (and must not reach the map maths).
+    const bool onEarth = std::fabs(a.pos.lat) <= 90.0 && std::fabs(a.pos.lon) <= 180.0;
+    return hasLat && hasLon && onEarth && a.hex != 0;
 }
 
 }  // namespace
@@ -319,24 +329,30 @@ int parseAircraftJson(const char* text, size_t len, AircraftFn fn, void* ctx) {
 
 namespace {
 
-void parseAirport(JsonCursor& c, char* iata, size_t iataCap, char* city, size_t cityCap) {
-    if (!c.beginObject()) return;
+// Returns true when the airport's coordinates were present.
+bool parseAirport(JsonCursor& c, char* iata, size_t iataCap, char* city, size_t cityCap, LatLon& pos) {
+    if (!c.beginObject()) return false;
     char key[24];
+    bool hasLat = false, hasLon = false;
     while (c.nextKey(key, sizeof key)) {
         if (!std::strcmp(key, "iata_code") && c.isString()) c.readString(iata, iataCap);
         else if (!std::strcmp(key, "municipality") && c.isString()) c.readString(city, cityCap);
+        else if (!std::strcmp(key, "latitude") && c.isNumber()) hasLat = c.readNumber(pos.lat);
+        else if (!std::strcmp(key, "longitude") && c.isNumber()) hasLon = c.readNumber(pos.lon);
         else c.skipValue();
     }
+    return hasLat && hasLon;
 }
 
 void parseFlightRoute(JsonCursor& c, Route& out) {
     if (!c.beginObject()) return;
     char key[24];
+    bool fromOk = false, toOk = false;
     while (c.nextKey(key, sizeof key)) {
         if (!std::strcmp(key, "origin") && c.isObject()) {
-            parseAirport(c, out.from, sizeof out.from, out.fromName, sizeof out.fromName);
+            fromOk = parseAirport(c, out.from, sizeof out.from, out.fromName, sizeof out.fromName, out.fromPos);
         } else if (!std::strcmp(key, "destination") && c.isObject()) {
-            parseAirport(c, out.to, sizeof out.to, out.toName, sizeof out.toName);
+            toOk = parseAirport(c, out.to, sizeof out.to, out.toName, sizeof out.toName, out.toPos);
         } else if (!std::strcmp(key, "airline") && c.isObject()) {
             if (!c.beginObject()) return;
             char k2[24];
@@ -348,6 +364,7 @@ void parseFlightRoute(JsonCursor& c, Route& out) {
             c.skipValue();
         }
     }
+    out.hasAirports = fromOk && toOk;
 }
 
 }  // namespace

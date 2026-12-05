@@ -40,6 +40,11 @@ static void testGeo() {
     CHECK_NEAR(distanceKm(rome, milan), 477, 3);
     CHECK_NEAR(wrap180(190), -170, 1e-9);
     CHECK_NEAR(wrap180(-190), 170, 1e-9);
+    CHECK_NEAR(wrap180(180), 180, 0);
+    CHECK_NEAR(wrap180(725), 5, 1e-9);
+    CHECK(std::fabs(wrap180(1e300)) <= 180);   // used to loop forever
+    CHECK(std::fabs(wrap180(-1e30)) <= 180);
+    CHECK(wrap180(std::nan("")) == 0);
 
     // One hour at 480 kt due east is 480 NM.
     const LatLon moved = advance(rome, 90, 480 * kKmPerNm);
@@ -177,6 +182,17 @@ static void testJson() {
     CHECK(parseAircraftJson(longName, std::strlen(longName), collect, &got) == 1);
     CHECK(got.list.size() == 1 && !std::strcmp(got.list[0].reg, "ABCDEFGH"));
 
+    // Numbers out of any sensible range are tamed, positions off the Earth dropped.
+    const char wild[] = R"({"ac":[
+      {"hex":"1","lat":1e30,"lon":2},
+      {"hex":"2","lat":45,"lon":181},
+      {"hex":"3","lat":45,"lon":9,"gs":1e30,"track":-1e9,"alt_baro":1e12,"baro_rate":-1e9,"seen_pos":1e9}]})";
+    got.list.clear();
+    CHECK(parseAircraftJson(wild, std::strlen(wild), collect, &got) == 1);
+    CHECK(got.list.size() == 1 && got.list[0].hex == 3);
+    CHECK(got.list[0].gsKt <= 5000 && got.list[0].trackDeg >= 0 && got.list[0].trackDeg <= 360);
+    CHECK(got.list[0].altFt == 200000 && got.list[0].vrateFpm == -32000);
+
     const char route[] = R"({"response":{"flightroute":{"callsign":"RYR4LK","airline":{"name":"Ryanair","icao":"RYR"},
       "origin":{"iata_code":"VIE","municipality":"Vienna","name":"Vienna International Airport"},
       "destination":{"iata_code":"FCO","municipality":"Rome","latitude":41.8}}}})";
@@ -187,6 +203,30 @@ static void testJson() {
     CHECK(!std::strcmp(r.from, "VIE") && !std::strcmp(r.to, "FCO"));
     CHECK(!std::strcmp(r.fromName, "Vienna") && !std::strcmp(r.toName, "Rome"));
     CHECK(!std::strcmp(r.airline, "Ryanair"));
+    CHECK(!r.hasAirports);  // this answer gives only one coordinate per airport
+    CHECK(r.fits({0, 0}));  // without coordinates nothing can be ruled out
+
+    // The route database is keyed by callsign and can be out of date: an
+    // aircraft over Rome is not flying from Dublin to Killarney.
+    const char stale[] = R"({"response":{"flightroute":{"callsign":"RYR2NN",
+      "origin":{"iata_code":"DUB","municipality":"Dublin","latitude":53.4213,"longitude":-6.27007},
+      "destination":{"iata_code":"KIR","municipality":"Killarney","latitude":52.1809,"longitude":-9.52378}}}})";
+    Route old;
+    CHECK(parseRouteJson(stale, std::strlen(stale), old));
+    CHECK(old.state == Route::State::Known && old.hasAirports);
+    CHECK_NEAR(old.fromPos.lat, 53.4213, 1e-6);
+    CHECK_NEAR(old.toPos.lon, -9.52378, 1e-6);
+    CHECK(!old.fits({41.65, 11.43}));  // over the sea west of Rome
+    CHECK(old.fits({52.8, -8.0}));     // between the two
+
+    const LatLon fco{41.8003, 12.2389}, cdg{49.0097, 2.5479}, jfk{40.6413, -73.7781};
+    CHECK(routePlausible(fco, cdg, {41.9, 12.3}));    // just departed
+    CHECK(routePlausible(fco, cdg, {45.5, 7.5}));     // over the Alps
+    CHECK(routePlausible(fco, cdg, {48.0, 6.5}));     // arriving from the east
+    CHECK(!routePlausible(fco, cdg, {52.5, 13.4}));   // Berlin is not on the way
+    CHECK(routePlausible(fco, jfk, {55.0, -30.0}));   // the northern Atlantic track
+    CHECK(!routePlausible(fco, jfk, {25.0, 55.0}));   // Dubai
+    CHECK(routePlausible(fco, fco, {42.5, 12.0}));    // a local flight back to the same airport
 
     const char unknown[] = R"({"response":"unknown callsign"})";
     Route u;
@@ -244,9 +284,17 @@ static void testTraffic() {
 
     RouteCache rc;
     CHECK(rc.find("AAA1") == nullptr);
-    CHECK(rc.markPending("AAA1"));
-    CHECK(!rc.markPending("AAA1"));
+    CHECK(rc.markPending("AAA1", 1000));
+    CHECK(!rc.markPending("AAA1", 1000));
     CHECK(rc.find("AAA1")->state == Route::State::Pending);
+    // A request that got no answer is dropped after the timeout, and only then.
+    rc.expirePending(1000 + 14000, 15000);
+    CHECK(rc.find("AAA1") != nullptr);
+    rc.expirePending(1000 + 16000, 15000);
+    CHECK(rc.find("AAA1") == nullptr);
+    CHECK(rc.markPending("AAA1", 0xFFFFFF00u));  // the millisecond clock wraps after 49 days
+    rc.expirePending(0x00000100u, 15000);         // 512 ms later
+    CHECK(rc.find("AAA1") != nullptr);
     Route r;
     std::strcpy(r.callsign, "AAA1");
     std::strcpy(r.from, "FCO");
@@ -257,7 +305,7 @@ static void testTraffic() {
     for (int i = 0; i < RouteCache::kSize + 4; ++i) {
         char cs[9];
         std::snprintf(cs, sizeof cs, "B%d", i);
-        rc.markPending(cs);
+        rc.markPending(cs, 0);
         rc.find("AAA1");
     }
     CHECK(rc.find("AAA1") != nullptr);
@@ -265,7 +313,11 @@ static void testTraffic() {
     // A lookup that could not be made is forgotten, so that it can be asked again.
     rc.forget("AAA1");
     CHECK(rc.find("AAA1") == nullptr);
-    CHECK(rc.markPending("AAA1"));
+    CHECK(rc.markPending("AAA1", 0));
+    // Answers are never expired.
+    rc.put(r);
+    rc.expirePending(1u << 30, 15000);
+    CHECK(rc.find("AAA1")->state == Route::State::Known);
 }
 
 // ------------------------------------------------------------- settings ------
@@ -417,7 +469,19 @@ static void testProtocol() {
     CHECK(proto::encodeRoute(r, buf) == proto::kRouteMsgSize);
     CHECK(proto::decodeRoute(buf, proto::kRouteMsgSize, r2));
     CHECK(r2.state == Route::State::Known && !std::strcmp(r2.from, "VIE") && !std::strcmp(r2.toName, "Rome"));
+    CHECK(!r2.hasAirports);
     CHECK(!proto::decodeRoute(buf, 10, r2));  // short message refused
+    // With the airports' coordinates the device can tell a stale route.
+    r.hasAirports = true;
+    r.fromPos = {48.1103, 16.5697};
+    r.toPos = {41.8003, 12.2389};
+    proto::encodeRoute(r, buf);
+    CHECK(proto::decodeRoute(buf, proto::kRouteMsgSize, r2) && r2.hasAirports);
+    CHECK_NEAR(r2.fromPos.lon, 16.5697, 1e-5);
+    CHECK_NEAR(r2.toPos.lat, 41.8003, 1e-5);
+    CHECK(r2.fits({45.0, 14.0}) && !r2.fits({60.0, 25.0}));
+    // A sender that stops before the coordinates is still understood.
+    CHECK(proto::decodeRoute(buf, proto::kRouteMsgBase, r2) && !r2.hasAirports && r2.state == Route::State::Known);
 
     char cs[9];
     CHECK(proto::decodeRouteReq(buf, proto::encodeRouteReq("EJU84QC", buf), cs) && !std::strcmp(cs, "EJU84QC"));

@@ -56,8 +56,12 @@ class ProtocolTest {
         val route = RouteInfo(
             v.getString("callsign"), v.getBoolean("found"), v.getString("from"), v.getString("to"),
             v.getString("fromName"), v.getString("toName"), v.getString("airline"),
+            RouteInfo.Airports(v.getDouble("fromLat"), v.getDouble("fromLon"), v.getDouble("toLat"), v.getDouble("toLon")),
         )
         assertEquals(expected("route"), hex(encodeRoute(route)))
+        assertEquals(expected("routeNoAirports"), hex(encodeRoute(route.copy(airports = null))))
+        // A route that was not found carries nothing else, whatever the caller filled in.
+        assertEquals("0300" + hex(textField("ITY064", 8)) + "00".repeat(72), hex(encodeRoute(RouteInfo("ITY064", false, airports = route.airports))))
     }
 
     @Test

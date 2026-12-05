@@ -50,29 +50,88 @@ void setConnecting(bool on) {
     s_state.connecting = on;
 }
 
-// Scans and returns the index of the strongest known network, or -1.
-int strongestKnown(const storage::WifiEntry* known, int count, int8_t& rssi) {
+// One access point: which saved network it belongs to and where to find it.
+struct Target {
+    int known = -1;       // index in the list of saved networks
+    uint8_t bssid[6] = {};
+    uint8_t channel = 0;
+    int8_t rssi = -127;
+};
+
+// The access point that worked last time, kept across restarts: going straight
+// to its channel saves the two full scans, about ten seconds at power-on.
+struct Hint {
+    char ssid[33];
+    uint8_t bssid[6];
+    uint8_t channel;
+};
+constexpr char kHintKey[] = "wifihint";
+
+// One scan; `ssid` limits it to one network name (nullptr = every network).
+// Updates `best` with the strongest access point of a known network.
+void scanInto(Target& best, const storage::WifiEntry* known, int count, const char* ssid) {
     wifi_scan_config_t scan = {};
-    if (esp_wifi_scan_start(&scan, true) != ESP_OK) return -1;
+    scan.ssid = reinterpret_cast<uint8_t*>(const_cast<char*>(ssid));
+    scan.show_hidden = ssid != nullptr;
+    if (esp_wifi_scan_start(&scan, true) != ESP_OK) return;
     uint16_t found = 24;
-    static wifi_ap_record_t records[24];
-    if (esp_wifi_scan_get_ap_records(&found, records) != ESP_OK) return -1;
-    int best = -1;
-    rssi = -127;
+    static wifi_ap_record_t records[24];  // only this task scans
+    if (esp_wifi_scan_get_ap_records(&found, records) != ESP_OK) return;
     for (int i = 0; i < found; ++i) {
+        // A hidden network answers a directed scan with an empty name.
+        const char* name = reinterpret_cast<const char*>(records[i].ssid);
         for (int k = 0; k < count; ++k) {
-            if (!strcmp(reinterpret_cast<const char*>(records[i].ssid), known[k].ssid) &&
-                records[i].rssi > rssi) {
-                best = k;
-                rssi = records[i].rssi;
+            const bool match = !strcmp(name, known[k].ssid) || (ssid && !name[0] && !strcmp(ssid, known[k].ssid));
+            if (match && records[i].rssi > best.rssi) {
+                best.known = k;
+                best.rssi = records[i].rssi;
+                best.channel = records[i].primary;
+                memcpy(best.bssid, records[i].bssid, sizeof best.bssid);
             }
         }
     }
+}
+
+// Scans and returns the strongest access point of a known network (known < 0 if none).
+Target strongestKnown(const storage::WifiEntry* known, int count) {
+    Target best;
+    scanInto(best, known, count, nullptr);
+    // The general scan keeps the 24 strongest networks only and cannot see the
+    // hidden ones: where it finds nothing, ask for each known network by name.
+    for (int k = 0; k < count && best.known < 0; ++k) scanInto(best, known, count, known[k].ssid);
     return best;
+}
+
+// Joins one access point and waits for an address. Returns true when connected.
+bool join(const storage::WifiEntry& net, const Target& t, uint32_t timeoutMs) {
+    wifi_config_t cfg = {};
+    strlcpy(reinterpret_cast<char*>(cfg.sta.ssid), net.ssid, sizeof cfg.sta.ssid);
+    strlcpy(reinterpret_cast<char*>(cfg.sta.password), net.password, sizeof cfg.sta.password);
+    cfg.sta.threshold.authmode = net.password[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
+    cfg.sta.scan_method = WIFI_FAST_SCAN;  // we already know where it is
+    cfg.sta.channel = t.channel;
+    cfg.sta.bssid_set = true;
+    memcpy(cfg.sta.bssid, t.bssid, sizeof cfg.sta.bssid);
+    esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        strlcpy(s_state.ssid, net.ssid, sizeof s_state.ssid);
+        s_state.rssi = t.rssi;
+    }
+    xEventGroupClearBits(s_events, kGotIp | kLost);
+    esp_wifi_connect();
+    const EventBits_t bits = xEventGroupWaitBits(s_events, kGotIp | kLost, pdTRUE, pdFALSE, pdMS_TO_TICKS(timeoutMs));
+    if (bits & kGotIp) return true;
+    esp_wifi_disconnect();
+    return false;
 }
 
 void task(void*) {
     int backoffSec = 2;
+    Hint hint = {};
+    bool hintValid = storage::loadBlob(kHintKey, &hint, sizeof hint) && hint.channel >= 1 && hint.channel <= 14;
+    hint.ssid[sizeof hint.ssid - 1] = 0;
+    bool tryHint = hintValid;  // once per loss of connection
     for (;;) {
         if (wifiState().connected) {
             const EventBits_t bits = xEventGroupWaitBits(s_events, kLost | kReload, pdTRUE, pdFALSE, portMAX_DELAY);
@@ -83,6 +142,7 @@ void task(void*) {
                 for (int k = 0; k < s_knownCount; ++k) stillKnown |= !strcmp(s_known[k].ssid, s_state.ssid);
                 if (!stillKnown) esp_wifi_disconnect();
             }
+            tryHint = hintValid;
             continue;
         }
 
@@ -100,36 +160,48 @@ void task(void*) {
         }
 
         setConnecting(true);
-        int8_t rssi = 0;
-        const int pick = strongestKnown(known, count, rssi);
-        if (pick < 0) {
+        if (tryHint) {
+            tryHint = false;
+            Target t;
+            for (int k = 0; k < count; ++k) {
+                if (!strcmp(known[k].ssid, hint.ssid)) t.known = k;
+            }
+            if (t.known >= 0) {
+                t.channel = hint.channel;
+                memcpy(t.bssid, hint.bssid, sizeof t.bssid);
+                ESP_LOGI(TAG, "joining \"%s\" where it was last time (channel %d)", hint.ssid, hint.channel);
+                if (join(known[t.known], t, 8000)) {
+                    backoffSec = 2;
+                    continue;
+                }
+                ESP_LOGI(TAG, "not there any more: scanning");
+            }
+        }
+
+        const Target t = strongestKnown(known, count);
+        if (t.known < 0) {
             ESP_LOGI(TAG, "no known network in range, retrying in %d s", backoffSec);
         } else {
-            wifi_config_t cfg = {};
-            strlcpy(reinterpret_cast<char*>(cfg.sta.ssid), known[pick].ssid, sizeof cfg.sta.ssid);
-            strlcpy(reinterpret_cast<char*>(cfg.sta.password), known[pick].password, sizeof cfg.sta.password);
-            cfg.sta.threshold.authmode = known[pick].password[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
-            cfg.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
-            cfg.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-            esp_wifi_set_config(WIFI_IF_STA, &cfg);
-            {
-                std::lock_guard<std::mutex> lock(s_mutex);
-                strlcpy(s_state.ssid, known[pick].ssid, sizeof s_state.ssid);
-                s_state.rssi = rssi;
-            }
-            ESP_LOGI(TAG, "joining \"%s\" (%d dBm)", known[pick].ssid, rssi);
-            xEventGroupClearBits(s_events, kGotIp | kLost);
-            esp_wifi_connect();
-            const EventBits_t bits = xEventGroupWaitBits(s_events, kGotIp | kLost, pdTRUE, pdFALSE, pdMS_TO_TICKS(20000));
-            if (bits & kGotIp) {
+            ESP_LOGI(TAG, "joining \"%s\" (%d dBm, channel %d)", known[t.known].ssid, t.rssi, t.channel);
+            if (join(known[t.known], t, 20000)) {
                 backoffSec = 2;
+                Hint now = {};
+                strlcpy(now.ssid, known[t.known].ssid, sizeof now.ssid);
+                memcpy(now.bssid, t.bssid, sizeof now.bssid);
+                now.channel = t.channel;
+                if (!hintValid || memcmp(&now, &hint, sizeof now) != 0) {
+                    hint = now;
+                    hintValid = true;
+                    storage::saveBlob(kHintKey, &hint, sizeof hint);
+                }
                 continue;
             }
-            ESP_LOGW(TAG, "could not join \"%s\", retrying in %d s", known[pick].ssid, backoffSec);
-            esp_wifi_disconnect();
+            ESP_LOGW(TAG, "could not join \"%s\", retrying in %d s", known[t.known].ssid, backoffSec);
         }
         xEventGroupWaitBits(s_events, kReload, pdTRUE, pdFALSE, pdMS_TO_TICKS(backoffSec * 1000));
-        if (backoffSec < 30) backoffSec *= 2;
+        // With no known network around, look again less and less often: a scan
+        // takes the radio away from Bluetooth for a few seconds.
+        if (backoffSec < 60) backoffSec = backoffSec * 2 > 60 ? 60 : backoffSec * 2;
     }
 }
 
@@ -148,7 +220,7 @@ void wifiInit() {
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    xTaskCreate(task, "wifi", 4096, nullptr, 5, nullptr);
+    xTaskCreate(task, "wifi", 6144, nullptr, 5, nullptr);  // room for the NVS write of the hint
 }
 
 void wifiSetNetworks(const storage::WifiEntry* list, int count) {

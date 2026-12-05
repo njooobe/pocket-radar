@@ -97,11 +97,19 @@ const Route* RouteCache::find(const char* callsign) {
     return slot(callsign, false);
 }
 
-bool RouteCache::markPending(const char* callsign) {
+bool RouteCache::markPending(const char* callsign, uint32_t nowMs) {
     if (!callsign || !callsign[0]) return false;
     if (slot(callsign, false)) return false;
-    slot(callsign, true)->state = Route::State::Pending;
+    Route* r = slot(callsign, true);
+    r->state = Route::State::Pending;
+    r->askedAtMs = nowMs;
     return true;
+}
+
+void RouteCache::expirePending(uint32_t nowMs, uint32_t timeoutMs) {
+    for (Route& r : items_) {
+        if (r.state == Route::State::Pending && uint32_t(nowMs - r.askedAtMs) > timeoutMs) r = Route();
+    }
 }
 
 void RouteCache::put(const Route& route) {

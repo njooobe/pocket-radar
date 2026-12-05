@@ -51,6 +51,7 @@ uint16_t s_txHandle = 0;
 volatile bool s_subscribed = false;
 volatile bool s_secure = false;     // encrypted and authenticated, or pairing not required
 volatile bool s_hello = false;      // the app introduced itself
+volatile bool s_synced = false;     // the Bluetooth stack is up
 volatile uint32_t s_passkey = 0;
 volatile uint32_t s_lastTrafficMs = 0;
 proto::Reassembler s_rx;
@@ -155,7 +156,9 @@ void senderTask(void*) {
         uint32_t what = 0;
         xTaskNotifyWait(0, UINT32_MAX, &what, pdMS_TO_TICKS(1000));
         if (!ready()) {
-            xQueueReset(s_routeQueue);
+            xQueueReset(s_routeQueue);  // the interface asks again by itself (see Ui::render)
+            // If advertising could not be restarted when the phone left, try again.
+            if (s_synced && s_conn == kNoConn && !ble_gap_adv_active()) startAdvertising();
             continue;
         }
         // The phone must stop sending while the screen is off, and resume after.
@@ -168,7 +171,9 @@ void senderTask(void*) {
             lastDisplayOn = displayOn;
             what |= kSendView;
         }
-        if (nowMs() - lastStatusMs > 60000) what |= kSendStatus;
+        // Once a minute both are repeated: a notification that could not be sent
+        // (the phone was busy) must not leave the phone downloading, or idle, forever.
+        if (nowMs() - lastStatusMs > 60000) what |= kSendStatus | kSendView;
 
         if (what & kSendStatus) {
             sendStatus();
@@ -315,7 +320,10 @@ int onAccess(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
 void refreshSecurity(uint16_t conn) {
     ble_gap_conn_desc desc;
     if (ble_gap_conn_find(conn, &desc) != 0) return;
-    s_secure = !kPairing || (desc.sec_state.encrypted && desc.sec_state.authenticated);
+    // Only a link paired with the code on the display, with a full-size key, may
+    // talk to us: Wi-Fi passwords travel over it.
+    s_secure = !kPairing ||
+               (desc.sec_state.encrypted && desc.sec_state.authenticated && desc.sec_state.key_size == 16);
 }
 
 int onGapEvent(ble_gap_event* event, void*) {
@@ -362,8 +370,17 @@ int onGapEvent(ble_gap_event* event, void*) {
             if (event->enc_change.status != 0) {
                 ESP_LOGW(TAG, "pairing failed (%d)", event->enc_change.status);
                 ble_gap_terminate(event->enc_change.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+            } else if (s_secure) {
+                ESP_LOGI(TAG, "link encrypted");
             } else {
-                ESP_LOGI(TAG, "link encrypted%s", s_secure ? "" : " but not authenticated");
+                // Paired without the code (or with a weak key): not a phone we
+                // accept. Its bond must not take a place among the real ones.
+                ESP_LOGW(TAG, "link encrypted but not authenticated: refused");
+                ble_gap_conn_desc desc;
+                if (ble_gap_conn_find(event->enc_change.conn_handle, &desc) == 0) {
+                    ble_store_util_delete_peer(&desc.peer_id_addr);
+                }
+                ble_gap_terminate(event->enc_change.conn_handle, BLE_ERR_AUTH_FAIL);
             }
             break;
 
@@ -425,6 +442,7 @@ void startAdvertising() {
 void onSync() {
     ble_hs_util_ensure_addr(0);
     ble_hs_id_infer_auto(0, &s_ownAddrType);
+    s_synced = true;
     startAdvertising();
 }
 
@@ -447,6 +465,9 @@ void bleInit() {
     ble_hs_cfg.sm_bonding = kPairing ? 1 : 0;
     ble_hs_cfg.sm_mitm = kPairing ? 1 : 0;
     ble_hs_cfg.sm_sc = 1;
+    // No legacy pairing: its six-digit code can be recovered from a recording
+    // of the exchange. Every phone since Android 5 supports the newer method.
+    ble_hs_cfg.sm_sc_only = kPairing ? 1 : 0;
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
 
@@ -497,6 +518,7 @@ void bleRequestRoute(const char* callsign) {
 }
 
 void bleForgetPhones() {
+    if (!s_synced) return;  // Bluetooth did not start
     ble_store_clear();
     if (s_conn != kNoConn) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
 }

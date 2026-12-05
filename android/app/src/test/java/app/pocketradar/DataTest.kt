@@ -60,10 +60,19 @@ class DataTest {
                "destination":{"iata_code":"CDG","municipality":"Paris"}}}}""",
         )
         assertTrue(known.found)
+        assertNull(known.airports)  // this answer has no coordinates
         assertEquals("FCO", known.from)
         assertEquals("Paris", known.toName)
         assertEquals("ITA Airways", known.airline)
         assertFalse(AdsbApi.parseRoute("XXX1", """{"response":"unknown callsign"}""").found)
+        val withAirports = AdsbApi.parseRoute(
+            "RYR2NN",
+            """{"response":{"flightroute":{"callsign":"RYR2NN",
+               "origin":{"iata_code":"DUB","municipality":"Dublin","latitude":53.4213,"longitude":-6.27007},
+               "destination":{"iata_code":"KIR","municipality":"Killarney","latitude":52.1809,"longitude":-9.52378}}}}""",
+        )
+        assertEquals(53.4213, withAirports.airports!!.fromLat, 1e-9)
+        assertEquals(-9.52378, withAirports.airports!!.toLon, 1e-9)
     }
 
     @Test
