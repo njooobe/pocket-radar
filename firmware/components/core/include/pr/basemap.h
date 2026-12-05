@@ -76,6 +76,9 @@ public:
     void renderLabels(Canvas& canvas, const View& view, const MapStyle& style);
     void clearReserved() { reserved_.clear(); }
     void reserve(int x0, int y0, int x1, int y1) { reserved_.push_back({x0, y0, x1, y1}); }
+    // True when the area touches none of the labels drawn by the last
+    // renderLabels(): lets the caller add its own text without covering them.
+    bool labelAreaFree(int x0, int y0, int x1, int y1) const;
 
     uint32_t placeCount() const { return placesCount_; }
     uint32_t airportCount() const { return airportsCount_; }

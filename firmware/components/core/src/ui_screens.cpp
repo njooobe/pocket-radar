@@ -108,30 +108,14 @@ void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
     const bool labelAll = visible <= 8 && s_.zoom >= 2;
     const PlaneSprites& icons = visible > 12 ? *spritesSmall_ : *sprites_;
 
-    // Callsign labels must not cover each other; at most kMaxLabels are tracked.
+    // Icons first, callsigns afterwards: a callsign must not cover another
+    // aircraft, another callsign or a name on the map.
     constexpr int kMaxLabels = 12;
-    struct Box { int x0, y0, x1, y1; } boxes[kMaxLabels];
-    int boxCount = 0;
-    auto label = [&](int x, int y, const char* text) {
-        if (boxCount >= kMaxLabels) return;
-        const int w = Canvas::textWidth(text);
-        const int lefts[2] = {x + 8, x - 8 - w};  // right of the icon, else left
-        for (int left : lefts) {
-            const Box b{left - 1, y - 3, left + w + 1, y + 5};
-            if (b.x0 < 0 || b.x1 > W || b.y0 < kBarH || b.y1 > H - 10) continue;
-            bool clash = false;
-            for (int i = 0; i < boxCount && !clash; ++i) {
-                const Box& o = boxes[i];
-                clash = b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1;
-            }
-            if (clash) continue;
-            boxes[boxCount++] = b;
-            haloText(fb, left, y + 3, text, kText);
-            return;
-        }
-    };
+    struct Box { int x0, y0, x1, y1; };
+    struct Spot { int x, y; const Aircraft* a; };
+    Spot spots[kMaxLabels];
+    int spotCount = 0;
 
-    char buf[16];
     auto plane = [&](const Aircraft& a, bool selected) {
         float fx, fy;
         v.toScreen(a.pos, fx, fy);
@@ -145,7 +129,8 @@ void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
             fb.fillRect(x - 1, y - 1, 3, 3, col);
         }
         if (selected) fb.circle(x, y, 8, kWhite);
-        else if (labelAll) label(x, y, a.label(buf, sizeof buf));
+        // The selected aircraft has its name in the strip below: here it only keeps its place.
+        if (spotCount < kMaxLabels) spots[spotCount++] = {x, y, selected ? nullptr : &a};
     };
     for (int i = 0; i < traffic_.count(); ++i) {
         const Aircraft& a = traffic_.at(i);
@@ -153,6 +138,38 @@ void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
     }
     if (sel) plane(*sel, true);
 
+    if (labelAll) {
+        auto overlaps = [](const Box& p, const Box& q) {
+            return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+        };
+        Box placed[kMaxLabels];
+        int placedCount = 0;
+        char buf[16];
+        for (int n = 0; n < spotCount; ++n) {
+            if (!spots[n].a) continue;
+            const int x = spots[n].x, y = spots[n].y;
+            const char* text = spots[n].a->label(buf, sizeof buf);
+            const int w = Canvas::textWidth(text);
+            // Right of the icon, else left, above, below. {left edge, text baseline}
+            const int tries[4][2] = {{x + 8, y + 3}, {x - 8 - w, y + 3}, {x - w / 2, y - 8}, {x - w / 2, y + 15}};
+            for (const auto& t : tries) {
+                const Box b{t[0] - 1, t[1] - 6, t[0] + w + 1, t[1] + 2};
+                if (b.x0 < 0 || b.x1 > W || b.y0 < kBarH || b.y1 > H - 10) continue;
+                bool clash = map_ && map_->ok() && !map_->labelAreaFree(b.x0, b.y0, b.x1, b.y1);
+                for (int i = 0; i < placedCount && !clash; ++i) clash = overlaps(b, placed[i]);
+                for (int i = 0; i < spotCount && !clash; ++i) {
+                    if (i == n) continue;
+                    clash = overlaps(b, Box{spots[i].x - 6, spots[i].y - 6, spots[i].x + 7, spots[i].y + 7});
+                }
+                if (clash) continue;
+                placed[placedCount++] = b;
+                haloText(fb, t[0], t[1], text, kText);
+                break;
+            }
+        }
+    }
+
+    char buf[16];
     if (sel) {
         fb.fillRect(0, H - kStripH, W, kStripH, kBar);
         fb.hline(0, H - kStripH, W, kAmber);

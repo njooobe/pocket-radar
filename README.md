@@ -1,36 +1,133 @@
 # Pocket Radar
 
-Un visore da tasca che mostra gli aerei in volo su una mappa, in tempo reale.
-ESP32-S3, display TFT 128×160, tre tasti. Funziona da solo via Wi-Fi oppure
-appoggiandosi a un telefono Android via Bluetooth LE.
+Un visore da tasca che mostra su una mappa gli aerei in volo, in tempo reale.
+ESP32-S3, display TFT 128×160, tre tasti. Funziona da solo con il Wi-Fi oppure
+appoggiandosi a un telefono Android via Bluetooth.
 
-> Stato: in sviluppo. Vedi [docs/](docs/) per il progetto e lo stato dei lavori.
+![Le schermate del dispositivo](docs/img/schermate.png)
+
+L'immagine qui sopra è prodotta dal simulatore su PC, che esegue lo stesso
+codice del dispositivo.
+
+## Cosa fa
+
+- Mappa del mondo già a bordo (coste, confini, fiumi, laghi, aree urbane,
+  città e aeroporti), sei livelli di zoom da 600 a 20 km di larghezza.
+- Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
+  aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
+  rotta, salita o discesa, distanza, modello e marche.
+- Due modi di ricevere i dati, scelti da solo: **Wi-Fi** quando c'è una rete
+  conosciuta, altrimenti il **telefono** via Bluetooth.
+- App Android per scegliere i luoghi da osservare, dargli le reti Wi-Fi e
+  regolare lo schermo. Con «Segui il telefono» la mappa si sposta con te.
+
+## Stato
+
+| Parte | Stato |
+|---|---|
+| Firmware su scheda (Wi-Fi, mappa, aerei, tratte, menu) | provato sulla scheda vera, guardando lo schermo via USB |
+| Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato sulla scheda vera con un «telefono finto» sul PC |
+| App Android | compila, test automatici verdi, schermate provate sull'emulatore; **da provare con un telefono vero** |
+| Display e tasti fisici | **da collegare**: vedi [hardware/wiring.md](hardware/wiring.md) |
+| Batteria, scheda SD, contenitore | previsti, non ancora fatti |
+
+## Come si usa il dispositivo
+
+| Dove | ◀ / ▶ | ● breve | ● tenuto |
+|---|---|---|---|
+| Mappa | zoom | seleziona l'aereo più vicino al centro | menu |
+| Mappa con un aereo selezionato | aereo precedente / successivo | scheda del volo | toglie la selezione |
+| Scheda del volo | altro aereo | torna alla mappa | torna alla mappa senza selezione |
+| Menu | voce precedente / successiva | cambia la voce | esce |
+
+Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
+Dal menu si cambiano il luogo, la luminosità e il filtro (tutti, solo in volo,
+sopra 6000 m, sotto 3000 m) e si vedono le informazioni sul collegamento.
+
+Il puntino in alto a sinistra dice da dove arrivano i dati: verde Wi-Fi,
+azzurro telefono, arancione nessun collegamento.
+
+## Mettere tutto in funzione
+
+Serve una volta sola. I comandi partono dalla cartella della repo.
+
+**1. La mappa** (scarica i dati pubblici e crea `out/basemap.prmap`, 6 MB):
+
+```sh
+uv run tools/basemap/build_basemap.py
+```
+
+**2. Il firmware** ([ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 5.5):
+
+```sh
+cd firmware
+idf.py build
+idf.py -p /dev/ttyACM0 flash
+idf.py -p /dev/ttyACM0 basemap-flash     # la mappa: solo la prima volta o quando cambia
+```
+
+**3. I collegamenti** di display e tasti: [hardware/wiring.md](hardware/wiring.md),
+che spiega anche come correggere colori e margini del pannello.
+
+**4. L'app Android** (Android 12 o successivo):
+
+```sh
+cd android
+./gradlew assembleDebug
+adb install app/build/outputs/apk/debug/app-debug.apk
+```
+
+Apri l'app, tocca *Cerca il dispositivo* e scrivi il codice di sei cifre che
+compare sul display. Poi aggiungi una rete Wi-Fi e i luoghi che ti interessano.
+
+In alternativa la rete si può dare via USB, senza telefono:
+
+```sh
+tools/dev/radarctl.py wifi add "nome della rete" "password"
+```
 
 ## Com'è organizzata la repo
 
 | Cartella | Contenuto |
 |---|---|
 | `firmware/` | Firmware ESP-IDF. `components/core` è la parte portabile (grafica, mappa, aerei, schermate, protocollo): non dipende dall'hardware e gira identica sul PC. |
-| `android/` | App Android (Kotlin): configurazione e ponte dati via Bluetooth. |
-| `protocol/` | Specifica del protocollo Bluetooth, unica per firmware e app. |
-| `tools/` | `basemap` costruisce la mappa, `fontgen` il font, `sim` è il simulatore su PC. |
-| `hardware/` | Collegamenti e componenti. |
-| `docs/` | Progetto, architettura, decisioni. |
+| `android/` | App Android (Kotlin, Jetpack Compose): impostazioni e ponte dati via Bluetooth. |
+| `protocol/` | Il protocollo Bluetooth, unico per firmware e app, con i vettori di prova condivisi. |
+| `tools/` | `basemap` costruisce la mappa, `fontgen` il font, `sim` è il simulatore, `dev/radarctl.py` parla con la scheda via USB, `fakephone` fa la parte del telefono dal PC. |
+| `hardware/` | Collegamenti. |
+| `docs/` | [Architettura](docs/architettura.md) e pagina di progetto. |
 
-## Provare senza hardware
+## Sviluppare
+
+Senza hardware:
 
 ```sh
-uv run tools/basemap/build_basemap.py          # scarica i dati e crea out/basemap.prmap
 cmake -S tools/sim -B build -G Ninja && cmake --build build
-ctest --test-dir build                          # test della parte portabile
+ctest --test-dir build                          # test della parte portabile e del protocollo
 ./build/pr_sim --map out/basemap.prmap --traffic tools/sim/samples/rome.json --sheet out/schermate.png
+cd android && ./gradlew testDebugUnitTest       # test dell'app
 ```
 
-L'ultima riga salva un'immagine con tutte le schermate, disegnate dallo stesso
-codice che gira sul dispositivo.
+Con la scheda collegata via USB:
+
+```sh
+tools/dev/radarctl.py status                    # stato del dispositivo
+tools/dev/radarctl.py shot schermo.png          # fotografia dello schermo
+tools/dev/radarctl.py key r r o                 # preme i tasti: l, r, o (●), h (● tenuto)
+tools/dev/radarctl.py help                      # tutti i comandi
+tools/fakephone/fakephone.py --serial /dev/ttyACM0   # il PC fa da telefono via Bluetooth
+```
+
+Chi cambia il protocollo aggiorna `protocol/ble-protocol.md` e rigenera i
+vettori con `./build/pr_vectors > protocol/test-vectors.json`: i test di
+firmware, app e telefono finto li confrontano tutti con quel file.
+
+Ogni modifica passa dalla CI (`.github/workflows/ci.yml`): parte portabile,
+firmware e app.
 
 ## Dati e licenze di terzi
 
 - Mappa: [Natural Earth](https://www.naturalearthdata.com/) e [OurAirports](https://ourairports.com/), pubblico dominio.
 - Font: Silkscreen, SIL Open Font License 1.1 (`tools/fontgen/OFL.txt`).
-- Posizioni degli aerei: [adsb.lol](https://adsb.lol) (dati ODbL), tratte da [adsbdb.com](https://www.adsbdb.com).
+- Posizioni degli aerei: [adsb.lol](https://adsb.lol) (dati ODbL), con [adsb.fi](https://adsb.fi) come riserva; tratte da [adsbdb.com](https://www.adsbdb.com).
+  Sono servizi gratuiti gestiti da volontari: il dispositivo chiede i dati solo a schermo acceso.

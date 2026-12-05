@@ -183,6 +183,13 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
     flush();
 }
 
+bool Basemap::labelAreaFree(int x0, int y0, int x1, int y1) const {
+    for (const LabelBox& o : boxes_) {
+        if (x0 < o.x1 && o.x0 < x1 && y0 < o.y1 && o.y0 < y1) return false;
+    }
+    return true;
+}
+
 bool Basemap::free(const LabelBox& b, const Canvas& canvas) const {
     if (b.x0 < canvas.clipX0() || b.x1 > canvas.clipX1() || b.y0 < canvas.clipY0() ||
         b.y1 > canvas.clipY1()) {

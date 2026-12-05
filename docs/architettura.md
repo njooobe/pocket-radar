@@ -1,0 +1,141 @@
+# Architettura
+
+## In una figura
+
+```
+             Internet                                Internet
+                │                                        │
+        ┌───────┴────────┐   Bluetooth LE     ┌──────────┴──────────┐
+        │  Pocket Radar  │◄──────────────────►│  telefono Android   │
+        │   (ESP32-S3)   │  impostazioni,     │  app + servizio in  │
+        │                │  aerei, tratte,    │  sottofondo         │
+        └───────┬────────┘  posizione         └─────────────────────┘
+                │ Wi-Fi (quando c'è una rete conosciuta)
+                ▼
+     adsb.lol / adsb.fi (aerei), adsbdb.com (tratte)
+```
+
+Il dispositivo sa fare tutto da solo: scarica gli aerei, disegna la mappa che
+ha in memoria, mostra le tratte. Il telefono serve a due cose: cambiare le
+impostazioni comodamente e fare da ponte verso Internet dove non c'è Wi-Fi.
+
+## Da dove arrivano i dati
+
+La regola sta in `firmware/main/sources.cpp`:
+
+1. Se il Wi-Fi è collegato e risponde, il dispositivo scarica da solo. Al
+   telefono non costa nulla.
+2. Se il Wi-Fi manca, o fallisce due volte di fila, il dispositivo chiede gli
+   aerei al telefono (messaggio *Vista* con il segnale «mi servono gli
+   aerei»). Appena il Wi-Fi torna a funzionare glielo fa sapere e il telefono
+   smette.
+3. A schermo spento nessuno scarica niente.
+
+Tra un aggiornamento e l'altro gli aerei vengono spostati lungo la loro rotta
+alla loro velocità, così il movimento è continuo anche con dati ogni 8 secondi.
+
+## Firmware
+
+```
+firmware/
+  components/
+    core/      parte portabile: nessuna dipendenza da ESP-IDF
+    board/     display, tasti, retroilluminazione, batteria, spegnimento
+    storage/   impostazioni e reti Wi-Fi (NVS), mappa (partizione mappata in memoria)
+    net/       Wi-Fi, HTTPS, servizi degli aerei, orologio
+  main/        mette insieme i pezzi: interfaccia, sorgenti dati, Bluetooth, console USB
+```
+
+### La parte portabile (`components/core`)
+
+È C++17 senza dipendenze: si compila uguale per l'ESP32 e per il PC. Contiene
+tutto ciò che decide *cosa si vede*:
+
+| File | Compito |
+|---|---|
+| `canvas`, `font`, `sprites`, `theme` | disegno su un'immagine RGB565 in memoria, testo, sagome degli aerei, colori |
+| `geo` | proiezione, distanze, spostamento lungo una rotta |
+| `basemap` | lettura e disegno della mappa ([formato](../tools/basemap/FORMAT.md)) |
+| `traffic` | tabella degli aerei e delle tratte già chieste |
+| `adsb_json` | lettura della risposta dei servizi scorrendo il testo, senza costruirne una copia in memoria |
+| `protocol`, `settings` | messaggi Bluetooth e impostazioni ([protocollo](../protocol/ble-protocol.md)) |
+| `ui`, `ui_screens`, `strings`, `format` | schermate, tasti, testi, unità di misura |
+
+L'interfaccia parla con il resto attraverso `pr::Host` (in `ui.h`): poche
+funzioni come «la vista è cambiata», «mi serve la tratta di questo volo»,
+«imposta la luminosità». Il firmware e il simulatore ne danno ciascuno la
+propria versione. Per questo ogni schermata si può provare e fotografare sul PC
+(`tools/sim`), e i test (`tests/test_main.cpp`) girano in un centesimo di
+secondo.
+
+### Sulla scheda
+
+| Attività | Dove | Cosa fa |
+|---|---|---|
+| interfaccia | `main.cpp` | legge i tasti, aggiorna e disegna un'immagine ogni 200 ms, la manda al display |
+| sorgenti | `sources.cpp` | scarica gli aerei e le tratte via Wi-Fi, decide quando chiedere al telefono |
+| Bluetooth | `ble.cpp` | abbinamento, ricezione dei messaggi; un'attività separata spedisce le risposte |
+| console | `console.cpp` | comandi di servizio sulla porta USB (`tools/dev/radarctl.py`) |
+
+Lo stato condiviso (`app.h`: impostazioni, aerei, tratte, interfaccia) è
+protetto da un solo mutex. Chi scarica dalla rete lo prende soltanto per
+copiare dentro il risultato, mai durante l'attesa.
+
+### Memoria
+
+La flash da 16 MB è divisa così (`partitions.csv`):
+
+| Partizione | Dimensione | Contenuto |
+|---|---|---|
+| `nvs` | 24 KB | impostazioni, reti Wi-Fi, abbinamenti Bluetooth |
+| `ota_0`, `ota_1` | 3 MB ciascuna | firmware (1,3 MB oggi); la seconda è pronta per gli aggiornamenti senza cavo |
+| `basemap` | 8 MB | la mappa (6 MB oggi), letta direttamente dalla flash |
+| `storage` | 1,9 MB | libera |
+
+Gli 8 MB di PSRAM ospitano i buffer grandi (la risposta dei servizi, le
+immagini); la memoria interna resta per Wi-Fi, Bluetooth e TLS.
+
+## App Android
+
+```
+android/app/src/main/java/app/pocketradar/
+  ble/       Protocol.kt (messaggi), RadarLink.kt (collegamento), DeviceScanner.kt (ricerca)
+  data/      AdsbApi.kt (aerei e tratte), PosixTimeZone.kt (fuso orario per il dispositivo)
+  gateway/   GatewayService.kt (servizio in sottofondo), Radar.kt (stato condiviso)
+  ui/        schermate Compose
+```
+
+`GatewayService` è un servizio in primo piano: tiene il collegamento, risponde
+alle richieste del dispositivo (aerei, tratte, posizione) e mostra una
+notifica con il tasto *Ferma*. Le schermate non parlano mai direttamente con
+il Bluetooth: leggono `Radar.state` e chiedono modifiche con
+`Radar.configure { … }`, che il servizio spedisce.
+
+L'app non usa librerie esterne oltre ad AndroidX e non raccoglie dati: le
+richieste vanno dal telefono ai servizi pubblici degli aerei, con la sola
+posizione del centro della mappa.
+
+## Protocollo
+
+Un servizio Bluetooth con due caratteristiche (una per verso). Ogni messaggio
+è un byte di tipo seguito dai dati, spezzato in pacchetti se non entra in uno
+solo. Le impostazioni viaggiano come elenco di «etichetta, lunghezza, valore»,
+così se ne possono aggiungere senza rompere le versioni vecchie. Il
+collegamento è cifrato e richiede il codice mostrato sul display. I dettagli
+sono in [protocol/ble-protocol.md](../protocol/ble-protocol.md).
+
+Perché le due parti non possano divergere, `protocol/test-vectors.json`
+contiene messaggi d'esempio generati dal codice C++ del firmware; i test
+dell'app e del telefono finto verificano di produrre gli stessi byte.
+
+## Come si estende
+
+| Voglio… | Tocco… |
+|---|---|
+| una nuova impostazione | `settings.h/.cpp` (nuova etichetta), `Protocol.kt`, la schermata dell'app; poi rigenero i vettori |
+| una nuova schermata | `ui.h` (`Screen`), `ui.cpp` (tasti), `ui_screens.cpp` (disegno); la provo con `pr_sim` |
+| un altro servizio per gli aerei | `net/adsb_client.cpp` sul dispositivo, `AdsbApi.kt` nell'app |
+| mappe più ricche o su scheda SD | `tools/basemap/build_basemap.py`; per la SD una nuova `MapSource` in `storage` (i pin sono già riservati) |
+| un'altra scheda o un altro display | solo `components/board` |
+| la batteria | `board/battery.cpp` c'è già: basta indicare il pin nel menuconfig |
+| aggiornamenti senza cavo | le due partizioni `ota` ci sono già; manca chi scarica e scrive |
