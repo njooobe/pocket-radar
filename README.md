@@ -73,9 +73,13 @@ che spiega anche come correggere colori e margini del pannello.
 
 ```sh
 cd android
-./gradlew assembleDebug
-adb install app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+adb install app/build/outputs/apk/release/app-release.apk
 ```
+
+Serve un JDK 17 o successivo (quello di Android Studio va bene:
+`export JAVA_HOME=/opt/android-studio/jbr`). L'APK è firmato con la chiave di
+sviluppo del computer che lo compila.
 
 Apri l'app, tocca *Cerca il dispositivo* e scrivi il codice di sei cifre che
 compare sul display. Poi aggiungi una rete Wi-Fi e i luoghi che ti interessano.

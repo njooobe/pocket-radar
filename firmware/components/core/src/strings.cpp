@@ -12,6 +12,7 @@ const char* const kItalian[] = {
     // map
     "NESSUN AEREO",
     "NESSUN COLLEGAMENTO",
+    "APRI L'APP",
     "TELEFONO ASSENTE",
     "DATI DI",
     "MIN FA",

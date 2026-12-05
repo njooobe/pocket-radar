@@ -223,13 +223,14 @@ void Ui::drawBanner(Canvas& fb, const Status& st) {
             return;
         }
         fb.shade(0, kBarH, W, H - kBarH, kBar, 150);
-        const int boxH = st.hasData ? 38 : 24;
-        fb.fillRect(4, 60, W - 8, boxH, kBar);
-        fb.rect(4, 60, W - 8, boxH, kWarn);
+        fb.fillRect(4, 60, W - 8, 38, kBar);
+        fb.rect(4, 60, W - 8, 38, kWarn);
         fb.text(W / 2, 76, tr(Str::NoLink), kWarn, kFontRegular, Align::Center);
         if (st.hasData) {
             fmt::age(st.dataAgeSec, ageText, sizeof ageText);
             fb.text(W / 2, 89, ageText, kDim, kFontRegular, Align::Center);
+        } else {  // a new device: no network saved and no phone yet
+            fb.text(W / 2, 89, tr(Str::OpenApp), kText, kFontRegular, Align::Center);
         }
     } else if (!st.hasData) {
         small(tr(Str::Loading), kText);

@@ -1,5 +1,5 @@
 # Compila e prova le tre parti del progetto. Ogni parte parte solo se è stato
-# toccato qualcosa che la riguarda.
+# toccato qualcosa che la riguarda; l'avvio a mano le prova tutte.
 name: CI
 
 on:
@@ -8,9 +8,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Una prova alla volta per ramo: quella in corso finisce, poi parte la più recente.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   changes:
@@ -43,7 +44,7 @@ jobs:
   core:
     name: Parte portabile e protocollo
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: needs.changes.outputs.core == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,10 +62,15 @@ jobs:
   firmware:
     name: Firmware
     needs: changes
-    if: needs.changes.outputs.firmware == 'true'
+    if: needs.changes.outputs.firmware == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Libera spazio sul disco
+        # L'immagine di ESP-IDF e la compilazione non entrano nel disco così com'è.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.5.6
@@ -83,7 +89,7 @@ jobs:
   android:
     name: App Android
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: needs.changes.outputs.android == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

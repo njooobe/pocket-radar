@@ -10,6 +10,7 @@ enum class Str : uint8_t {
     // map
     NoAircraft,
     NoLink,
+    OpenApp,        // what to do when nothing has ever been received
     PhoneAway,
     DataAge,        // prefix: "DATI DI"
     AgeMinSuffix,   // "MIN FA"
