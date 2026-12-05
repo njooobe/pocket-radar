@@ -20,6 +20,13 @@ menu "Pocket Radar: scheda"
     config PR_LCD_PIN_BL
         int "Retroilluminazione in PWM (-1 se il LED è fisso a 3V3)"
         default 7
+    config PR_LCD_BL_ACTIVE_LOW
+        bool "Retroilluminazione accesa con il pin basso"
+        default n
+        help
+            Da attivare se il LED è comandato da un transistor PNP o da un
+            MOSFET a canale P verso 3V3: in quel caso il segnale è invertito.
+
     config PR_LCD_SPI_HZ
         int "Frequenza SPI in Hz"
         default 20000000

@@ -34,6 +34,7 @@ void displayTestPattern(uint16_t* frame);
 
 void backlightInit();
 void backlightSet(uint8_t percent);
+void backlightOffForSleep();  // before deep sleep: light off and pin held
 
 // ---- keys ------------------------------------------------------------------
 

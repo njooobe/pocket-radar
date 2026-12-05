@@ -6,6 +6,7 @@
 #include "esp_sleep.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "soc/soc_caps.h"
 
 namespace board {
 
@@ -13,6 +14,7 @@ void powerOff() {
     ESP_LOGI("power", "going to sleep; press OK to wake up");
     backlightSet(0);
     displaySleep();
+    backlightOffForSleep();
 
     const gpio_num_t ok = gpio_num_t(CONFIG_PR_BTN_PIN_OK);
     // Wait for the key to be released, or the device would wake up at once.
@@ -24,6 +26,9 @@ void powerOff() {
     rtc_gpio_pullup_en(ok);
     rtc_gpio_pulldown_dis(ok);
     esp_sleep_enable_ext1_wakeup_io(1ULL << CONFIG_PR_BTN_PIN_OK, ESP_EXT1_WAKEUP_ANY_LOW);
+#if !SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP
+    gpio_deep_sleep_hold_en();  // keeps the backlight pin where backlightOffForSleep() left it
+#endif
     esp_deep_sleep_start();
 }
 

@@ -113,7 +113,9 @@ def main() -> int:
                     sys.stdout.write(chunk.decode("utf-8", "replace"))
                     sys.stdout.flush()
         else:
-            print("\n".join(command(s, " ".join(args.words))))
+            # The device splits on spaces: quote the words that contain one.
+            line = " ".join(f'"{w}"' if (" " in w or not w) else w for w in args.words)
+            print("\n".join(command(s, line)))
     finally:
         s.close()
     return 0

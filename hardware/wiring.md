@@ -1,0 +1,92 @@
+# Collegamenti
+
+Scheda: ESP32-S3 con 16 MB di flash e 8 MB di PSRAM (modulo N16R8).
+Display: TFT SPI da 1,8" 128×160 «v1.1» (controller ST7735S), con lo slot SD sul retro.
+
+I numeri sono i GPIO dell'ESP32-S3. Si possono cambiare tutti senza toccare il
+codice: `idf.py menuconfig` → *Pocket Radar: scheda*.
+
+## Display
+
+| Pin del display | ESP32-S3 | Note |
+|---|---|---|
+| VCC | 5V | 3V3 solo se sul retro il ponticello J1 è chiuso |
+| GND | GND | |
+| CS | GPIO 10 | |
+| RESET | GPIO 8 | |
+| A0 (o DC) | GPIO 9 | |
+| SDA | GPIO 11 | |
+| SCK | GPIO 12 | |
+| LED | 3V3 | retroilluminazione sempre accesa; per regolarla vedi sotto |
+
+Fili corti (meno di 15 cm). Se l'immagine è disturbata, abbassa la frequenza
+SPI a 8 MHz nel menuconfig.
+
+### Luminosità regolabile (facoltativo)
+
+Il firmware genera già il segnale PWM sul **GPIO 7**. La retroilluminazione
+assorbe più di quanto convenga chiedere a un pin, quindi serve un transistor
+tra 3V3 e il pin LED: un PNP (es. BC327) con l'emettitore a 3V3, il collettore
+al pin LED e la base al GPIO 7 attraverso 1 kΩ; in più 10 kΩ tra base e 3V3,
+così la luce resta spenta quando il pin non è comandato. Va bene anche un
+MOSFET a canale P collegato allo stesso modo.
+
+Con questo schema il segnale è invertito: attiva *Retroilluminazione accesa
+con il pin basso* nel menuconfig. Finché il pin LED resta su 3V3, la voce
+*Schermo* del menu cambia solo il valore salvato.
+
+## Tasti
+
+Tre pulsanti normalmente aperti, ciascuno tra il GPIO e GND. Le resistenze di
+pull-up sono quelle interne: non serve altro.
+
+| Tasto | ESP32-S3 |
+|---|---|
+| ◀ sinistra | GPIO 4 |
+| ● centrale | GPIO 5 |
+| ▶ destra | GPIO 6 |
+
+Il tasto centrale sveglia anche il dispositivo dallo spegnimento.
+
+## Riservati per dopo
+
+| Funzione | ESP32-S3 | Note |
+|---|---|---|
+| SD: MISO | GPIO 13 | SCK e MOSI sono gli stessi del display (12 e 11) |
+| SD: CS | GPIO 14 | |
+| Batteria | GPIO 1 | partitore con due resistenze uguali (es. 100 kΩ + 100 kΩ) tra batteria e GND; si attiva nel menuconfig |
+
+Non usare i GPIO 35–37 (sono della PSRAM), 19–20 (USB), 0, 3, 45 e 46 (avvio).
+
+## Prima accensione
+
+```sh
+cd firmware
+idf.py -p /dev/ttyACM0 flash          # firmware
+idf.py -p /dev/ttyACM0 basemap-flash  # mappa (una volta sola, dopo tools/basemap/build_basemap.py)
+```
+
+Poi, dal PC, con la scheda collegata via USB:
+
+```sh
+tools/dev/radarctl.py wifi add "nome rete" "password"   # oppure dall'app Android
+tools/dev/radarctl.py lcd test                           # immagine di prova
+```
+
+### Regolare il pannello
+
+I display ST7735 «uguali» differiscono per piccoli dettagli. L'immagine di
+prova mostra, dall'alto, quattro fasce **rossa, verde, blu e bianca**, poi una
+sfumatura dal nero (a sinistra) al bianco; tutto intorno una cornice bianca
+larga un pixel e, nell'angolo in alto a sinistra, una piccola freccia nera.
+
+| Cosa vedi | Comando |
+|---|---|
+| La prima fascia è blu invece che rossa | `lcd bgr` (per tornare indietro: `lcd rgb`) |
+| I colori sono in negativo | `lcd invert` |
+| L'immagine è capovolta | `lcd flip` |
+| La cornice manca su un lato, o c'è una riga di pixel casuali | `lcd offset 2 1` (prova anche `1 2`, `2 3`) |
+
+Quando è tutto giusto: `lcd save` (resta memorizzato) e di nuovo `lcd test`
+per tornare al radar. I comandi si danno con `tools/dev/radarctl.py`, per
+esempio `tools/dev/radarctl.py lcd offset 2 1`.
