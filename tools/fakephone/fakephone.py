@@ -52,11 +52,7 @@ def e5(deg: float) -> int:
 
 def text(s: str, n: int) -> bytes:
     """Campo di testo a lunghezza fissa: UTF-8, tagliato senza spezzare un carattere."""
-    raw = s.encode("utf-8")[:n]
-    while raw and (raw[-1] & 0xC0) == 0x80:  # resto di un carattere tagliato
-        raw = raw[:-1]
-    if raw and raw[-1] >= 0xC0:
-        raw = raw[:-1]
+    raw = s.encode("utf-8")[:n].decode("utf-8", "ignore").encode("utf-8")
     return raw.ljust(n, b"\0")
 
 
