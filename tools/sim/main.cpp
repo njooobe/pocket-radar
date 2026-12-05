@@ -1,0 +1,280 @@
+// PC simulator: runs the real interface code and saves what the display would show.
+//
+//   pr_sim --map out/basemap.prmap --traffic sample.json --out shot.png
+//   pr_sim --map out/basemap.prmap --traffic sample.json --sheet sheet.png
+//
+// Options:
+//   --map FILE       basemap produced by tools/basemap (optional)
+//   --traffic FILE   JSON answer from adsb.lol / adsb.fi (optional)
+//   --lat N --lon N  centre of the view (default: first place in the settings)
+//   --zoom N         0 (widest) .. 5
+//   --keys L,R,O,H   keys pressed before the shot (H = long press of OK)
+//   --link wifi|phone|none
+//   --advance SEC    dead-reckon the traffic forward before drawing
+//   --scale N        enlargement of the saved image (default 3)
+//   --out FILE       single screenshot
+//   --sheet FILE     contact sheet with every screen
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include "png.h"
+#include "pr/adsb_json.h"
+#include "pr/basemap.h"
+#include "pr/ui.h"
+
+using namespace pr;
+
+namespace {
+
+struct SimHost : Host {
+    bool verbose = false;
+    RouteCache* routes = nullptr;
+    void viewChanged() override {
+        if (verbose) std::fprintf(stderr, "[host] view changed\n");
+    }
+    void requestRoute(const char* callsign) override {
+        if (verbose) std::fprintf(stderr, "[host] route requested: %s\n", callsign);
+    }
+    void setBacklight(uint8_t pct) override {
+        if (verbose) std::fprintf(stderr, "[host] backlight %d%%\n", pct);
+    }
+    void powerOff() override {
+        if (verbose) std::fprintf(stderr, "[host] power off\n");
+    }
+};
+
+std::vector<uint8_t> readFile(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+void addAircraft(void* ctx, const Aircraft& a, float age) {
+    static_cast<Traffic*>(ctx)->add(a, age);
+}
+
+struct Frame {
+    std::vector<Color> px = std::vector<Color>(kScreenW * kScreenH);
+};
+
+// Copies a frame into an RGB image at (ox, oy), enlarged `scale` times.
+void blit(std::vector<uint8_t>& rgb, int imgW, const Frame& f, int ox, int oy, int scale) {
+    for (int y = 0; y < kScreenH; ++y) {
+        for (int x = 0; x < kScreenW; ++x) {
+            const Color c = f.px[y * kScreenW + x];
+            const uint8_t r = uint8_t(((c >> 11) & 31) * 255 / 31);
+            const uint8_t g = uint8_t(((c >> 5) & 63) * 255 / 63);
+            const uint8_t b = uint8_t((c & 31) * 255 / 31);
+            for (int sy = 0; sy < scale; ++sy) {
+                for (int sx = 0; sx < scale; ++sx) {
+                    uint8_t* p = &rgb[(size_t(oy + y * scale + sy) * imgW + ox + x * scale + sx) * 3];
+                    p[0] = r;
+                    p[1] = g;
+                    p[2] = b;
+                }
+            }
+        }
+    }
+}
+
+struct Options {
+    std::string map, traffic, out, sheet, keys, link = "wifi";
+    double lat = 0, lon = 0;
+    bool hasCenter = false;
+    int zoom = -1, scale = 3;
+    float advance = 0;
+    bool verbose = false;
+};
+
+struct World {
+    Settings settings;
+    Traffic traffic;
+    RouteCache routes;
+    std::vector<uint8_t> mapBytes;
+    std::unique_ptr<MemoryMapSource> mapSource;
+    Basemap map;
+    SimHost host;
+    Status status;
+    uint32_t now = 1000;
+
+    explicit World(const Options& o) {
+        settings.setDefaults();
+        if (o.hasCenter) {
+            settings.places[0].pos = {o.lat, o.lon};
+            std::strcpy(settings.places[0].name, "CASA");
+        }
+        if (o.zoom >= 0) settings.zoom = uint8_t(o.zoom);
+        settings.sanitize();
+        if (!o.map.empty()) {
+            mapBytes = readFile(o.map);
+            mapSource.reset(new MemoryMapSource(mapBytes.data(), uint32_t(mapBytes.size())));
+            if (!map.open(mapSource.get())) std::fprintf(stderr, "warning: %s is not a valid basemap\n", o.map.c_str());
+        }
+        if (!o.traffic.empty()) {
+            const std::vector<uint8_t> json = readFile(o.traffic);
+            traffic.beginSnapshot();
+            const int n = parseAircraftJson(reinterpret_cast<const char*>(json.data()), json.size(), addAircraft, &traffic);
+            traffic.endSnapshot();
+            if (n < 0) std::fprintf(stderr, "warning: %s is not a valid traffic file\n", o.traffic.c_str());
+            else if (o.verbose) std::fprintf(stderr, "%d aircraft loaded\n", n);
+            status.hasData = n >= 0;
+        }
+        if (o.advance > 0) traffic.advance(o.advance);
+        host.verbose = o.verbose;
+        host.routes = &routes;
+        status.link = o.link == "phone" ? LinkKind::Phone : o.link == "none" ? LinkKind::None : LinkKind::Wifi;
+        status.phoneConnected = status.link == LinkKind::Phone;
+        status.timeValid = true;
+        status.hour = 21;
+        status.minute = 42;
+        status.batteryPct = 78;
+        status.mapOk = map.ok();
+        status.ssid = "CASA-2.4G";
+        status.ip = "192.168.1.57";
+        status.version = "0.1.0";
+    }
+};
+
+void press(Ui& ui, const std::string& keys, uint32_t& now) {
+    for (char k : keys) {
+        now += 300;
+        if (k == 'L') ui.key(Key::Left, now);
+        else if (k == 'R') ui.key(Key::Right, now);
+        else if (k == 'O') ui.key(Key::Ok, now);
+        else if (k == 'H') ui.key(Key::OkLong, now);
+    }
+}
+
+Frame shoot(World& w, Ui& ui) {
+    Frame f;
+    Canvas c(f.px.data(), kScreenW, kScreenH);
+    c.clear(0);
+    w.now += 100;
+    ui.render(c, w.status, w.now);
+    return f;
+}
+
+// Gives the selected aircraft a known route, as the route service would.
+void fakeRoute(World& w, Ui& ui) {
+    const Aircraft* a = ui.selected() ? w.traffic.find(ui.selected()) : nullptr;
+    if (!a || !a->callsign[0]) return;
+    Route r;
+    std::snprintf(r.callsign, sizeof r.callsign, "%s", a->callsign);
+    std::strcpy(r.from, "FCO");
+    std::strcpy(r.to, "CDG");
+    std::strcpy(r.fromName, "ROMA");
+    std::strcpy(r.toName, "PARIGI");
+    std::strcpy(r.airline, "ITA AIRWAYS");
+    r.state = Route::State::Known;
+    w.routes.put(r);
+}
+
+int runSheet(const Options& o) {
+    struct Scene {
+        const char* name;
+        const char* keys;
+        int zoom;
+        const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale"
+    };
+    const Scene scenes[] = {
+        {"zoom 0", "", 0, ""},        {"zoom 1", "", 1, ""},     {"zoom 2", "", 2, ""},
+        {"zoom 3", "", 3, ""},        {"zoom 4", "", 4, ""},     {"zoom 5", "", 5, ""},
+        {"select", "O", 2, "route"},  {"select 2", "OR", 2, ""}, {"detail", "OO", 2, "route"},
+        {"detail no route", "ORO", 2, ""}, {"menu", "H", 2, ""}, {"menu filter", "HRRO", 2, ""},
+        {"info", "HRRRO", 2, ""},     {"pairing", "", 2, "pair"}, {"no link", "", 2, "nolink"},
+        {"wifi connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"}, {"stale", "", 2, "stale"},
+    };
+    const int count = int(sizeof(scenes) / sizeof(scenes[0]));
+    const int cols = 6, rows = (count + cols - 1) / cols, gap = 6, scale = o.scale;
+    const int imgW = cols * (kScreenW * scale + gap) + gap;
+    const int imgH = rows * (kScreenH * scale + gap) + gap;
+    std::vector<uint8_t> rgb(size_t(imgW) * imgH * 3, 40);
+
+    for (int i = 0; i < count; ++i) {
+        Options so = o;
+        so.zoom = scenes[i].zoom;
+        const std::string mode = scenes[i].mode;
+        if (mode == "wificonn" || mode == "loading") so.traffic.clear();
+        World w(so);
+        Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
+        if (mode == "pair") w.status.passkey = 482913;
+        if (mode == "nolink") {
+            w.status.link = LinkKind::None;
+            w.status.dataAgeSec = 130;
+        }
+        if (mode == "wificonn") {
+            w.status.link = LinkKind::None;
+            w.status.wifiConnecting = true;
+        }
+        if (mode == "stale") w.status.dataAgeSec = 75;
+        const std::string keys = scenes[i].keys;
+        // The route arrives after the first selection, before any further key.
+        if (mode == "route" && !keys.empty()) {
+            press(ui, keys.substr(0, 1), w.now);
+            fakeRoute(w, ui);
+            press(ui, keys.substr(1), w.now);
+        } else {
+            press(ui, keys, w.now);
+        }
+        const Frame f = shoot(w, ui);
+        blit(rgb, imgW, f, gap + (i % cols) * (kScreenW * scale + gap), gap + (i / cols) * (kScreenH * scale + gap), scale);
+    }
+    if (!writePng(o.sheet, imgW, imgH, rgb)) {
+        std::fprintf(stderr, "cannot write %s\n", o.sheet.c_str());
+        return 1;
+    }
+    std::printf("%s: %d screens, %dx%d\n", o.sheet.c_str(), count, imgW, imgH);
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
+        if (a == "--map") o.map = next();
+        else if (a == "--traffic") o.traffic = next();
+        else if (a == "--out") o.out = next();
+        else if (a == "--sheet") o.sheet = next();
+        else if (a == "--keys") o.keys = next();
+        else if (a == "--link") o.link = next();
+        else if (a == "--lat") { o.lat = std::atof(next()); o.hasCenter = true; }
+        else if (a == "--lon") { o.lon = std::atof(next()); o.hasCenter = true; }
+        else if (a == "--zoom") o.zoom = std::atoi(next());
+        else if (a == "--scale") o.scale = std::max(1, std::atoi(next()));
+        else if (a == "--advance") o.advance = float(std::atof(next()));
+        else if (a == "--verbose") o.verbose = true;
+        else {
+            std::fprintf(stderr, "unknown option %s (see the comment at the top of tools/sim/main.cpp)\n", a.c_str());
+            return 2;
+        }
+    }
+    if (!o.sheet.empty()) return runSheet(o);
+    if (o.out.empty()) {
+        std::fprintf(stderr, "nothing to do: give --out FILE or --sheet FILE\n");
+        return 2;
+    }
+    World w(o);
+    Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
+    std::string keys;
+    for (char ch : o.keys) {
+        if (ch != ',') keys += ch;
+    }
+    press(ui, keys, w.now);
+    const Frame f = shoot(w, ui);
+    const int imgW = kScreenW * o.scale, imgH = kScreenH * o.scale;
+    std::vector<uint8_t> rgb(size_t(imgW) * imgH * 3);
+    blit(rgb, imgW, f, 0, 0, o.scale);
+    if (!writePng(o.out, imgW, imgH, rgb)) {
+        std::fprintf(stderr, "cannot write %s\n", o.out.c_str());
+        return 1;
+    }
+    std::printf("%s: %dx%d\n", o.out.c_str(), imgW, imgH);
+    return 0;
+}

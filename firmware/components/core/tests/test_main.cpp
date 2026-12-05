@@ -1,0 +1,723 @@
+// Unit tests for the portable core. No framework: each CHECK prints on failure
+// and the process exit code says whether everything passed.
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "pr/adsb_json.h"
+#include "pr/basemap.h"
+#include "pr/canvas.h"
+#include "pr/format.h"
+#include "pr/geo.h"
+#include "pr/protocol.h"
+#include "pr/settings.h"
+#include "pr/traffic.h"
+#include "pr/ui.h"
+
+using namespace pr;
+
+static int g_failures = 0;
+static int g_checks = 0;
+
+#define CHECK(cond)                                                         \
+    do {                                                                    \
+        ++g_checks;                                                         \
+        if (!(cond)) {                                                      \
+            ++g_failures;                                                   \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);     \
+        }                                                                   \
+    } while (0)
+
+#define CHECK_NEAR(a, b, eps) CHECK(std::fabs(double(a) - double(b)) <= (eps))
+
+// ------------------------------------------------------------------ geo ------
+
+static void testGeo() {
+    const LatLon rome{41.9028, 12.4964}, milan{45.4642, 9.19};
+    CHECK_NEAR(distanceKm(rome, milan), 477, 3);
+    CHECK_NEAR(wrap180(190), -170, 1e-9);
+    CHECK_NEAR(wrap180(-190), 170, 1e-9);
+
+    // One hour at 480 kt due east is 480 NM.
+    const LatLon moved = advance(rome, 90, 480 * kKmPerNm);
+    CHECK_NEAR(distanceKm(rome, moved), 480 * kKmPerNm, 12);
+    CHECK_NEAR(moved.lat, rome.lat, 1e-6);
+
+    View v;
+    v.center = rome;
+    v.widthKm = 128;  // 1 px per km
+    float x, y;
+    v.toScreen(rome, x, y);
+    CHECK_NEAR(x, v.cx, 1e-3);
+    CHECK_NEAR(y, v.cy, 1e-3);
+    v.toScreen(advance(rome, 0, 10), x, y);  // 10 km north = 10 px up
+    CHECK_NEAR(y, v.cy - 10, 0.05);
+    const LatLon back = v.toGeo(v.cx + 20, v.cy - 30);
+    v.toScreen(back, x, y);
+    CHECK_NEAR(x, v.cx + 20, 0.01);
+    CHECK_NEAR(y, v.cy - 30, 0.01);
+}
+
+// --------------------------------------------------------------- canvas ------
+
+static void testCanvas() {
+    std::vector<Color> px(32 * 32, 0);
+    Canvas c(px.data(), 32, 32);
+    const Color red = rgb(255, 0, 0);
+    CHECK(red == 0xF800);
+    CHECK(mix(0x0000, 0xFFFF, 255) == 0xFFFF);
+    CHECK(mix(0x1234, 0xFFFF, 0) == 0x1234);
+
+    c.fillRect(-5, -5, 10, 10, red);  // clipped, must not crash
+    CHECK(px[0] == red && px[4 * 32 + 4] == red && px[5 * 32 + 5] == 0);
+
+    // A square filled as a polygon covers exactly the pixels whose centres are inside.
+    c.clear(0);
+    PolyFill f;
+    f.moveTo(10, 10);
+    f.lineTo(20, 10);
+    f.lineTo(20, 20);
+    f.lineTo(10, 20);
+    f.close();
+    f.fill(c, red);
+    int filled = 0;
+    for (Color p : px) filled += p == red;
+    CHECK(filled == 100);
+    CHECK(px[10 * 32 + 10] == red && px[19 * 32 + 19] == red && px[20 * 32 + 20] == 0);
+
+    // Even-odd rule: an inner ring makes a hole.
+    c.clear(0);
+    f.moveTo(0, 0); f.lineTo(30, 0); f.lineTo(30, 30); f.lineTo(0, 30); f.close();
+    f.moveTo(10, 10); f.lineTo(20, 10); f.lineTo(20, 20); f.lineTo(10, 20); f.close();
+    f.fill(c, red);
+    CHECK(px[5 * 32 + 5] == red && px[15 * 32 + 15] == 0);
+
+    // Lines far outside the canvas are clipped, not walked pixel by pixel.
+    c.clear(0);
+    c.line(-1e6f, 16, 1e6f, 16, red);
+    CHECK(px[16 * 32 + 0] == red && px[16 * 32 + 31] == red);
+
+    // Text: width matches what gets drawn; unknown characters do not crash.
+    CHECK(Canvas::textWidth("AB") == Canvas::textWidth("A") + Canvas::textWidth("B"));
+    CHECK(Canvas::textWidth("ab") == Canvas::textWidth("AB"));          // unicase font
+    CHECK(Canvas::textWidth("VELOCITÀ") == Canvas::textWidth("VELOCITA"));
+    c.text(2, 12, "Zürich €", red);
+    c.setClip(0, 0, 4, 4);
+    c.fillRect(0, 0, 32, 32, 0x1234);
+    CHECK(px[3 * 32 + 3] == 0x1234 && px[4 * 32 + 4] != 0x1234);
+}
+
+// ----------------------------------------------------------------- json ------
+
+static const char kSample[] = R"({"ac":[
+ {"hex":"4ca82e","type":"adsb_icao","flight":"ITY064  ","r":"EI-DTN","t":"A320","alt_baro":28775,
+  "gs":432.3,"track":267.75,"baro_rate":384,"category":"A3","lat":41.386755,"lon":10.549558,
+  "nav_modes":["autopilot","vnav"],"seen_pos":0.5,"mlat":[],"tisb":[],"messages":12345},
+ {"hex":"~2f00aa","flight":"GROUND1","alt_baro":"ground","gs":12.0,"true_heading":90.0,"lat":41.8,"lon":12.25},
+ {"hex":"abcdef","flight":"NOPOS"},
+ {"hex":"300000","r":"I-ÀBCD","lat":42.0,"lon":12.0,"alt_geom":3500,"geom_rate":-640}
+],"msg":"No error","now":1796505975000,"total":4,"ctime":1,"ptime":0})";
+
+struct Collected {
+    std::vector<Aircraft> list;
+    std::vector<float> ages;
+};
+
+static void collect(void* ctx, const Aircraft& a, float age) {
+    auto* c = static_cast<Collected*>(ctx);
+    c->list.push_back(a);
+    c->ages.push_back(age);
+}
+
+static void testJson() {
+    Collected got;
+    CHECK(parseAircraftJson(kSample, std::strlen(kSample), collect, &got) == 3);
+    CHECK(got.list.size() == 3);
+    if (got.list.size() == 3) {
+        const Aircraft& a = got.list[0];
+        CHECK(a.hex == 0x4CA82E);
+        CHECK(!std::strcmp(a.callsign, "ITY064"));
+        CHECK(!std::strcmp(a.type, "A320"));
+        CHECK(!std::strcmp(a.reg, "EI-DTN"));
+        CHECK(a.altFt == 28775 && !a.onGround);
+        CHECK_NEAR(a.gsKt, 432.3, 0.01);
+        CHECK_NEAR(a.trackDeg, 267.75, 0.01);
+        CHECK(a.vrateFpm == 384 && a.category == 0xA3 && a.hasTrack);
+        CHECK_NEAR(a.pos.lat, 41.386755, 1e-9);
+        CHECK_NEAR(got.ages[0], 0.5, 1e-6);
+
+        const Aircraft& g = got.list[1];
+        CHECK(g.onGround && g.altFt == 0 && g.hasTrack);
+        CHECK(g.hex == 0x012F00AA);  // non-ICAO addresses stay distinct
+        CHECK_NEAR(g.trackDeg, 90, 1e-6);
+
+        const Aircraft& h = got.list[2];
+        CHECK(h.altFt == 3500 && h.vrateFpm == -640 && !h.hasTrack);
+        CHECK(!std::strcmp(h.reg, "I-\xC3\x80" "BCD"));  // À decoded to UTF-8
+    }
+
+    // Empty area and malformed input.
+    const char empty[] = R"({"ac":[],"total":0})";
+    CHECK(parseAircraftJson(empty, std::strlen(empty), collect, &got) == 0);
+    const char nullList[] = R"({"ac":null})";
+    CHECK(parseAircraftJson(nullList, std::strlen(nullList), collect, &got) == 0);
+    const char cut[] = R"({"ac":[{"hex":"4ca82e","lat":41.0,"lo)";
+    CHECK(parseAircraftJson(cut, std::strlen(cut), collect, &got) == -1);
+    const char html[] = "<html>503</html>";
+    CHECK(parseAircraftJson(html, std::strlen(html), collect, &got) == -1);
+    const char other[] = R"({"error":"rate limited"})";
+    CHECK(parseAircraftJson(other, std::strlen(other), collect, &got) == -1);
+
+    // Strings longer than the destination are cut on a character boundary.
+    const char longName[] = R"({"ac":[{"hex":"1","lat":1,"lon":1,"r":"ABCDEFGHéXYZ"}]})";
+    got.list.clear();
+    CHECK(parseAircraftJson(longName, std::strlen(longName), collect, &got) == 1);
+    CHECK(got.list.size() == 1 && !std::strcmp(got.list[0].reg, "ABCDEFGH"));
+
+    const char route[] = R"({"response":{"flightroute":{"callsign":"RYR4LK","airline":{"name":"Ryanair","icao":"RYR"},
+      "origin":{"iata_code":"VIE","municipality":"Vienna","name":"Vienna International Airport"},
+      "destination":{"iata_code":"FCO","municipality":"Rome","latitude":41.8}}}})";
+    Route r;
+    std::strcpy(r.callsign, "RYR4LK");
+    CHECK(parseRouteJson(route, std::strlen(route), r));
+    CHECK(r.state == Route::State::Known);
+    CHECK(!std::strcmp(r.from, "VIE") && !std::strcmp(r.to, "FCO"));
+    CHECK(!std::strcmp(r.fromName, "Vienna") && !std::strcmp(r.toName, "Rome"));
+    CHECK(!std::strcmp(r.airline, "Ryanair"));
+
+    const char unknown[] = R"({"response":"unknown callsign"})";
+    Route u;
+    CHECK(parseRouteJson(unknown, std::strlen(unknown), u));
+    CHECK(u.state == Route::State::NotFound);
+}
+
+// -------------------------------------------------------------- traffic ------
+
+static Aircraft plane(uint32_t hex, double lat, double lon, float gs, float track) {
+    Aircraft a;
+    a.hex = hex;
+    a.pos = {lat, lon};
+    a.gsKt = gs;
+    a.trackDeg = track;
+    a.hasTrack = true;
+    a.altFt = 30000;
+    return a;
+}
+
+static void testTraffic() {
+    Traffic t;
+    t.beginSnapshot();
+    t.add(plane(1, 42, 12, 360, 0), 0);
+    t.add(plane(2, 43, 13, 0, 0), 0);
+    t.endSnapshot();
+    CHECK(t.count() == 2);
+
+    // 360 kt north for 10 s = 1 NM = 1/60 degree.
+    t.advance(10);
+    const Aircraft* a = t.find(1);
+    CHECK(a != nullptr);
+    if (a) CHECK_NEAR(a->pos.lat, 42 + 1.0 / 60, 2e-4);
+    CHECK_NEAR(t.find(2)->pos.lat, 43, 1e-9);
+
+    // A new snapshot drops what is missing and resets the coasting time.
+    t.beginSnapshot();
+    t.add(plane(1, 42.5, 12, 360, 0), 0);
+    t.add(plane(3, 44, 14, 100, 180), 0);
+    t.endSnapshot();
+    CHECK(t.count() == 2 && t.find(2) == nullptr && t.find(3) != nullptr);
+    CHECK_NEAR(t.find(1)->pos.lat, 42.5, 1e-9);
+
+    // Dead reckoning stops after kMaxCoastSec.
+    t.advance(Traffic::kMaxCoastSec + 1);
+    const double lat = t.find(1)->pos.lat;
+    t.advance(60);
+    CHECK_NEAR(t.find(1)->pos.lat, lat, 1e-12);
+
+    // A report that is already old is brought forward.
+    t.beginSnapshot();
+    t.add(plane(9, 10, 10, 360, 0), 10);
+    t.endSnapshot();
+    CHECK_NEAR(t.find(9)->pos.lat, 10 + 1.0 / 60, 2e-4);
+
+    RouteCache rc;
+    CHECK(rc.find("AAA1") == nullptr);
+    CHECK(rc.markPending("AAA1"));
+    CHECK(!rc.markPending("AAA1"));
+    CHECK(rc.find("AAA1")->state == Route::State::Pending);
+    Route r;
+    std::strcpy(r.callsign, "AAA1");
+    std::strcpy(r.from, "FCO");
+    r.state = Route::State::Known;
+    rc.put(r);
+    CHECK(rc.find("AAA1")->state == Route::State::Known);
+    // Filling the cache evicts the least recently used entry, not a fresh one.
+    for (int i = 0; i < RouteCache::kSize + 4; ++i) {
+        char cs[9];
+        std::snprintf(cs, sizeof cs, "B%d", i);
+        rc.markPending(cs);
+        rc.find("AAA1");
+    }
+    CHECK(rc.find("AAA1") != nullptr);
+    CHECK(rc.find("B0") == nullptr);
+}
+
+// ------------------------------------------------------------- settings ------
+
+struct WifiLog : WifiSink {
+    int clears = 0;
+    std::vector<std::string> entries;
+    void wifiClear() override { ++clears; }
+    void wifiAdd(const char* ssid, const char* pass) override {
+        entries.push_back(std::string(ssid) + "/" + pass);
+    }
+};
+
+static void testSettings() {
+    Settings s;
+    s.setDefaults();
+    s.placeCount = 2;
+    std::strcpy(s.places[1].name, "LAVORO");
+    s.places[1].pos = {45.4642, 9.19};
+    s.activePlace = 1;
+    s.zoom = 4;
+    s.brightness = 30;
+    s.filter = Filter::High;
+    s.units = Units::Metric;
+    s.screenTimeoutSec = 90;
+    s.refreshSec = 12;
+
+    uint8_t buf[256];
+    const size_t n = encodeSettings(s, buf, sizeof buf);
+    CHECK(n > 0);
+    Settings t;
+    t.setDefaults();
+    CHECK(applySettings(t, buf, n));
+    CHECK(t.placeCount == 2 && t.activePlace == 1 && t.zoom == 4 && t.brightness == 30);
+    CHECK(t.filter == Filter::High && t.units == Units::Metric);
+    CHECK(t.screenTimeoutSec == 90 && t.refreshSec == 12);
+    CHECK(!std::strcmp(t.places[1].name, "LAVORO"));
+    CHECK_NEAR(t.places[1].pos.lat, 45.4642, 1e-5);
+    CHECK(encodeSettings(s, buf, 10) == 0);  // too small: refuse, never overflow
+
+    // Hostile values are made legal; unknown tags are ignored.
+    const uint8_t odd[] = {tlv::kZoom, 1, 200, tlv::kBrightness, 1, 255, 99, 2, 1, 2,
+                           tlv::kFilter, 1, 77, tlv::kActivePlace, 1, 9, tlv::kRefresh, 1, 0};
+    CHECK(applySettings(t, odd, sizeof odd));
+    CHECK(t.zoom == kZoomCount - 1 && t.brightness == 100 && t.filter == Filter::All);
+    CHECK(t.activePlace == 0 && t.refreshSec == 3);
+    const uint8_t truncated[] = {tlv::kZoom, 5, 1};
+    CHECK(!applySettings(t, truncated, sizeof truncated));
+    const uint8_t noPlaces[] = {tlv::kPlacesClear, 0};
+    CHECK(applySettings(t, noPlaces, sizeof noPlaces));
+    CHECK(t.placeCount == 1);  // there is always somewhere to look at
+
+    WifiLog log;
+    const uint8_t wifi[] = {tlv::kWifiClear, 0, tlv::kWifiAdd, 9, 4, 'c', 'a', 's', 'a', 'p', 'w', 'd', '1'};
+    CHECK(applySettings(t, wifi, sizeof wifi, &log));
+    CHECK(log.clears == 1 && log.entries.size() == 1 && log.entries[0] == "casa/pwd1");
+}
+
+// ------------------------------------------------------------- protocol ------
+
+static void testProtocol() {
+    Aircraft a = plane(0x4CA82E, 41.386755, -10.549558, 432.3f, 267.75f);
+    std::strcpy(a.callsign, "ITY064");
+    std::strcpy(a.type, "A320");
+    std::strcpy(a.reg, "EI-DTN");
+    a.altFt = 28775;
+    a.vrateFpm = -1216;
+    a.category = 0xA3;
+    uint8_t rec[proto::kTrafficRecordSize];
+    proto::encodeTrafficRecord(a, 1.2f, rec);
+    Aircraft b;
+    float age = 0;
+    proto::decodeTrafficRecord(rec, b, age);
+    CHECK(b.hex == a.hex && b.hasTrack && !b.onGround);
+    CHECK_NEAR(b.pos.lat, a.pos.lat, 1e-5);
+    CHECK_NEAR(b.pos.lon, a.pos.lon, 1e-5);
+    CHECK(b.altFt == 28775 && b.vrateFpm == -1216 && b.category == 0xA3);
+    CHECK_NEAR(b.gsKt, 432.3, 0.05);
+    CHECK_NEAR(b.trackDeg, 267.75, 0.005);
+    CHECK_NEAR(age, 1.2, 0.05);
+    CHECK(!std::strcmp(b.callsign, "ITY064") && !std::strcmp(b.type, "A320") && !std::strcmp(b.reg, "EI-DTN"));
+
+    a.onGround = true;
+    a.hasTrack = false;
+    proto::encodeTrafficRecord(a, 0, rec);
+    proto::decodeTrafficRecord(rec, b, age);
+    CHECK(b.onGround && !b.hasTrack && b.hex == a.hex);
+
+    // A message split into small packets comes back identical.
+    std::vector<uint8_t> msg(1000);
+    for (size_t i = 0; i < msg.size(); ++i) msg[i] = uint8_t(i * 7);
+    proto::Fragmenter frag(msg.data(), msg.size(), 20);
+    proto::Reassembler re;
+    uint8_t pkt[20];
+    int packets = 0;
+    bool done = false;
+    while (size_t n = frag.next(pkt)) {
+        CHECK(n <= 20);
+        CHECK(!done);
+        done = re.push(pkt, n);
+        ++packets;
+    }
+    CHECK(done && re.message() == msg && packets == 53);
+
+    // A message that fits in one packet; a restart in the middle of another.
+    const uint8_t tiny[] = {0x05};
+    proto::Fragmenter one(tiny, 1, 20);
+    CHECK(one.next(pkt) == 2 && pkt[0] == (proto::kFirst | proto::kLast));
+    CHECK(re.push(pkt, 2) && re.message().size() == 1);
+    CHECK(one.next(pkt) == 0);
+    const uint8_t orphan[] = {0, 1, 2, 3};
+    re.reset();
+    CHECK(!re.push(orphan, sizeof orphan));           // no start seen: ignored
+    const uint8_t start[] = {proto::kFirst, 9, 9};
+    CHECK(!re.push(start, sizeof start));
+    const uint8_t restart[] = {proto::kFirst | proto::kLast, 4};
+    CHECK(re.push(restart, sizeof restart) && re.message().size() == 1 && re.message()[0] == 4);
+
+    uint8_t buf[80];
+    proto::Hello h{proto::kVersion, 1796505975u, 60}, h2;
+    CHECK(proto::decodeHello(buf, proto::encodeHello(h, buf), h2));
+    CHECK(h2.version == proto::kVersion && h2.unixTime == h.unixTime && h2.tzOffsetMin == 60);
+
+    proto::ViewMsg v, v2;
+    v.center = {-33.8688, 151.2093};
+    v.radiusNm = 250;
+    v.refreshSec = 8;
+    v.flags = proto::kViewWantTraffic;
+    CHECK(proto::decodeView(buf, proto::encodeView(v, buf), v2));
+    CHECK_NEAR(v2.center.lat, v.center.lat, 1e-5);
+    CHECK_NEAR(v2.center.lon, v.center.lon, 1e-5);
+    CHECK(v2.radiusNm == 250 && v2.refreshSec == 8 && v2.flags == proto::kViewWantTraffic);
+
+    Route r, r2;
+    std::strcpy(r.callsign, "RYR4LK");
+    std::strcpy(r.from, "VIE");
+    std::strcpy(r.to, "FCO");
+    std::strcpy(r.fromName, "Vienna");
+    std::strcpy(r.toName, "Rome");
+    std::strcpy(r.airline, "Ryanair");
+    r.state = Route::State::Known;
+    CHECK(proto::encodeRoute(r, buf) == proto::kRouteMsgSize);
+    CHECK(proto::decodeRoute(buf, proto::kRouteMsgSize, r2));
+    CHECK(r2.state == Route::State::Known && !std::strcmp(r2.from, "VIE") && !std::strcmp(r2.toName, "Rome"));
+    CHECK(!proto::decodeRoute(buf, 10, r2));  // short message refused
+
+    char cs[9];
+    CHECK(proto::decodeRouteReq(buf, proto::encodeRouteReq("EJU84QC", buf), cs) && !std::strcmp(cs, "EJU84QC"));
+    LatLon p;
+    CHECK(proto::decodeLocation(buf, proto::encodeLocation({41.9, 12.5}, buf), p));
+    CHECK_NEAR(p.lat, 41.9, 1e-5);
+}
+
+// -------------------------------------------------------------- basemap ------
+
+// Builds a one-LOD map by hand: a single 180-degree tile holding a square of land.
+static std::vector<uint8_t> tinyMap() {
+    std::vector<uint8_t> m(32 + 16 + 2 * 8, 0);
+    auto p16 = [&](size_t at, uint16_t v) { put16(&m[at], v); };
+    auto p32 = [&](size_t at, uint32_t v) { put32(&m[at], v); };
+    std::memcpy(&m[0], "PRBM", 4);
+    p16(4, 1);
+    p16(6, 1);
+    p16(32, 18000);  // tile size 180 degrees
+    p16(34, 2);      // cols
+    p16(36, 1);      // rows
+    p32(40, 0);      // any scale
+    p32(44, 48);     // index offset
+    // tile (1, 0) covers lon 0..180, lat 90..-90: land ring in its middle
+    const uint16_t ring[][2] = {{16384, 16384}, {49152, 16384}, {49152, 49152}, {16384, 49152}};
+    const uint32_t tileOffset = uint32_t(m.size());
+    m.push_back(uint8_t(MapFeature::LandRing));
+    m.push_back(0);
+    m.push_back(4);
+    m.push_back(0);
+    for (auto& pt : ring) {
+        uint8_t b[4];
+        put16(b, pt[0]);
+        put16(b + 2, pt[1]);
+        m.insert(m.end(), b, b + 4);
+    }
+    p32(48 + 8, tileOffset);
+    p32(48 + 12, uint32_t(m.size()) - tileOffset);
+    // tile (0, 0): all land, no geometry
+    p32(48 + 4, 0x80000000u);
+    // one place and one airport
+    const uint32_t places = uint32_t(m.size());
+    m.resize(m.size() + 32, 0);
+    put32(&m[places], uint32_t(int32_t(0)));
+    put32(&m[places + 4], uint32_t(int32_t(9000000)));
+    m[places + 8] = 0;
+    std::memcpy(&m[places + 10], "CENTRO", 6);
+    const uint32_t airports = uint32_t(m.size());
+    m.resize(m.size() + 16, 0);
+    put32(&m[airports + 4], uint32_t(int32_t(9500000)));
+    m[airports + 8] = 2;
+    std::memcpy(&m[airports + 9], "XYZ", 3);
+    p32(8, places);
+    p32(12, 1);
+    p32(16, airports);
+    p32(20, 1);
+    p32(24, uint32_t(m.size()));
+    return m;
+}
+
+static void testBasemap() {
+    std::vector<uint8_t> bytes = tinyMap();
+    MemoryMapSource src(bytes.data(), uint32_t(bytes.size()));
+    Basemap map;
+    CHECK(map.open(&src));
+    CHECK(map.placeCount() == 1 && map.airportCount() == 1);
+
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas c(px.data(), kScreenW, kScreenH);
+    MapStyle style;
+    View v;
+    v.center = {0, 90};  // middle of the land square
+    v.widthKm = 600;
+    map.render(c, v, style);
+    CHECK(px[v.cy * kScreenW + v.cx] == style.land);
+
+    v.center = {0, 10};  // inside the tile but outside the square: water
+    map.render(c, v, style);
+    CHECK(px[v.cy * kScreenW + v.cx] == style.water);
+
+    v.center = {0, -90};  // the all-land tile
+    map.render(c, v, style);
+    CHECK(px[v.cy * kScreenW + v.cx] == style.land);
+    CHECK(px[0] == style.land && px[kScreenW * kScreenH - 1] == style.land);
+
+    // The edge of the square falls exactly on the tile boundary maths: no gaps, no stripes.
+    v.center = {0, 45};  // west edge of the square (lon 45)
+    map.render(c, v, style);
+    CHECK(px[v.cy * kScreenW + v.cx - 3] == style.water);
+    CHECK(px[v.cy * kScreenW + v.cx + 3] == style.land);
+
+    // Across the antimeridian the two tiles meet without a seam.
+    v.center = {0, 180};
+    map.render(c, v, style);
+    CHECK(px[v.cy * kScreenW + v.cx + 10] == style.land);  // lon > 180 wraps into the all-land tile
+
+    // Labels are drawn only when they fit and never crash at the borders.
+    v.center = {0, 90};
+    map.renderLabels(c, v, style);
+
+    // Corrupt files are refused instead of read out of bounds.
+    std::vector<uint8_t> bad = bytes;
+    bad[0] = 'X';
+    MemoryMapSource badSrc(bad.data(), uint32_t(bad.size()));
+    Basemap badMap;
+    CHECK(!badMap.open(&badSrc));
+    MemoryMapSource shortSrc(bytes.data(), uint32_t(bytes.size() - 8));
+    CHECK(!badMap.open(&shortSrc));
+    std::vector<uint8_t> hugeIndex = bytes;
+    put32(&hugeIndex[44], 0x7FFFFFF0u);
+    MemoryMapSource hugeSrc(hugeIndex.data(), uint32_t(hugeIndex.size()));
+    CHECK(!badMap.open(&hugeSrc));
+}
+
+// ------------------------------------------------------------------- ui ------
+
+struct RecordingHost : Host {
+    int viewChanges = 0, saves = 0, powerOffs = 0;
+    int backlight = -1;
+    std::string route;
+    void viewChanged() override { ++viewChanges; }
+    void settingsChanged() override { ++saves; }
+    void powerOff() override { ++powerOffs; }
+    void setBacklight(uint8_t pct) override { backlight = pct; }
+    void requestRoute(const char* cs) override { route = cs; }
+};
+
+static void testUi() {
+    Settings s;
+    s.setDefaults();
+    s.zoom = 2;
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, nullptr, host);
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas fb(px.data(), kScreenW, kScreenH);
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+    st.version = "test";
+    uint32_t now = 1000;
+
+    const LatLon home = s.places[0].pos;
+    t.beginSnapshot();
+    Aircraft nearA = plane(0xA1, home.lat + 0.1, home.lon, 400, 90);
+    std::strcpy(nearA.callsign, "NEAR1");
+    Aircraft farA = plane(0xA2, home.lat + 0.3, home.lon + 0.2, 400, 180);
+    std::strcpy(farA.callsign, "FAR2");
+    Aircraft away = plane(0xA3, home.lat + 8, home.lon, 400, 0);  // well outside the view
+    Aircraft ground = plane(0xA4, home.lat - 0.05, home.lon, 5, 0);
+    ground.onGround = true;
+    t.add(nearA, 0);
+    t.add(farA, 0);
+    t.add(away, 0);
+    t.add(ground, 0);
+    t.endSnapshot();
+
+    ui.render(fb, st, now);
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0);
+
+    // Zoom keys move the view and ask for new data; limits hold.
+    ui.key(Key::Right, now += 100);
+    CHECK(s.zoom == 3 && host.viewChanges == 1 && host.saves == 1);
+    for (int i = 0; i < 10; ++i) ui.key(Key::Right, now += 100);
+    CHECK(s.zoom == kZoomCount - 1);
+    for (int i = 0; i < 10; ++i) ui.key(Key::Left, now += 100);
+    CHECK(s.zoom == 0);
+    s.zoom = 2;
+    ui.invalidate();
+
+    // OK selects the nearest aircraft and asks for its route once.
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.selected() == 0xA4 || ui.selected() == 0xA1);
+    s.filter = Filter::Airborne;
+    ui.key(Key::OkLong, now += 100);  // deselect
+    CHECK(ui.selected() == 0);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.selected() == 0xA1);
+    CHECK(host.route == "NEAR1");
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0xA2);
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0xA1);  // wraps; the far-away aircraft is not offered
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail);
+    ui.render(fb, st, now);
+    // In the detail screen every aircraft can be reached, also off-screen ones.
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0xA3);
+    ui.key(Key::Ok, now += 100);  // back to the map: an off-screen aircraft cannot stay selected
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0);
+
+    // The selection follows the data: when the aircraft disappears, so does it.
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.selected() == 0xA1);
+    t.beginSnapshot();
+    t.add(farA, 0);
+    t.endSnapshot();
+    ui.render(fb, st, now);
+    CHECK(ui.selected() == 0);
+
+    // Menu: place cycling, brightness, filter, info, power off.
+    ui.key(Key::OkLong, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Menu);
+    ui.render(fb, st, now);
+    s.placeCount = 2;
+    std::strcpy(s.places[1].name, "LAVORO");
+    s.places[1].pos = {45.46, 9.19};
+    const int before = host.viewChanges;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.activePlace == 1 && host.viewChanges == before + 1);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.activePlace == 0);  // no phone: "follow phone" is not offered
+    st.phoneConnected = true;
+    ui.render(fb, st, now);
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.activePlace == Settings::kFollowPhone);
+    CHECK_NEAR(ui.center().lat, s.places[0].pos.lat, 1e-9);  // no fix yet: first place
+    ui.setPhoneLocation({48.85, 2.35});
+    CHECK_NEAR(ui.center().lat, 48.85, 1e-9);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.activePlace == 0);
+
+    ui.key(Key::Right, now += 100);  // brightness
+    s.brightness = 70;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.brightness == 100 && host.backlight == 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.brightness == 30);
+    ui.key(Key::Right, now += 100);  // filter
+    s.filter = Filter::All;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.filter == Filter::Airborne);
+    ui.key(Key::Right, now += 100);  // info
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Info);
+    ui.render(fb, st, now);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Menu);
+    ui.key(Key::Right, now += 100);  // power off
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.powerOffs == 1 && ui.screen() == Ui::Screen::Map);
+
+    // Screen timeout: the display sleeps, the first key only wakes it.
+    s.screenTimeoutSec = 10;
+    ui.render(fb, st, now += 5000);
+    CHECK(ui.displayOn());
+    ui.render(fb, st, now += 6000);
+    CHECK(!ui.displayOn() && host.backlight == 0);
+    const uint8_t zoomBefore = s.zoom;
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.displayOn() && s.zoom == zoomBefore && host.backlight == s.brightness);
+    // Pairing wakes the display by itself.
+    ui.render(fb, st, now += 20000);
+    CHECK(!ui.displayOn());
+    st.passkey = 123456;
+    ui.render(fb, st, now += 100);
+    CHECK(ui.displayOn());
+    st.passkey = 0;
+
+    // Every screen draws with an empty world too (no map, no aircraft, no link).
+    t.clear();
+    Status empty;
+    ui.render(fb, empty, now += 100);
+    empty.wifiConnecting = true;
+    ui.render(fb, empty, now += 100);
+    CHECK(ui.queryRadiusKm() > 0);
+}
+
+static void testFormat() {
+    char b[24];
+    Aircraft a = plane(1, 0, 0, 432.4f, 0);
+    a.altFt = 21400;
+    a.vrateFpm = 1790;
+    fmt::altitudeShort(a, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "FL214"));
+    fmt::altitudeLong(a, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "21400 FT"));
+    fmt::altitudeLong(a, Units::Metric, b, sizeof b);
+    CHECK(!std::strcmp(b, "6523 M"));
+    fmt::speed(a, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "432 KT"));
+    fmt::speed(a, Units::Metric, b, sizeof b);
+    CHECK(!std::strcmp(b, "801 KM/H"));
+    fmt::verticalRate(a, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "+1800 FT/MIN"));
+    fmt::distance(4.26, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "4.3 KM"));
+    fmt::distance(185.2, Units::Nautical, b, sizeof b);
+    CHECK(!std::strcmp(b, "100 NM"));
+    a.altFt = 4200;
+    fmt::altitudeShort(a, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "4200 FT"));
+    fmt::age(75, b, sizeof b);
+    CHECK(!std::strcmp(b, "DATI DI 75 S FA"));
+    fmt::age(600, b, sizeof b);
+    CHECK(!std::strcmp(b, "DATI DI 10 MIN FA"));
+}
+
+int main() {
+    testGeo();
+    testCanvas();
+    testJson();
+    testTraffic();
+    testSettings();
+    testProtocol();
+    testBasemap();
+    testUi();
+    testFormat();
+    std::printf("%d checks, %d failed\n", g_checks, g_failures);
+    return g_failures ? 1 : 0;
+}

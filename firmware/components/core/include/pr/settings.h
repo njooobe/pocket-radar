@@ -1,0 +1,83 @@
+// User settings and their TLV encoding. The same encoding is stored in flash
+// and travels over Bluetooth, so there is a single format to keep compatible.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "pr/geo.h"
+
+namespace pr {
+
+struct Place {
+    char name[13] = {};
+    LatLon pos;
+};
+
+enum class Filter : uint8_t { All = 0, Airborne, High, Low, Count };
+enum class Units : uint8_t {
+    Aviation = 0,  // km, knots, feet
+    Metric,        // km, km/h, metres
+    Nautical,      // NM, knots, feet
+    Count
+};
+
+constexpr int kZoomCount = 6;
+float zoomWidthKm(int zoom);  // 0 = widest
+int zoomScaleBarKm(int zoom);
+
+struct Settings {
+    static constexpr int kMaxPlaces = 6;
+    static constexpr uint8_t kFollowPhone = 0xFF;
+
+    Place places[kMaxPlaces];
+    uint8_t placeCount = 0;
+    uint8_t activePlace = 0;       // index into places, or kFollowPhone
+    uint8_t zoom = 2;
+    uint8_t brightness = 70;       // percent
+    Filter filter = Filter::All;
+    Units units = Units::Aviation;
+    uint16_t screenTimeoutSec = 0; // 0 = never
+    uint8_t refreshSec = 8;
+
+    void setDefaults();
+    // Makes every field legal (used after loading or receiving a configuration).
+    void sanitize();
+};
+
+// TLV tags. Unknown tags are skipped, so old firmware accepts newer configurations.
+namespace tlv {
+constexpr uint8_t kBrightness = 1;     // u8 percent
+constexpr uint8_t kScreenTimeout = 2;  // u16 seconds
+constexpr uint8_t kRefresh = 3;        // u8 seconds
+constexpr uint8_t kUnits = 4;          // u8
+constexpr uint8_t kFilter = 5;         // u8
+constexpr uint8_t kZoom = 6;           // u8
+constexpr uint8_t kActivePlace = 7;    // u8, 0xFF = follow phone
+constexpr uint8_t kPlacesClear = 8;    // empty
+constexpr uint8_t kPlace = 9;          // i32 lat*1e5, i32 lon*1e5, name (1..12 bytes)
+constexpr uint8_t kWifiClear = 16;     // empty
+constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password
+constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)
+}  // namespace tlv
+
+// Receives the Wi-Fi entries found in a configuration. Passwords never go back out.
+class WifiSink {
+public:
+    virtual ~WifiSink() = default;
+    virtual void wifiClear() = 0;
+    virtual void wifiAdd(const char* ssid, const char* password) = 0;
+};
+
+// Writes the settings as TLVs. Returns the number of bytes, or 0 if `cap` is too small.
+size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap);
+// Applies TLVs to `s`. Returns false if the data is malformed (settings stay sane either way).
+bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi = nullptr);
+
+// Little-endian helpers shared by the codecs.
+void put16(uint8_t* p, uint16_t v);
+void put32(uint8_t* p, uint32_t v);
+uint16_t get16(const uint8_t* p);
+uint32_t get32(const uint8_t* p);
+
+}  // namespace pr

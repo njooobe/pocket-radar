@@ -1,0 +1,124 @@
+// The whole user interface: screens, key handling and drawing.
+// It only talks to the outside world through Host and Status, so the firmware
+// and the PC simulator run exactly the same code.
+#pragma once
+
+#include <cstdint>
+#include <memory>
+
+#include "pr/basemap.h"
+#include "pr/canvas.h"
+#include "pr/settings.h"
+#include "pr/traffic.h"
+
+namespace pr {
+
+constexpr int kScreenW = 128;
+constexpr int kScreenH = 160;
+
+enum class Key : uint8_t { Left, Ok, Right, OkLong };
+enum class LinkKind : uint8_t { None, Wifi, Phone };
+
+// What the platform knows right now. Filled in before every frame.
+struct Status {
+    LinkKind link = LinkKind::None;  // where traffic data comes from
+    bool wifiConnecting = false;
+    bool phoneConnected = false;
+    int8_t batteryPct = -1;          // -1 = unknown or no battery
+    bool charging = false;
+    bool timeValid = false;
+    uint8_t hour = 0, minute = 0;
+    bool hasData = false;            // at least one traffic snapshot arrived
+    uint32_t dataAgeSec = 0;         // age of the latest snapshot
+    uint32_t passkey = 0;            // non-zero while pairing: shown full screen
+    bool mapOk = false;
+    const char* ssid = "";
+    const char* ip = "";
+    const char* version = "";
+};
+
+// Things the interface asks the platform to do.
+class Host {
+public:
+    virtual ~Host() = default;
+    virtual void viewChanged() {}                                   // centre or zoom moved: fetch again
+    virtual void requestRoute(const char* callsign) { (void)callsign; }
+    virtual void setBacklight(uint8_t percent) { (void)percent; }
+    virtual void powerOff() {}
+    virtual void settingsChanged() {}                               // persist them
+};
+
+class PlaneSprites;
+
+class Ui {
+public:
+    enum class Screen : uint8_t { Map, Detail, Menu, Info };
+
+    Ui(Settings& settings, Traffic& traffic, RouteCache& routes, Basemap* map, Host& host);
+    ~Ui();
+
+    void key(Key k, uint32_t nowMs);
+    void render(Canvas& fb, const Status& status, uint32_t nowMs);
+
+    LatLon center() const;
+    View view() const;
+    // Radius the data source has to cover to fill the screen.
+    float queryRadiusKm() const;
+
+    void setPhoneLocation(const LatLon& p);
+    void clearPhoneLocation();
+    bool followingPhone() const;
+    // Call after changing Settings from outside (app, console).
+    void invalidate();
+
+    bool displayOn() const { return !asleep_; }
+    Screen screen() const { return screen_; }
+    uint32_t selected() const { return sel_; }
+
+private:
+    bool passes(const Aircraft& a) const;
+    bool onScreen(const Aircraft& a, const View& v) const;
+    int collect(bool onlyVisible, uint16_t* out) const;
+    const Aircraft* current() const;
+    void select(uint32_t hex);
+    void cycle(int dir, bool onlyVisible);
+    void changed(bool viewMoved);
+    void toast(const char* text, uint32_t nowMs);
+    void menuAction();
+
+    void drawMap(Canvas& fb, const Status& st, uint32_t nowMs);
+    void drawDetail(Canvas& fb);
+    void drawMenu(Canvas& fb, const Status& st);
+    void drawInfo(Canvas& fb, const Status& st);
+    void drawPairing(Canvas& fb, const Status& st);
+    void drawStatusBar(Canvas& fb, const Status& st);
+    void drawBanner(Canvas& fb, const Status& st);
+    void refreshBackground();
+
+    Settings& s_;
+    Traffic& traffic_;
+    RouteCache& routes_;
+    Basemap* map_;
+    Host& host_;
+
+    Screen screen_ = Screen::Map;
+    uint32_t sel_ = 0;
+    int menuIndex_ = 0;
+    bool asleep_ = false;
+    bool phoneConnected_ = false;
+    bool havePhonePos_ = false;
+    LatLon phonePos_;
+    uint32_t lastKeyMs_ = 0;
+    uint32_t toastUntil_ = 0;
+    char toast_[24] = {};
+
+    std::unique_ptr<Color[]> bgPixels_;
+    Canvas bg_;
+    bool bgValid_ = false;
+    LatLon bgCenter_;
+    int bgZoom_ = -1;
+    std::unique_ptr<PlaneSprites> sprites_;       // normal size
+    std::unique_ptr<PlaneSprites> spritesSmall_;  // for crowded views
+};
+
+}  // namespace pr

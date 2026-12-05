@@ -1,0 +1,160 @@
+#include "pr/settings.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace pr {
+
+void put16(uint8_t* p, uint16_t v) {
+    p[0] = uint8_t(v);
+    p[1] = uint8_t(v >> 8);
+}
+void put32(uint8_t* p, uint32_t v) {
+    p[0] = uint8_t(v);
+    p[1] = uint8_t(v >> 8);
+    p[2] = uint8_t(v >> 16);
+    p[3] = uint8_t(v >> 24);
+}
+uint16_t get16(const uint8_t* p) { return uint16_t(p[0] | (p[1] << 8)); }
+uint32_t get32(const uint8_t* p) {
+    return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+}
+
+namespace {
+// Chosen so that the widest view still fits one 250 NM query to the data service.
+const float kZoomWidthKm[kZoomCount] = {600, 300, 150, 75, 40, 20};
+const int kZoomBarKm[kZoomCount] = {100, 50, 25, 10, 10, 5};
+}  // namespace
+
+float zoomWidthKm(int zoom) {
+    return kZoomWidthKm[std::max(0, std::min(kZoomCount - 1, zoom))];
+}
+
+int zoomScaleBarKm(int zoom) {
+    return kZoomBarKm[std::max(0, std::min(kZoomCount - 1, zoom))];
+}
+
+void Settings::setDefaults() {
+    *this = Settings();
+    placeCount = 1;
+    std::strcpy(places[0].name, "ROMA");
+    places[0].pos = {41.9028, 12.4964};
+}
+
+void Settings::sanitize() {
+    if (placeCount > kMaxPlaces) placeCount = kMaxPlaces;
+    if (placeCount == 0) {
+        placeCount = 1;
+        std::strcpy(places[0].name, "ROMA");
+        places[0].pos = {41.9028, 12.4964};
+    }
+    for (int i = 0; i < placeCount; ++i) {
+        Place& p = places[i];
+        p.name[sizeof p.name - 1] = 0;
+        if (!std::isfinite(p.pos.lat) || !std::isfinite(p.pos.lon)) p.pos = {0, 0};
+        p.pos.lat = std::max(-85.0, std::min(85.0, p.pos.lat));
+        p.pos.lon = wrap180(p.pos.lon);
+    }
+    if (activePlace != kFollowPhone && activePlace >= placeCount) activePlace = 0;
+    if (zoom >= kZoomCount) zoom = kZoomCount - 1;
+    if (brightness > 100) brightness = 100;
+    if (brightness < 5) brightness = 5;
+    if (uint8_t(filter) >= uint8_t(Filter::Count)) filter = Filter::All;
+    if (uint8_t(units) >= uint8_t(Units::Count)) units = Units::Aviation;
+    if (refreshSec < 3) refreshSec = 3;
+    if (refreshSec > 60) refreshSec = 60;
+}
+
+size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
+    size_t n = 0;
+    auto tlv8 = [&](uint8_t tag, uint8_t v) {
+        if (n + 3 > cap) return false;
+        out[n++] = tag;
+        out[n++] = 1;
+        out[n++] = v;
+        return true;
+    };
+    if (!tlv8(tlv::kBrightness, s.brightness)) return 0;
+    if (n + 4 > cap) return 0;
+    out[n++] = tlv::kScreenTimeout;
+    out[n++] = 2;
+    put16(out + n, s.screenTimeoutSec);
+    n += 2;
+    if (!tlv8(tlv::kRefresh, s.refreshSec)) return 0;
+    if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
+    if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
+    if (!tlv8(tlv::kZoom, s.zoom)) return 0;
+    if (n + 2 > cap) return 0;
+    out[n++] = tlv::kPlacesClear;
+    out[n++] = 0;
+    for (int i = 0; i < s.placeCount; ++i) {
+        const Place& p = s.places[i];
+        const size_t nameLen = std::min<size_t>(std::strlen(p.name), 12);
+        if (n + 2 + 8 + nameLen > cap) return 0;
+        out[n++] = tlv::kPlace;
+        out[n++] = uint8_t(8 + nameLen);
+        put32(out + n, uint32_t(int32_t(std::lround(p.pos.lat * 1e5))));
+        put32(out + n + 4, uint32_t(int32_t(std::lround(p.pos.lon * 1e5))));
+        std::memcpy(out + n + 8, p.name, nameLen);
+        n += 8 + nameLen;
+    }
+    // After the places, so that the index can be validated against them.
+    if (!tlv8(tlv::kActivePlace, s.activePlace)) return 0;
+    return n;
+}
+
+bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi) {
+    size_t i = 0;
+    bool ok = true;
+    while (i + 2 <= len) {
+        const uint8_t tag = data[i], l = data[i + 1];
+        const uint8_t* v = data + i + 2;
+        if (i + 2 + l > len) {
+            ok = false;
+            break;
+        }
+        switch (tag) {
+            case tlv::kBrightness: if (l >= 1) s.brightness = v[0]; break;
+            case tlv::kScreenTimeout: if (l >= 2) s.screenTimeoutSec = get16(v); break;
+            case tlv::kRefresh: if (l >= 1) s.refreshSec = v[0]; break;
+            case tlv::kUnits: if (l >= 1) s.units = Units(v[0]); break;
+            case tlv::kFilter: if (l >= 1) s.filter = Filter(v[0]); break;
+            case tlv::kZoom: if (l >= 1) s.zoom = v[0]; break;
+            case tlv::kActivePlace: if (l >= 1) s.activePlace = v[0]; break;
+            case tlv::kPlacesClear: s.placeCount = 0; break;
+            case tlv::kPlace:
+                if (l >= 9 && s.placeCount < Settings::kMaxPlaces) {
+                    Place& p = s.places[s.placeCount++];
+                    p.pos.lat = int32_t(get32(v)) / 1e5;
+                    p.pos.lon = int32_t(get32(v + 4)) / 1e5;
+                    const size_t nameLen = std::min<size_t>(l - 8, 12);
+                    std::memcpy(p.name, v + 8, nameLen);
+                    p.name[nameLen] = 0;
+                }
+                break;
+            case tlv::kWifiClear:
+                if (wifi) wifi->wifiClear();
+                break;
+            case tlv::kWifiAdd:
+                if (wifi && l >= 2 && size_t(v[0]) + 1 <= l && v[0] >= 1 && v[0] <= 32) {
+                    char ssid[33], pass[65];
+                    const size_t ssidLen = v[0];
+                    const size_t passLen = std::min<size_t>(l - 1 - ssidLen, 64);
+                    std::memcpy(ssid, v + 1, ssidLen);
+                    ssid[ssidLen] = 0;
+                    std::memcpy(pass, v + 1 + ssidLen, passLen);
+                    pass[passLen] = 0;
+                    wifi->wifiAdd(ssid, pass);
+                }
+                break;
+            default: break;  // unknown tag: ignore
+        }
+        i += 2 + l;
+    }
+    if (i != len) ok = false;
+    s.sanitize();
+    return ok;
+}
+
+}  // namespace pr

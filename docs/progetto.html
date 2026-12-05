@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar tascabile ESP32</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: una colonna di lettura da 68ch; mockup, tabelle e schemi si allargano fino a 1040px */
+  --bg:#f2f5f7; --surface:#ffffff; --ink:#14222b; --muted:#566772; --line:#d3dbe1;
+  --accent:#0a6a8c; --signal:#d99a00; --ok:#1b8356; --warn:#b05f00;
+  --case:#e4e8eb; --case-edge:#c3ccd3; --key:#2c3a44;
+  --font-display:'Barlow Condensed','Arial Narrow',sans-serif;
+  --font-body:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0e1920; --surface:#16242d; --ink:#e2ebf0; --muted:#93a6b1; --line:#2a3c47;
+    --accent:#5cc6e2; --signal:#ffc233; --ok:#5fd09a; --warn:#f0a94a;
+    --case:#2b3a44; --case-edge:#1c2830; --key:#0f171c;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0e1920; --surface:#16242d; --ink:#e2ebf0; --muted:#93a6b1; --line:#2a3c47;
+  --accent:#5cc6e2; --signal:#ffc233; --ok:#5fd09a; --warn:#f0a94a;
+  --case:#2b3a44; --case-edge:#1c2830; --key:#0f171c;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--font-body)}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 80px;display:flex;flex-direction:column;gap:56px}
+section{display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--font-display);font-weight:600;line-height:1.1;margin:0;text-wrap:balance;letter-spacing:.01em}
+h1{font-size:52px}
+h2{font-size:32px}
+h3{font-size:21px;font-weight:500;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+p,ul,ol{margin:0;max-width:68ch}
+ul,ol{padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+a{color:var(--accent)}
+code,.mono{font-family:var(--font-mono);font-size:.9em}
+.lead{font-size:19px;color:var(--muted);max-width:60ch}
+.note{font-size:14px;color:var(--muted)}
+
+/* verdetto */
+.verdict{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:6px;padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+.pill{display:inline-flex;align-items:center;gap:8px;font:600 14px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--ok)}
+.pill::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.verdict h2{font-size:28px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 28px;margin-top:4px}
+.facts div{font-size:15px;border-top:1px solid var(--line);padding-top:10px}
+.facts b{display:block;font-weight:600}
+
+/* mockup dispositivo */
+.stage{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;align-items:start}
+@media (max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}}
+.devwrap{display:flex;flex-direction:column;gap:14px;align-items:center}
+.device{width:100%;max-width:308px;background:var(--case);border:1px solid var(--case-edge);border-radius:28px;padding:22px 22px 26px;box-shadow:0 1px 0 #fff3 inset,0 18px 40px -18px #0007}
+.bezel{background:#05090c;border-radius:8px;padding:6px}
+canvas.lcd{display:block;width:100%;height:auto;aspect-ratio:128/160;image-rendering:pixelated;background:#05090c}
+.keys{display:flex;justify-content:space-between;padding:22px 12px 0}
+.key{width:56px;height:56px;border-radius:50%;border:0;background:var(--key);color:#e8eef2;font:600 20px var(--font-body);cursor:pointer;box-shadow:0 3px 0 #0006,0 0 0 4px var(--case-edge);display:grid;place-items:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.key:active{transform:translateY(2px);box-shadow:0 1px 0 #0006,0 0 0 4px var(--case-edge)}
+.key:focus-visible,.seg button:focus-visible,.ghost:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.key.ok{background:var(--signal);color:#1b1400}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);font:500 14px var(--font-body);padding:8px 14px;border-radius:6px;cursor:pointer}
+.ghost:hover{border-color:var(--accent);color:var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;color:var(--muted);font:500 14px var(--font-body);padding:8px 16px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+.side{display:flex;flex-direction:column;gap:20px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+
+/* tabelle */
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font:500 13px var(--font-body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+td:first-child{font-weight:500;white-space:nowrap}
+tr.on td{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.yes{color:var(--ok);font-weight:600}
+.no{color:var(--warn);font-weight:600}
+
+/* galleria schermate */
+.shots{display:flex;flex-wrap:wrap;gap:24px 20px}
+.shots figure{margin:0;display:flex;flex-direction:column;gap:8px;width:268px}
+.shots .bezel{align-self:flex-start}
+.shots canvas{width:256px}
+.shots figcaption{font-size:14px;color:var(--muted)}
+.shots figcaption b{color:var(--ink);font-weight:600;display:block}
+@media (max-width:640px){.shots figure{width:140px}.shots canvas{width:128px}}
+
+/* schema */
+figure.diagram{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:10px}
+figure.diagram .scroll{overflow-x:auto}
+figure.diagram svg{display:block;min-width:760px;width:100%;height:auto;color:var(--ink);font-family:var(--font-body)}
+figure.diagram figcaption{font-size:14px;color:var(--muted);max-width:75ch}
+
+/* app android */
+.phones{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.phone{width:264px;border:9px solid #10171c;border-radius:30px;background:var(--bg);overflow:hidden;font-size:13.5px;line-height:1.35;box-shadow:0 18px 40px -20px #0008}
+.phone .bar{padding:16px 16px 10px;font:600 22px var(--font-display);letter-spacing:.01em}
+.phone .body{padding:0 12px 18px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card h4{margin:0 0 8px;font:500 11.5px var(--font-body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.status{display:flex;align-items:center;gap:8px;font-weight:600}
+.status i{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.kv:last-child{border-bottom:0;padding-bottom:0}
+.kv:first-of-type{padding-top:0}
+.kv span:last-child{color:var(--muted);text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12.5px}
+.chip.sel{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.preview{display:flex;gap:12px;align-items:center}
+.preview canvas{width:96px;height:120px;image-rendering:auto;border-radius:4px;border:3px solid #05090c;flex:none}
+.slider{height:4px;border-radius:2px;background:var(--line);position:relative;margin:10px 4px 4px}
+.slider::before{content:"";position:absolute;left:0;top:0;bottom:0;width:70%;background:var(--accent);border-radius:2px}
+.slider::after{content:"";position:absolute;left:70%;top:-6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--accent)}
+.appnotes{flex:1 1 300px;display:flex;flex-direction:column;gap:14px;min-width:0}
+
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
+.cols>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+ol.steps{list-style:none;padding:0;gap:0;max-width:none;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+ol.steps li{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line)}
+ol.steps li:last-child{border-bottom:0}
+ol.steps b{font-weight:600}
+@media (max-width:560px){ol.steps li{grid-template-columns:1fr;gap:2px}h1{font-size:40px}}
+@media (prefers-reduced-motion:reduce){.key:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:flex;flex-direction:column;gap:14px">
+  <h1>Radar tascabile</h1>
+  <p class="lead">Un visore da tasca per i veicoli in movimento: ESP32-S3, display TFT 128×160, dati presi dal telefono via Bluetooth LE. Proposta di progetto e verifica di fattibilità, prima di scrivere codice.</p>
+</header>
+
+<section class="verdict" aria-label="Verdetto">
+  <span class="pill">Fattibile</span>
+  <h2>Si può fare con i pezzi che hai già, più una batteria e tre pulsanti.</h2>
+  <p>Nessun punto del progetto richiede hardware che non hai o tecniche sperimentali. Il limite vero è la banda del Bluetooth LE, e si aggira facendo lavorare il telefono: scarica i dati, disegna la mappa già a misura di display e manda all'ESP32 pochi kilobyte.</p>
+  <div class="facts">
+    <div><b>Scheda: ESP32-S3</b>L'ESP32-CAM ha troppi pochi pin liberi e nessuna USB. Lasciala nel cassetto.</div>
+    <div><b>Il telefono fa da modem e da cartografo</b>L'ESP32 mostra la mappa ricevuta e muove i veicoli da solo tra un aggiornamento e l'altro.</div>
+    <div><b>Tre tasti, non due</b>Zoom in due direzioni e nessuna pressione lunga per le azioni comuni.</div>
+    <div><b>Due cose da decidere</b>Quali veicoli (aerei o mezzi pubblici) e quale scheda S3 hai esattamente.</div>
+  </div>
+</section>
+
+<section>
+  <h2>Come si usa</h2>
+  <p>Il mockup qui sotto è disegnato alla risoluzione vera del display, 128×160 pixel, ingrandita due volte. I tasti funzionano: prova a zoomare, selezionare un veicolo e aprirne la scheda.</p>
+  <div class="stage">
+    <div class="devwrap">
+      <div class="device">
+        <div class="bezel"><canvas class="lcd" id="main" width="128" height="160" aria-label="Schermo del dispositivo"></canvas></div>
+        <div class="keys">
+          <button class="key" id="kL" aria-label="Tasto sinistro">◀</button>
+          <button class="key ok" id="kO" aria-label="Tasto centrale">●</button>
+          <button class="key" id="kR" aria-label="Tasto destro">▶</button>
+        </div>
+      </div>
+      <button class="ghost" id="kLong">Tieni premuto ● (menu / indietro)</button>
+      <p class="note" style="text-align:center">Dati di esempio, movimento accelerato 6 volte.</p>
+    </div>
+    <div class="side">
+      <div class="row">
+        <span class="note">Cosa mostra:</span>
+        <div class="seg" role="group" aria-label="Tipo di veicoli">
+          <button id="pAir" aria-pressed="true">Aerei</button>
+          <button id="pBus" aria-pressed="false">Mezzi pubblici</button>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table id="legend">
+          <thead><tr><th>Schermata</th><th>◀</th><th>●</th><th>▶</th><th>● tenuto</th></tr></thead>
+          <tbody>
+            <tr data-mode="map"><td>Mappa</td><td>Zoom −</td><td>Seleziona il veicolo più vicino</td><td>Zoom +</td><td>Menu</td></tr>
+            <tr data-mode="select"><td>Selezione</td><td>Veicolo precedente</td><td>Apre la scheda</td><td>Veicolo successivo</td><td>Deseleziona</td></tr>
+            <tr data-mode="detail"><td>Scheda</td><td>Veicolo precedente</td><td>Torna alla mappa</td><td>Veicolo successivo</td><td>Torna alla mappa</td></tr>
+            <tr data-mode="menu"><td>Menu</td><td>Voce su</td><td>Cambia valore</td><td>Voce giù</td><td>Esce</td></tr>
+            <tr data-mode="off"><td>Spento</td><td colspan="4">Qualsiasi tasto riaccende</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">La riga evidenziata è la schermata in cui ti trovi. Sul dispositivo vero, ● tenuto per 3 secondi spegne.</p>
+      <p>La regola è una sola: <strong>◀ ▶ cambiano</strong> (zoom o elemento), <strong>● entra</strong>, <strong>● tenuto esce</strong>. Niente spostamento della mappa con i tasti: il centro è la posizione del telefono oppure un luogo salvato nell'app, e dal menu si passa da un luogo all'altro.</p>
+      <p><strong>Perché non due tasti.</strong> Si può fare: A avanza, A tenuto apre il menu, B conferma, B tenuto cambia zoom a rotazione. Ma lo zoom va in una sola direzione e ogni azione secondaria diventa una pressione lunga. Il terzo tasto costa un pin e circa 6 mm di larghezza.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h3>Le sei schermate</h3>
+  <div class="shots" id="shots"></div>
+</section>
+
+<section>
+  <h2>Chi fa cosa</h2>
+  <figure class="diagram">
+    <div class="scroll">
+    <svg viewBox="0 0 980 300" role="img" aria-label="Il telefono scarica veicoli e mappa da internet, li comprime e li invia all'ESP32 via Bluetooth LE; l'ESP32 rimanda al telefono solo i tasti premuti.">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a8fb8"/></marker>
+      </defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="10" y="40" width="160" height="70" rx="6"/>
+        <rect x="10" y="180" width="160" height="70" rx="6"/>
+        <rect x="300" y="30" width="240" height="230" rx="10"/>
+        <rect x="750" y="30" width="220" height="140" rx="10"/>
+        <rect x="750" y="215" width="80" height="50" rx="6"/>
+        <rect x="845" y="215" width="55" height="50" rx="6"/>
+        <rect x="915" y="215" width="55" height="50" rx="6"/>
+        <line x1="170" y1="75" x2="298" y2="75" marker-end="url(#ah)"/>
+        <line x1="170" y1="215" x2="298" y2="215" marker-end="url(#ah)"/>
+        <line x1="790" y1="170" x2="790" y2="215"/>
+        <line x1="872" y1="170" x2="872" y2="215"/>
+        <line x1="942" y1="170" x2="942" y2="215"/>
+      </g>
+      <g fill="none" stroke="#1a8fb8" stroke-width="2.5">
+        <line x1="540" y1="85" x2="747" y2="85" marker-end="url(#ahb)"/>
+        <line x1="750" y1="135" x2="543" y2="135" marker-end="url(#ahb)"/>
+      </g>
+      <g fill="currentColor" font-size="12.5">
+        <text x="90" y="70" text-anchor="middle" font-weight="600" font-size="14">API veicoli</text>
+        <text x="90" y="90" text-anchor="middle">posizioni in tempo reale</text>
+        <text x="90" y="210" text-anchor="middle" font-weight="600" font-size="14">Tile mappa</text>
+        <text x="90" y="230" text-anchor="middle">OpenStreetMap vettoriale</text>
+        <text x="234" y="66" text-anchor="middle">HTTPS</text>
+        <text x="234" y="93" text-anchor="middle">ogni 5–10 s</text>
+        <text x="234" y="206" text-anchor="middle">HTTPS</text>
+        <text x="234" y="233" text-anchor="middle">a cambio vista</text>
+        <text x="320" y="60" font-weight="600" font-size="15">Telefono Android</text>
+        <text x="320" y="79" opacity=".7">servizio sempre attivo + app</text>
+        <text x="320" y="118">1 · scarica i veicoli della zona</text>
+        <text x="320" y="144">2 · disegna la mappa a 128×160</text>
+        <text x="320" y="170">3 · la riduce a 16 colori e comprime</text>
+        <text x="320" y="196">4 · impacchetta i veicoli in binario</text>
+        <text x="320" y="238" opacity=".7">qui si configura tutto</text>
+        <text x="645" y="74" text-anchor="middle">mappa 2–5 KB · veicoli 16 B</text>
+        <text x="645" y="115" text-anchor="middle" font-weight="600" font-size="14" fill="#1a8fb8">Bluetooth LE</text>
+        <text x="645" y="154" text-anchor="middle">tasti: zoom, luogo, scheda</text>
+        <text x="770" y="60" font-weight="600" font-size="15">ESP32-S3</text>
+        <text x="770" y="96">tiene mappa e veicoli in RAM</text>
+        <text x="770" y="120">muove i veicoli tra due invii</text>
+        <text x="770" y="144">ridisegna 5 volte al secondo</text>
+        <text x="790" y="237" text-anchor="middle">Display</text>
+        <text x="790" y="254" text-anchor="middle">SPI</text>
+        <text x="872" y="245" text-anchor="middle">3 tasti</text>
+        <text x="942" y="245" text-anchor="middle">LiPo</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Il collegamento in azzurro è l'unico stretto. Per questo a sinistra viaggiano JSON e tile interi, a destra solo ciò che serve a riempire 128×160 pixel. L'ESP32 non parla mai con internet.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <div>
+      <h3>Cosa passa sul Bluetooth</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Messaggio</th><th>Verso</th><th>Peso</th><th>Quando</th></tr></thead>
+          <tbody>
+            <tr><td>Mappa</td><td>→ ESP32</td><td>2–5 KB <span class="note">(10 KB non compressa)</span></td><td>Cambio zoom o luogo</td></tr>
+            <tr><td>Veicoli</td><td>→ ESP32</td><td>16 B l'uno, 50 veicoli = 800 B</td><td>Ogni 5–10 s</td></tr>
+            <tr><td>Scheda veicolo</td><td>→ ESP32</td><td>circa 80 B</td><td>Su richiesta</td></tr>
+            <tr><td>Configurazione</td><td>→ ESP32</td><td>circa 40 B</td><td>Modifica nell'app</td></tr>
+            <tr><td>Vista richiesta</td><td>→ telefono</td><td>8 B</td><td>Pressione di un tasto</td></tr>
+            <tr><td>Stato e batteria</td><td>→ telefono</td><td>6 B</td><td>Ogni minuto</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Il BLE regge senza sforzo 20 KB al secondo, quindi una mappa nuova arriva in meno di mezzo secondo. I pesi della mappa sono una stima: dipendono dallo stile, che disegniamo noi apposta piatto e con pochi colori.</p>
+    </div>
+    <div>
+      <h3>Perché non il Wi-Fi</h3>
+      <p>Con l'hotspot del telefono l'ESP32 potrebbe scaricare tutto da solo. Tre motivi per non farlo: consuma da tre a cinque volte di più, l'hotspot va acceso a mano ogni volta, e decodificare tile e JSON grandi sul microcontrollore è il lavoro più ingrato del progetto. Con il BLE il telefono si ricollega da solo quando accendi il dispositivo.</p>
+      <p>Resta possibile aggiungere più avanti una modalità Wi-Fi da scrivania, alimentata da USB.</p>
+      <h3>Tra un aggiornamento e l'altro</h3>
+      <p>L'ESP32 conosce rotta e velocità di ogni veicolo e lo fa avanzare da solo. Così il movimento è fluido anche se i dati arrivano ogni 10 secondi, e se il telefono sparisce la mappa resta, con un avviso sull'età dei dati.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Hardware</h2>
+  <div class="cols">
+    <div>
+      <h3>ESP32-S3 o ESP32-CAM</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th></th><th>ESP32-S3</th><th>ESP32-CAM</th></tr></thead>
+          <tbody>
+            <tr><td>Pin liberi</td><td class="yes">Oltre 30</td><td class="no">Circa 6, quasi tutti con vincoli all'avvio</td></tr>
+            <tr><td>Ne servono</td><td colspan="2">9: display 5, tasti 3, lettura batteria 1</td></tr>
+            <tr><td>USB</td><td class="yes">Integrata</td><td class="no">Assente, serve un adattatore</td></tr>
+            <tr><td>Bluetooth</td><td>Solo LE (5.0)</td><td>Classico + LE (4.2)</td></tr>
+            <tr><td>A riposo</td><td class="yes">Deep sleep di pochi µA sul chip</td><td class="no">Regolatore e circuiti camera sempre alimentati</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Il Bluetooth classico dell'ESP32-CAM non serve: tra telefono Android e dispositivo a batteria il BLE è la scelta giusta comunque. La tua S3 è collegata in questo momento tramite la sua USB nativa, quindi si programma e si fa debug senza altro.</p>
+    </div>
+    <div>
+      <h3>Collegamenti proposti</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Segnale</th><th>Pin display</th><th>GPIO S3</th></tr></thead>
+          <tbody>
+            <tr><td>Clock SPI</td><td class="mono">SCK</td><td class="mono">12</td></tr>
+            <tr><td>Dati SPI</td><td class="mono">SDA</td><td class="mono">11</td></tr>
+            <tr><td>Chip select</td><td class="mono">CS</td><td class="mono">10</td></tr>
+            <tr><td>Dato / comando</td><td class="mono">A0</td><td class="mono">9</td></tr>
+            <tr><td>Reset</td><td class="mono">RESET</td><td class="mono">8</td></tr>
+            <tr><td>Retroilluminazione</td><td class="mono">LED</td><td class="mono">7</td></tr>
+            <tr><td>Tasti ◀ ● ▶</td><td>verso GND</td><td class="mono">4 · 5 · 6</td></tr>
+            <tr><td>Tensione batteria</td><td>partitore 100k + 100k</td><td class="mono">1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Pin da adattare alla tua scheda. La retroilluminazione va pilotata in PWM attraverso un transistor: regola la luminosità e la spegne del tutto. I tasti stanno su pin capaci di risvegliare il chip dal deep sleep.</p>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div>
+      <h3>Display</h3>
+      <p>Il modulo da 1,8" «v1.1» monta di norma un controller ST7735S. Un fotogramma intero pesa 41 KB e via SPI si ridisegna in circa 15 ms, molto più di quanto serva. Tutto il disegno avviene in un buffer in RAM e viene inviato in blocco, quindi nessuno sfarfallio.</p>
+      <p>Di questi moduli esistono varianti con colori invertiti o immagine spostata di un paio di pixel. Si sistema al primo collaudo con due parametri della libreria.</p>
+    </div>
+    <div>
+      <h3>Batteria e autonomia</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Voce</th><th>Consumo stimato</th></tr></thead>
+          <tbody>
+            <tr><td>ESP32-S3 con BLE collegato</td><td>10–45 mA secondo quanto si ottimizza</td></tr>
+            <tr><td>Retroilluminazione</td><td>10 mA al 30%, 30 mA al massimo</td></tr>
+            <tr><td>Totale a schermo acceso</td><td>30–80 mA</td></tr>
+            <tr><td>LiPo da 1000 mAh</td><td>12–30 ore di schermo acceso</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Stime, da sostituire con misure sul prototipo. Una LiPo 503450 da 1000 mAh (50×34×5 mm) sta dietro al display; l'insieme entra in circa 42×85×18 mm.</p>
+      <p>Il punto delicato è il regolatore. Molte devkit usano un AMS1117, che da una LiPo a 3,7 V non riesce a tirare fuori 3,3 V stabili. Se la tua scheda ha già l'ingresso batteria con caricatore, basta collegare la cella. Altrimenti servono un modulo di carica TP4056 con protezione e un regolatore a bassa caduta.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>App Android</h2>
+  <div class="phones">
+    <div class="phone" aria-label="Mockup: schermata principale dell'app">
+      <div class="bar">Radar tascabile</div>
+      <div class="body">
+        <div class="card">
+          <div class="status"><i></i>Connesso</div>
+          <div class="note" style="margin-top:4px">Batteria 78% · firmware 0.1</div>
+        </div>
+        <div class="card">
+          <h4>Sul display adesso</h4>
+          <div class="preview"><canvas id="mirror" width="128" height="160"></canvas><div class="note">Copia esatta di quello che vede chi ha in mano il dispositivo.</div></div>
+        </div>
+        <div class="card">
+          <h4>Zona</h4>
+          <div class="chips"><span class="chip">Segui telefono</span><span class="chip sel">Casa</span><span class="chip">Lavoro</span><span class="chip">+ Aggiungi</span></div>
+        </div>
+        <div class="card">
+          <h4>Sorgente</h4>
+          <div class="kv"><span id="srcName">Aerei</span><span id="srcApi">adsb.lol</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="phone" aria-label="Mockup: impostazioni dell'app">
+      <div class="bar">Impostazioni</div>
+      <div class="body">
+        <div class="card">
+          <h4>Dati</h4>
+          <div class="kv"><span>Aggiornamento</span><span>ogni 5 s</span></div>
+          <div class="kv"><span>Filtro</span><span>Tutti i veicoli</span></div>
+          <div class="kv"><span>Unità</span><span>km · nodi · piedi</span></div>
+        </div>
+        <div class="card">
+          <h4>Schermo</h4>
+          <div>Luminosità</div>
+          <div class="slider"></div>
+          <div class="kv" style="margin-top:8px"><span>Spegni dopo</span><span>60 s</span></div>
+          <div class="kv"><span>Stile mappa</span><span>Scuro</span></div>
+        </div>
+        <div class="card">
+          <h4>Dispositivo</h4>
+          <div class="kv"><span>Luoghi salvati</span><span>2</span></div>
+          <div class="kv"><span>Aggiorna firmware</span><span>0.1</span></div>
+          <div class="kv"><span>Dimentica</span><span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="appnotes">
+      <p>L'app ha due compiti. Quello visibile è la configurazione: abbinamento, luoghi, sorgente, filtri, luminosità. Quello invisibile è un <strong>servizio che resta attivo</strong> con una notifica fissa, scarica i dati e alimenta il dispositivo anche a telefono in tasca.</p>
+      <ul>
+        <li><strong>Abbinamento.</strong> Il display mostra un codice a sei cifre, lo confermi nell'app. Da lì in poi il telefono si ricollega da solo.</li>
+        <li><strong>Mappa.</strong> L'app usa MapLibre con tile vettoriali OpenStreetMap e uno stile disegnato per 128 pixel: linee spesse, pochi nomi, 16 colori.</li>
+        <li><strong>Tecnologie.</strong> Kotlin e Jetpack Compose, Android 12 o successivo.</li>
+        <li><strong>Solo Android.</strong> Un'app iPhone sarebbe un secondo progetto.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Da dove arrivano i dati</h2>
+  <div class="cols">
+    <div>
+      <h3>Se sono aerei</h3>
+      <p>Flightradar24 vende la sua API, ma esistono reti aperte con gli stessi dati ADS-B: adsb.lol, airplanes.live e OpenSky Network. Tutte accettano una richiesta del tipo «aerei entro N km da questo punto» e rispondono in JSON con posizione, quota, velocità e rotta. Partenza e destinazione arrivano da un archivio separato e non sono sempre disponibili.</p>
+    </div>
+    <div>
+      <h3>Se sono mezzi pubblici</h3>
+      <p>Dipende dalla città. Lo standard è GTFS-Realtime: alcune aziende di trasporto pubblicano le posizioni dei mezzi come dati aperti, altre no. Dove il feed esiste, il resto del progetto non cambia di una riga, perché la sorgente è un modulo dell'app.</p>
+    </div>
+  </div>
+  <p class="note">Disponibilità, limiti di richieste e condizioni d'uso di questi servizi li ricordo così, ma non li ho riverificati oggi: è il primo controllo da fare quando si sceglie la sorgente.</p>
+</section>
+
+<section>
+  <h2>Rischi</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Rischio</th><th>Quanto pesa</th><th>Come si gestisce</th></tr></thead>
+      <tbody>
+        <tr><td>Android chiude l'app in background</td><td>Medio, dipende dalla marca del telefono</td><td>Servizio in primo piano con notifica, dispositivo registrato come «companion», esclusione dal risparmio batteria</td></tr>
+        <tr><td>La sorgente dati cambia o limita l'accesso</td><td>Medio</td><td>Sorgenti intercambiabili nell'app, senza toccare il firmware</td></tr>
+        <tr><td>Alimentazione instabile da LiPo</td><td>Medio finché non si sa che scheda è</td><td>Scheda con ingresso batteria, oppure regolatore a bassa caduta</td></tr>
+        <tr><td>Mappa illeggibile su 128 pixel</td><td>Basso</td><td>Stile su misura; il mockup sopra è già alla risoluzione reale</td></tr>
+        <tr><td>Variante del display diversa dal previsto</td><td>Basso</td><td>Si scopre e si corregge al primo collaudo</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Ordine dei lavori</h2>
+  <ol class="steps">
+    <li><b>Display e tasti</b><span>Su breadboard, con le schermate di questo mockup e dati finti. Conferma leggibilità e variante del display.</span></li>
+    <li><b>Collegamento BLE</b><span>Protocollo completo, provato con uno script sul PC che finge di essere il telefono. Firmware e app si sviluppano poi in parallelo.</span></li>
+    <li><b>App minima</b><span>Abbinamento, servizio attivo, veicoli veri sul display, mappa ancora assente.</span></li>
+    <li><b>Mappa</b><span>Stile, riduzione a 16 colori, compressione, invio e memoria delle ultime viste.</span></li>
+    <li><b>Configurazione</b><span>Luoghi, filtri, luminosità, spegnimento automatico.</span></li>
+    <li><b>Batteria e scocca</b><span>Deep sleep, indicatore di carica, misure di consumo, contenitore stampato in 3D.</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Da decidere prima di partire</h2>
+  <ol>
+    <li><strong>Quali veicoli, e dove?</strong> Aerei ovunque, oppure autobus, tram o treni di una città precisa. Cambia la sorgente dati e il livello di zoom utile.</li>
+    <li><strong>Quale scheda S3 hai?</strong> Nome o foto bastano. Serve per i pin e per capire se ha già la carica della batteria.</li>
+    <li><strong>Tre tasti vanno bene?</strong> È la mia raccomandazione; due restano possibili.</li>
+    <li><strong>Che batteria vuoi usare?</strong> Decide lo spessore della scocca più di ogni altra cosa.</li>
+  </ol>
+</section>
+
+</main>
+
+<script>
+(function(){
+const W=128,H=160,BAR=11,MY=86;
+const C={land:'#22323b',water:'#0f1f2b',park:'#24402f',major:'#62747f',minor:'#33444e',label:'#93a7b1',veh:'#ffc233',veh2:'#6fe0b0',bar:'#0a1319',text:'#e3ecf1',dim:'#8194a0',you:'#5cd0e6',warn:'#ff8a66'};
+const F8='8px Silkscreen, monospace',F8B='700 8px Silkscreen, monospace',F16='16px Silkscreen, monospace';
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ACCEL=still?0:6;
+
+function ring(cx,cy,r,a0,a1){const p=[];a0=a0||0;a1=a1==null?360:a1;for(let a=a0;a<=a1;a+=12){const t=a*Math.PI/180;p.push([cx+Math.cos(t)*r,cy+Math.sin(t)*r]);}return p;}
+function grid(step,ext,deg){const out=[],t=deg*Math.PI/180,c=Math.cos(t),s=Math.sin(t),rot=(x,y)=>[x*c-y*s,x*s+y*c];
+  for(let i=-ext;i<=ext+1e-9;i+=step){out.push([rot(i,-ext),rot(i,ext)]);out.push([rot(-ext,i),rot(ext,i)]);}return out;}
+
+const AIR={key:'air',name:'Aerei',api:'adsb.lol',
+  zooms:[{s:.4,bar:50,lab:'50 KM'},{s:1,bar:20,lab:'20 KM'},{s:2.5,bar:10,lab:'10 KM'}],
+  water:[[[-300,-180],[-200,-140],[-120,-95],[-80,-70],[-62,-40],[-45,-12],[-30,8],[-18,22],[0,45],[25,60],[45,62],[60,75],[90,90],[130,95],[300,120],[300,300],[-300,300]]],
+  lakes:[[-22,-25,5],[-45,-80,7]],parks:[],
+  river:[[10,-90],[5,-50],[2,-20],[0,0],[-10,6],[-24,10]],riverW:.3,
+  major:[ring(0,0,10),[[0,-10],[8,-60],[-5,-180]],[[8,8],[50,35],[120,70],[220,95]],[[10,0],[60,-10],[220,-25]],[[-10,2],[-50,-30],[-90,-70],[-160,-120]]],
+  minor:[],
+  labels:[['FCO',-24,9,1],['CIA',9,12,1],['LATINA',38,48,0],['VITERBO',-30,-66,0]],
+  places:[['CASA',0,0],['LAVORO',38,44],['SEGUI TEL.',-14,-9]],
+  filters:[['TUTTI',v=>true],['SOPRA FL150',v=>v.alt>=15000],['SOTTO FL150',v=>v.alt<15000]],
+  vehicles:[
+   {id:'ITY612',type:'A320',from:'FCO',to:'CDG',fromN:'ROMA',toN:'PARIGI',x:-38,y:-22,hdg:318,spd:410,alt:21400,vs:1800},
+   {id:'RYR4LK',type:'B738',from:'CIA',to:'STN',fromN:'ROMA',toN:'LONDRA',x:6,y:-34,hdg:340,spd:438,alt:28000,vs:900},
+   {id:'DLH9TF',type:'A20N',from:'MUC',to:'FCO',fromN:'MONACO',toN:'ROMA',x:-8,y:-58,hdg:172,spd:320,alt:12500,vs:-1400},
+   {id:'WZZ6071',type:'A21N',from:'BUD',to:'FCO',fromN:'BUDAPEST',toN:'ROMA',x:48,y:-18,hdg:248,spd:290,alt:9800,vs:-1100},
+   {id:'EJU84QC',type:'A320',from:'FCO',to:'LGW',fromN:'ROMA',toN:'LONDRA',x:-52,y:30,hdg:285,spd:360,alt:16200,vs:2100},
+   {id:'AFR1205',type:'BCS3',from:'CDG',to:'FCO',fromN:'PARIGI',toN:'ROMA',x:-70,y:-50,hdg:135,spd:300,alt:11000,vs:-1200},
+   {id:'VLG6103',type:'A320',from:'BCN',to:'FCO',fromN:'BARCELLONA',toN:'ROMA',x:-90,y:40,hdg:80,spd:310,alt:10200,vs:-900},
+   {id:'ITY1765',type:'BCS3',from:'FCO',to:'CTA',fromN:'ROMA',toN:'CATANIA',x:20,y:52,hdg:140,spd:430,alt:30000,vs:600},
+   {id:'UAE97',type:'B77W',from:'DXB',to:'FCO',fromN:'DUBAI',toN:'ROMA',x:95,y:60,hdg:300,spd:340,alt:15000,vs:-1000},
+   {id:'THY1361',type:'A321',from:'IST',to:'FCO',fromN:'ISTANBUL',toN:'ROMA',x:120,y:-5,hdg:262,spd:400,alt:22000,vs:-800},
+   {id:'RYR82MP',type:'B738',from:'CIA',to:'BGY',fromN:'ROMA',toN:'BERGAMO',x:14,y:4,hdg:10,spd:210,alt:4200,vs:1900},
+   {id:'IBE33KF',type:'A320',from:'MAD',to:'FCO',fromN:'MADRID',toN:'ROMA',x:-140,y:20,hdg:85,spd:440,alt:33000,vs:0}
+  ]};
+
+const R1=[[-3.8,-1.8],[-1.9,-.9],[0,0],[1.3,-.4],[3.9,-1.4]],R2=[[.3,-4.1],[.2,-2],[0,0],[-.6,1.8],[-1.4,4]],
+      R3=[[-3.2,2.8],[-1.6,1.7],[0,0],[1.6,-1.6],[3,-3]],R4=[[1.3,-.4],[2.1,1.6],[2.6,3.4]],R5=ring(0,0,2.2,150,390);
+const BUS={key:'bus',name:'Mezzi pubblici',api:'GTFS-Realtime',
+  zooms:[{s:12,bar:2,lab:'2 KM'},{s:30,bar:1,lab:'1 KM'},{s:70,bar:.3,lab:'300 M'}],
+  water:[],lakes:[],
+  parks:[[[.2,-3.4],[1.2,-3.5],[1.6,-2.6],[.9,-2.1],[.1,-2.4]],[[-3.6,.4],[-2.6,.2],[-2.3,1.2],[-3.2,1.8],[-3.9,1.2]],[[2.4,2.4],[3.2,2.2],[3.5,3],[2.7,3.4]]],
+  river:[[-1.5,-7],[-.8,-3],[-1.6,-1],[-.9,.5],[-1.8,2],[-1.2,4],[-2.5,7]],riverW:.14,
+  major:[ring(0,0,4.2),ring(0,0,2.2),R1,R2,R3,R4],
+  minor:grid(.5,6,18),
+  labels:[['TERMINI',1.3,-.4,1],['PRATI',-2,-1.9,0],['TRASTEVERE',-1.7,1.9,0],['S.GIOVANNI',2.1,1.6,1]],
+  places:[['CASA',0,0],['LAVORO',1.1,-.9],['SEGUI TEL.',-.8,.9]],
+  filters:[['TUTTI',v=>true],['SOLO BUS',v=>v.kind==='BUS'],['SOLO TRAM',v=>v.kind==='TRAM']],
+  vehicles:[
+   {id:'64',kind:'BUS',to:['TERMINI','S.PIETRO'],next:'ARGENTINA',delay:2,path:R1,d0:.38,dir:1,spd:17},
+   {id:'40',kind:'BUS',to:['TERMINI','S.PIETRO'],next:'CHIESA NUOVA',delay:0,path:R1,d0:.7,dir:-1,spd:21},
+   {id:'492',kind:'BUS',to:['TIBURTINA','CIPRO'],next:'BARBERINI',delay:5,path:R1,d0:.12,dir:1,spd:14},
+   {id:'8',kind:'TRAM',to:['CASALETTO','VENEZIA'],next:'BELLI',delay:1,path:R2,d0:.62,dir:1,spd:19},
+   {id:'81',kind:'BUS',to:['MALATESTA','RISORGIMENTO'],next:'COLOSSEO',delay:-1,path:R2,d0:.25,dir:1,spd:16},
+   {id:'H',kind:'BUS',to:['TERMINI','CAPASSO'],next:'SONNINO',delay:3,path:R3,d0:.3,dir:1,spd:20},
+   {id:'63',kind:'BUS',to:['ROSSELLINI','SAVELLO'],next:'TRITONE',delay:0,path:R3,d0:.75,dir:-1,spd:18},
+   {id:'714',kind:'BUS',to:['PALAZZO SPORT','TERMINI'],next:'S.GIOVANNI',delay:4,path:R4,d0:.5,dir:1,spd:22},
+   {id:'3',kind:'TRAM',to:['VALLE GIULIA','TRASTEVERE'],next:'P.MAGGIORE',delay:2,path:R5,d0:.4,dir:1,spd:18},
+   {id:'19',kind:'TRAM',to:['GERANI','RISORGIMENTO'],next:'POLICLINICO',delay:0,path:R5,d0:.8,dir:-1,spd:17}
+  ]};
+
+function locate(v){for(let i=0;i<v.seg.length;i++){const s=v.seg[i][0],l=v.seg[i][1];if(v.d<=s+l||i===v.seg.length-1){const a=v.path[i],b=v.path[i+1],t=Math.min(1,Math.max(0,(v.d-s)/l));
+  v.x=a[0]+(b[0]-a[0])*t;v.y=a[1]+(b[1]-a[1])*t;let h=Math.atan2(b[0]-a[0],-(b[1]-a[1]))*180/Math.PI;if(v.dir<0)h+=180;v.hdg=(h+360)%360;return;}}}
+BUS.vehicles.forEach(v=>{let L=0;v.seg=[];for(let i=1;i<v.path.length;i++){const a=v.path[i-1],b=v.path[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);v.seg.push([L,l]);L+=l;}v.len=L;v.d=v.d0*L;locate(v);});
+
+function step(P,dt){for(const v of P.vehicles){
+  if(v.path){v.d+=v.dir*v.spd/3600*dt;if(v.d>v.len){v.d=v.len;v.dir=-1;}if(v.d<0){v.d=0;v.dir=1;}locate(v);}
+  else{const k=v.spd*1.852/3600*dt,r=v.hdg*Math.PI/180;v.x+=Math.sin(r)*k;v.y-=Math.cos(r)*k;if(Math.abs(v.x)>170||Math.abs(v.y)>200){v.x=-v.x*.97;v.y=-v.y*.97;}}
+}}
+
+/* ---------- stato e logica ---------- */
+function mk(o){return Object.assign({P:AIR,mode:'map',zi:1,sel:null,mi:0,place:0,bri:1,filt:0,toast:null,auto:false},o);}
+const sim=mk({});
+const pool=S=>S.P.vehicles.filter(S.P.filters[S.filt][1]);
+const dist=(S,v)=>{const p=S.P.places[S.place];return Math.hypot(v.x-p[1],v.y-p[2]);};
+function scr(S,x,y){const z=S.P.zooms[S.zi].s,p=S.P.places[S.place];return[W/2+(x-p[1])*z,MY+(y-p[2])*z];}
+function inView(S,v){const q=scr(S,v.x,v.y);return q[0]>5&&q[0]<W-5&&q[1]>BAR+5&&q[1]<H-30;}
+function near(S,view){return pool(S).filter(v=>!view||inView(S,v)).sort((a,b)=>dist(S,a)-dist(S,b));}
+const cur=S=>S.P.vehicles.find(v=>v.id===S.sel);
+function cycle(S,d,view){const l=near(S,view);if(!l.length)return;let i=l.findIndex(v=>v.id===S.sel);i=(i+d+l.length)%l.length;S.sel=l[i].id;}
+function toast(S,t){S.toast={t:t,until:Date.now()+1600};}
+
+function press(b){const S=sim;
+  if(S.mode==='off'){S.mode='map';return;}
+  if(S.mode==='map'){
+    if(b==='L')S.zi=Math.max(0,S.zi-1);
+    else if(b==='R')S.zi=Math.min(2,S.zi+1);
+    else if(b==='O'){const l=near(S,true);if(l.length){S.sel=l[0].id;S.mode='select';}else toast(S,'NESSUN VEICOLO');}
+    else if(b==='long'){S.mode='menu';S.mi=0;}
+  }else if(S.mode==='select'){
+    if(b==='L')cycle(S,-1,true);else if(b==='R')cycle(S,1,true);
+    else if(b==='O')S.mode='detail';else{S.mode='map';S.sel=null;}
+  }else if(S.mode==='detail'){
+    if(b==='L')cycle(S,-1,false);else if(b==='R')cycle(S,1,false);
+    else if(b==='O'){S.mode=inView(S,cur(S))?'select':'map';if(S.mode==='map')S.sel=null;}
+    else{S.mode='map';S.sel=null;}
+  }else if(S.mode==='menu'){
+    if(b==='L')S.mi=(S.mi+3)%4;else if(b==='R')S.mi=(S.mi+1)%4;
+    else if(b==='O'){
+      if(S.mi===0)S.place=(S.place+1)%S.P.places.length;
+      else if(S.mi===1)S.bri=(S.bri+1)%3;
+      else if(S.mi===2)S.filt=(S.filt+1)%S.P.filters.length;
+      else S.mode='off';
+    }else S.mode='map';
+  }
+}
+
+/* ---------- disegno ---------- */
+function T(c,s,x,y,col,al,f){c.font=f||F8;c.textAlign=al||'left';c.textBaseline='alphabetic';c.fillStyle=col;c.fillText(s,Math.round(x),Math.round(y));}
+function TS(c,s,x,y,col,al,f){T(c,s,x+1,y+1,C.bar,al,f);T(c,s,x,y,col,al,f);}
+function tri(c,x,y,d,col){c.fillStyle=col;c.beginPath();c.moveTo(x-3*d,y);c.lineTo(x+2*d,y-3.5);c.lineTo(x+2*d,y+3.5);c.closePath();c.fill();}
+function dot(c,x,y,col,r){c.fillStyle=col;c.beginPath();c.arc(x,y,r||2.5,0,7);c.fill();}
+function hints(c,a,b){c.fillStyle=C.bar;c.fillRect(0,H-13,W,13);c.fillStyle='#1c2a33';c.fillRect(0,H-13,W,1);
+  let x=5;if(a){tri(c,x+1,H-6.5,1,C.dim);tri(c,x+9,H-6.5,-1,C.dim);T(c,a,x+15,H-4,C.dim);}
+  if(b){c.font=F8;const w=c.measureText(b).width;dot(c,W-w-11,H-6.5,C.veh);T(c,b,W-4,H-4,C.dim,'right');}}
+function line(c,S,pts){c.beginPath();pts.forEach((p,i)=>{const q=scr(S,p[0],p[1]);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);});}
+function arrow(c,x,y,h,col,sz){c.save();c.translate(x,y);c.rotate(h*Math.PI/180);c.beginPath();c.moveTo(0,-sz);c.lineTo(sz*.8,sz*.85);c.lineTo(0,sz*.35);c.lineTo(-sz*.8,sz*.85);c.closePath();
+  c.fillStyle=col;c.fill();c.strokeStyle=C.bar;c.lineWidth=.8;c.stroke();c.restore();}
+const vcol=v=>v.kind==='TRAM'?C.veh2:C.veh;
+const fmtD=(S,v)=>S.P.key==='air'?Math.round(dist(S,v))+' KM':dist(S,v).toFixed(1)+' KM';
+const fmtDelay=v=>v.delay>0?'+'+v.delay+' MIN':v.delay<0?v.delay+' MIN':'IN ORARIO';
+const dest=v=>v.to[v.dir>0?0:1];
+
+function statusBar(c,S){const lost=S.mode==='lost'||S.mode==='pair';
+  c.fillStyle=C.bar;c.fillRect(0,0,W,BAR);
+  dot(c,6,5.5,lost?C.warn:C.you,2.5);
+  T(c,lost?'--':String(pool(S).length),12,9,C.text);
+  const d=new Date(),hh=String(d.getHours()).padStart(2,'0'),mm=String(d.getMinutes()).padStart(2,'0');
+  T(c,hh+':'+mm,W/2,9,C.text,'center');
+  c.strokeStyle=C.text;c.lineWidth=1;c.strokeRect(109.5,2.5,13,6);c.fillStyle=C.text;c.fillRect(123,4,1.5,3);c.fillRect(111,4,8,3);}
+
+function mapView(c,S){const P=S.P,z=P.zooms[S.zi],s=z.s;
+  c.fillStyle=C.land;c.fillRect(0,0,W,H);
+  c.fillStyle=C.water;P.water.forEach(p=>{line(c,S,p);c.closePath();c.fill();});
+  P.lakes.forEach(l=>{const q=scr(S,l[0],l[1]);c.beginPath();c.arc(q[0],q[1],Math.max(1.5,l[2]*s),0,7);c.fill();});
+  c.fillStyle=C.park;P.parks.forEach(p=>{line(c,S,p);c.closePath();c.fill();});
+  c.lineJoin='round';c.lineCap='round';
+  c.strokeStyle=C.water;c.lineWidth=Math.max(1.5,P.riverW*s);line(c,S,P.river);c.stroke();
+  if(S.zi>0){c.strokeStyle=C.minor;c.lineWidth=1;P.minor.forEach(p=>{line(c,S,p);c.stroke();});}
+  c.strokeStyle=C.major;c.lineWidth=S.zi===2?2:1;P.major.forEach(p=>{line(c,S,p);c.stroke();});
+  P.labels.forEach(l=>{if(S.zi===0&&!l[3])return;const q=scr(S,l[1],l[2]);if(l[3]){c.fillStyle=C.label;c.fillRect(Math.round(q[0])-1,Math.round(q[1])-1,3,3);}TS(c,l[0],q[0],q[1]-4,C.label,'center');});
+  c.strokeStyle=C.you;c.lineWidth=1;c.beginPath();c.arc(W/2,MY,4.5,0,7);c.stroke();dot(c,W/2,MY,C.you,1.8);
+  const all=S.zi===2||(P.key==='bus'&&S.zi===1);
+  pool(S).forEach(v=>{const q=scr(S,v.x,v.y);if(q[0]<-8||q[0]>W+8||q[1]<BAR-8||q[1]>H+8)return;
+    arrow(c,q[0],q[1],v.hdg,vcol(v),4.2);if(all&&v.id!==S.sel)TS(c,v.id,q[0]+6,q[1]+3,C.text);});
+  const v=S.mode==='select'?cur(S):null;
+  if(v){const q=scr(S,v.x,v.y);c.strokeStyle='#fff';c.lineWidth=1;c.beginPath();c.arc(q[0],q[1],8,0,7);c.stroke();
+    c.fillStyle=C.bar;c.fillRect(0,H-26,W,26);c.fillStyle=vcol(v);c.fillRect(0,H-26,W,1);
+    if(P.key==='air'){T(c,v.id,4,H-15,'#fff',null,F8B);T(c,v.from+' > '+v.to,W-4,H-15,C.dim,'right');
+      T(c,'FL'+String(Math.round(v.alt/100)).padStart(3,'0'),4,H-4,C.text);T(c,v.spd+' KT',W/2,H-4,C.text,'center');T(c,fmtD(S,v),W-4,H-4,C.text,'right');}
+    else{T(c,v.id+' > '+dest(v),4,H-15,'#fff',null,F8B);T(c,v.kind+' '+fmtDelay(v),4,H-4,C.text);T(c,fmtD(S,v),W-4,H-4,C.text,'right');}
+  }else{const L=z.bar*s;c.fillStyle=C.text;c.fillRect(4,H-6,Math.round(L),1);c.fillRect(4,H-8,1,3);c.fillRect(3+Math.round(L),H-8,1,3);TS(c,z.lab,8+L,H-3,C.text);}
+  if(S.mode==='lost'){c.fillStyle='rgba(10,19,25,.62)';c.fillRect(0,BAR,W,H-BAR);c.fillStyle=C.bar;c.fillRect(8,60,W-16,38);c.strokeStyle=C.warn;c.lineWidth=1;c.strokeRect(8.5,60.5,W-17,37);
+    T(c,'TELEFONO ASSENTE',W/2,76,C.warn,'center');T(c,'DATI DI 2 MIN FA',W/2,89,C.dim,'center');}
+  if(S.toast&&S.toast.until>Date.now()){c.font=F8;const w=c.measureText(S.toast.t).width+12;c.fillStyle=C.bar;c.fillRect((W-w)/2,H-40,w,14);T(c,S.toast.t,W/2,H-30,C.text,'center');}
+}
+
+function rows(c,list,y0){list.forEach((r,i)=>{const y=y0+i*11;T(c,r[0],6,y,C.dim);T(c,r[1],W-6,y,C.text,'right');});}
+function detail(c,S){const v=cur(S),P=S.P;c.fillStyle='#111d25';c.fillRect(0,0,W,H);if(!v)return;
+  T(c,v.id,6,31,'#fff',null,F16);c.fillStyle=vcol(v);c.fillRect(6,36,W-12,1);
+  if(P.key==='air'){T(c,v.type,W-6,31,C.dim,'right');
+    T(c,v.from,6,57,C.veh,null,F16);T(c,v.to,W-6,57,C.veh,'right',F16);
+    c.strokeStyle=C.dim;c.lineWidth=1;c.beginPath();c.moveTo(52,51.5);c.lineTo(74,51.5);c.stroke();tri(c,75,51.5,-1,C.dim);
+    T(c,v.fromN,6,67,C.dim);T(c,v.toN,W-6,67,C.dim,'right');c.fillStyle='#22313b';c.fillRect(6,73,W-12,1);
+    rows(c,[['QUOTA',v.alt+' FT'],['VELOCITA',v.spd+' KT'],['ROTTA',Math.round(v.hdg)+'°'],['SALITA',(v.vs>0?'+':'')+v.vs+' FT/MIN'],['DISTANZA',fmtD(S,v)]],87);
+  }else{T(c,v.kind,W-6,31,C.dim,'right');T(c,'DIREZIONE',6,49,C.dim);
+    const d=dest(v);c.font=F16;const big=c.measureText(d).width<=W-12;T(c,d,6,big?65:62,vcol(v),null,big?F16:F8B);c.fillStyle='#22313b';c.fillRect(6,73,W-12,1);
+    rows(c,[['PROSSIMA',v.next],['RITARDO',fmtDelay(v)],['VELOCITA',v.spd+' KM/H'],['DISTANZA',fmtD(S,v)]],87);}
+  hints(c,'ALTRO','MAPPA');}
+
+function menu(c,S){c.fillStyle='#111d25';c.fillRect(0,0,W,H);T(c,'MENU',6,31,'#fff',null,F16);c.fillStyle='#22313b';c.fillRect(6,36,W-12,1);
+  const it=[['LUOGO',S.P.places[S.place][0]],['SCHERMO',[30,70,100][S.bri]+'%'],['FILTRO',S.P.filters[S.filt][0]],['SPEGNI','']];
+  it.forEach((r,i)=>{const y=44+i*16,on=i===S.mi;if(on){c.fillStyle=C.veh;c.fillRect(3,y,W-6,14);}
+    T(c,r[0],7,y+10,on?'#1b1400':C.text,null,on?F8B:F8);T(c,r[1],W-7,y+10,on?'#1b1400':C.dim,'right');});
+  hints(c,'VOCE','CAMBIA');}
+
+function pair(c,S){c.fillStyle='#111d25';c.fillRect(0,0,W,H);
+  T(c,'NUOVO TELEFONO',W/2,40,'#fff','center',F8B);T(c,'CODICE',W/2,64,C.dim,'center');T(c,'482 913',W/2,86,C.veh,'center',F16);
+  T(c,'CONFERMA LO STESSO',W/2,110,C.dim,'center');T(c,"CODICE NELL'APP",W/2,121,C.dim,'center');hints(c,null,'ANNULLA');}
+
+function render(c,S){
+  if(S.auto&&(S.mode==='select'||S.mode==='detail')){const v=cur(S);if(!v||!inView(S,v)){const l=near(S,true);S.sel=l.length?l[Math.min(1,l.length-1)].id:null;}}
+  c.globalAlpha=1;
+  if(S.mode==='off'){c.fillStyle='#020304';c.fillRect(0,0,W,H);return;}
+  if(S.mode==='detail')detail(c,S);else if(S.mode==='menu')menu(c,S);else if(S.mode==='pair')pair(c,S);else mapView(c,S);
+  statusBar(c,S);
+  const a=[.5,.16,0][S.bri];if(a){c.fillStyle='rgba(0,0,0,'+a+')';c.fillRect(0,0,W,H);}
+}
+
+/* ---------- pagina ---------- */
+const main=document.getElementById('main').getContext('2d'),mirror=document.getElementById('mirror').getContext('2d');
+const shotDefs=[
+  ['Mappa','Vista larga. In alto: collegamento, numero di veicoli, ora, batteria.',{mode:'map',zi:0}],
+  ['Selezione','Il veicolo scelto è cerchiato; in basso i suoi dati essenziali.',{mode:'select',zi:1}],
+  ['Scheda','Tutti i dati di un veicolo. ◀ ▶ scorrono gli altri.',{mode:'detail',zi:1}],
+  ['Menu','Quattro voci: il resto si configura dal telefono.',{mode:'menu',mi:2}],
+  ['Abbinamento','Solo la prima volta, o con un telefono nuovo.',{mode:'pair'}],
+  ['Telefono assente','La mappa resta, i dati sono marcati come vecchi.',{mode:'lost',zi:1}]];
+const shots=shotDefs.map(d=>{const f=document.createElement('figure');f.innerHTML='<div class="bezel"><canvas class="lcd" width="128" height="160"></canvas></div><figcaption><b></b><span></span></figcaption>';
+  f.querySelector('b').textContent=d[0];f.querySelector('span').textContent=d[1];f.querySelector('canvas').setAttribute('aria-label','Schermata: '+d[0]);
+  document.getElementById('shots').appendChild(f);return{ctx:f.querySelector('canvas').getContext('2d'),S:mk(Object.assign({auto:true},d[2]))};});
+
+const legend=[...document.querySelectorAll('#legend tbody tr')];
+function paint(){
+  if(sim.mode==='select'){const v=cur(sim);if(!v||!inView(sim,v)||!pool(sim).includes(v)){sim.mode='map';sim.sel=null;}}
+  if(sim.mode==='detail'&&(!cur(sim)||!pool(sim).includes(cur(sim)))){sim.mode='map';sim.sel=null;}
+  render(main,sim);mirror.drawImage(main.canvas,0,0);
+  shots.forEach(s=>render(s.ctx,s.S));
+  legend.forEach(r=>r.classList.toggle('on',r.dataset.mode===sim.mode));
+}
+let last=performance.now();
+setInterval(()=>{const now=performance.now(),dt=Math.min(1,(now-last)/1000)*ACCEL;last=now;step(sim.P,dt);paint();},200);
+if(document.fonts&&document.fonts.load){Promise.all([document.fonts.load(F8),document.fonts.load(F8B),document.fonts.load(F16)]).then(paint,paint);}
+paint();
+
+function bind(id,b){document.getElementById(id).addEventListener('click',()=>{press(b);paint();});}
+bind('kL','L');bind('kR','R');bind('kLong','long');
+(function(){const k=document.getElementById('kO');let t=null,held=false;
+  k.addEventListener('pointerdown',()=>{held=false;clearTimeout(t);t=setTimeout(()=>{held=true;press('long');paint();},480);});
+  ['pointerup','pointerleave','pointercancel'].forEach(e=>k.addEventListener(e,()=>clearTimeout(t)));
+  k.addEventListener('contextmenu',e=>e.preventDefault());
+  k.addEventListener('click',()=>{if(held){held=false;return;}press('O');paint();});})();
+
+function setPreset(P){sim.P=P;sim.mode='map';sim.sel=null;sim.zi=1;sim.place=0;sim.filt=0;shots.forEach(s=>{s.S.P=P;s.S.sel=null;});
+  document.getElementById('pAir').setAttribute('aria-pressed',P===AIR);document.getElementById('pBus').setAttribute('aria-pressed',P===BUS);
+  document.getElementById('srcName').textContent=P.name;document.getElementById('srcApi').textContent=P.api;paint();}
+document.getElementById('pAir').addEventListener('click',()=>setPreset(AIR));
+document.getElementById('pBus').addEventListener('click',()=>setPreset(BUS));
+})();
+</script>
+</body>
+</html>

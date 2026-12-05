@@ -1,0 +1,357 @@
+// Drawing of every screen. Layout follows the mockup in docs/progetto.html.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include "pr/format.h"
+#include "pr/sprites.h"
+#include "pr/strings.h"
+#include "pr/theme.h"
+#include "pr/ui.h"
+
+namespace pr {
+
+using namespace theme;
+
+namespace {
+
+constexpr int W = kScreenW, H = kScreenH;
+
+// Cities and airports get denser as the view gets closer.
+const int kPlaceRank[kZoomCount] = {1, 2, 4, 6, 8, 10};
+const int kAirportRank[kZoomCount] = {2, 3, 4, 6, 9, 9};
+
+void haloText(Canvas& c, int x, int y, const char* s, Color col, Align a = Align::Left) {
+    c.text(x + 1, y + 1, s, kBar, kFontRegular, a);
+    c.text(x, y, s, col, kFontRegular, a);
+}
+
+// Small arrow pointing left (dir = -1) or right (dir = +1), centred on (x, y).
+void arrow(Canvas& c, int x, int y, int dir, Color col) {
+    for (int i = 0; i < 4; ++i) c.vline(x + dir * (1 - i), y - i, 2 * i + 1, col);
+}
+
+// Footer explaining what the keys do on the current screen.
+void hints(Canvas& c, const char* leftRight, const char* ok) {
+    c.fillRect(0, H - 13, W, 13, kBar);
+    c.hline(0, H - 13, W, kRule);
+    if (leftRight) {
+        arrow(c, 6, H - 7, -1, kDim);
+        arrow(c, 13, H - 7, 1, kDim);
+        c.text(20, H - 4, leftRight, kDim);
+    }
+    if (ok) {
+        const int w = Canvas::textWidth(ok);
+        c.fillCircle(W - w - 9, H - 7, 2, kAmber);
+        c.text(W - 4, H - 4, ok, kDim, kFontRegular, Align::Right);
+    }
+}
+
+void row(Canvas& c, int y, const char* label, const char* value) {
+    c.text(6, y, label, kDim);
+    c.text(W - 6, y, value, kText, kFontRegular, Align::Right);
+}
+
+void title(Canvas& c, const char* text) {
+    c.clear(kPanel);
+    c.text(6, 31, text, kWhite, kFontRegular, Align::Left, 2);
+    c.hline(6, 36, W - 12, kRule);
+}
+
+}  // namespace
+
+// ----------------------------------------------------------------- map ------
+
+void Ui::refreshBackground() {
+    const View v = view();
+    if (bgValid_ && bgZoom_ == s_.zoom) {
+        // Re-render only when the centre moved by at least half a pixel.
+        const double dy = std::fabs(v.center.lat - bgCenter_.lat) * v.pxPerDegLat();
+        const double dx = std::fabs(wrap180(v.center.lon - bgCenter_.lon)) * v.pxPerDegLon();
+        if (dx < 0.5 && dy < 0.5) return;
+    }
+    MapStyle style;
+    style.maxPlaceRank = kPlaceRank[s_.zoom];
+    style.maxAirportRank = kAirportRank[s_.zoom];
+    style.showUrban = s_.zoom >= 2;
+    bg_.resetClip();
+    bg_.clear(style.water);
+    bg_.setClip(0, kBarH, W, H - kBarH);
+    if (map_ && map_->ok()) {
+        map_->render(bg_, v, style);
+        map_->clearReserved();
+        map_->reserve(v.cx - 6, v.cy - 6, v.cx + 7, v.cy + 7);  // keep the centre marker readable
+        map_->renderLabels(bg_, v, style);
+    }
+    // "You are here": the place this view is centred on.
+    bg_.circle(v.cx, v.cy, 4, kYou);
+    bg_.fillRect(v.cx - 1, v.cy - 1, 3, 3, kYou);
+    bg_.resetClip();
+    bgValid_ = true;
+    bgCenter_ = v.center;
+    bgZoom_ = s_.zoom;
+}
+
+void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
+    refreshBackground();
+    fb.copyFrom(bg_);
+    fb.setClip(0, kBarH, W, H - kBarH);
+    const View v = view();
+    const Aircraft* sel = current();
+
+    int visible = 0;
+    for (int i = 0; i < traffic_.count(); ++i) {
+        const Aircraft& a = traffic_.at(i);
+        if (passes(a) && onScreen(a, v)) ++visible;
+    }
+    const bool labelAll = visible <= 8 && s_.zoom >= 2;
+    const PlaneSprites& icons = visible > 12 ? *spritesSmall_ : *sprites_;
+
+    // Callsign labels must not cover each other; at most kMaxLabels are tracked.
+    constexpr int kMaxLabels = 12;
+    struct Box { int x0, y0, x1, y1; } boxes[kMaxLabels];
+    int boxCount = 0;
+    auto label = [&](int x, int y, const char* text) {
+        if (boxCount >= kMaxLabels) return;
+        const int w = Canvas::textWidth(text);
+        const int lefts[2] = {x + 8, x - 8 - w};  // right of the icon, else left
+        for (int left : lefts) {
+            const Box b{left - 1, y - 3, left + w + 1, y + 5};
+            if (b.x0 < 0 || b.x1 > W || b.y0 < kBarH || b.y1 > H - 10) continue;
+            bool clash = false;
+            for (int i = 0; i < boxCount && !clash; ++i) {
+                const Box& o = boxes[i];
+                clash = b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1;
+            }
+            if (clash) continue;
+            boxes[boxCount++] = b;
+            haloText(fb, left, y + 3, text, kText);
+            return;
+        }
+    };
+
+    char buf[16];
+    auto plane = [&](const Aircraft& a, bool selected) {
+        float fx, fy;
+        v.toScreen(a.pos, fx, fy);
+        if (fx < -8 || fx > W + 8 || fy < kBarH - 8 || fy > H + 8) return;
+        const int x = int(std::lround(fx)), y = int(std::lround(fy));
+        const Color col = a.onGround ? kGround : kAmber;
+        if (a.hasTrack) {
+            icons.draw(fb, x, y, a.trackDeg, col, kBar);
+        } else {  // heading unknown: a plain marker
+            fb.fillRect(x - 2, y - 2, 5, 5, kBar);
+            fb.fillRect(x - 1, y - 1, 3, 3, col);
+        }
+        if (selected) fb.circle(x, y, 8, kWhite);
+        else if (labelAll) label(x, y, a.label(buf, sizeof buf));
+    };
+    for (int i = 0; i < traffic_.count(); ++i) {
+        const Aircraft& a = traffic_.at(i);
+        if (passes(a) && a.hex != sel_) plane(a, false);
+    }
+    if (sel) plane(*sel, true);
+
+    if (sel) {
+        fb.fillRect(0, H - kStripH, W, kStripH, kBar);
+        fb.hline(0, H - kStripH, W, kAmber);
+        fb.text(4, H - 15, sel->label(buf, sizeof buf), kWhite, kFontBold);
+        const Route* r = routes_.find(sel->callsign);
+        if (r && r->state == Route::State::Known) {
+            char route[12];
+            std::snprintf(route, sizeof route, "%s > %s", r->from, r->to);
+            fb.text(W - 4, H - 15, route, kDim, kFontRegular, Align::Right);
+        } else {
+            fb.text(W - 4, H - 15, sel->type, kDim, kFontRegular, Align::Right);
+        }
+        char t[20];
+        fmt::altitudeShort(*sel, s_.units, t, sizeof t);
+        fb.text(4, H - 4, t, kText);
+        fmt::speed(*sel, s_.units, t, sizeof t);
+        fb.text(W / 2 + 4, H - 4, t, kText, kFontRegular, Align::Center);
+        fmt::distance(distanceKm(v.center, sel->pos), s_.units, t, sizeof t);
+        fb.text(W - 4, H - 4, t, kText, kFontRegular, Align::Right);
+    } else {
+        const bool nm = s_.units == Units::Nautical;
+        const int bar = zoomScaleBarKm(s_.zoom);
+        const int len = int(std::lround(bar * (nm ? kKmPerNm : 1.0) * v.pxPerKm()));
+        fb.fillRect(4, H - 6, len, 1, kText);
+        fb.fillRect(4, H - 8, 1, 3, kText);
+        fb.fillRect(3 + len, H - 8, 1, 3, kText);
+        char t[12];
+        std::snprintf(t, sizeof t, "%d %s", bar, nm ? "NM" : "KM");
+        haloText(fb, 8 + len, H - 3, t, kText);
+    }
+
+    drawBanner(fb, st);
+    if (toastUntil_ && nowMs <= toastUntil_) {
+        const int w = Canvas::textWidth(toast_) + 12;
+        fb.fillRect((W - w) / 2, H - 42, w, 14, kBar);
+        fb.text(W / 2, H - 32, toast_, kText, kFontRegular, Align::Center);
+    }
+    fb.resetClip();
+}
+
+void Ui::drawBanner(Canvas& fb, const Status& st) {
+    auto small = [&](const char* text, Color col) {
+        const int w = Canvas::textWidth(text) + 10;
+        fb.fillRect((W - w) / 2, kBarH + 4, w, 13, kBar);
+        fb.text(W / 2, kBarH + 13, text, col, kFontRegular, Align::Center);
+    };
+    char ageText[28];
+    if (st.link == LinkKind::None) {
+        if (st.wifiConnecting && !st.hasData) {
+            small(tr(Str::WifiConnecting), kText);
+            return;
+        }
+        fb.shade(0, kBarH, W, H - kBarH, kBar, 150);
+        const int boxH = st.hasData ? 38 : 24;
+        fb.fillRect(4, 60, W - 8, boxH, kBar);
+        fb.rect(4, 60, W - 8, boxH, kWarn);
+        fb.text(W / 2, 76, tr(Str::NoLink), kWarn, kFontRegular, Align::Center);
+        if (st.hasData) {
+            fmt::age(st.dataAgeSec, ageText, sizeof ageText);
+            fb.text(W / 2, 89, ageText, kDim, kFontRegular, Align::Center);
+        }
+    } else if (!st.hasData) {
+        small(tr(Str::Loading), kText);
+    } else if (st.dataAgeSec > 45) {
+        fmt::age(st.dataAgeSec, ageText, sizeof ageText);
+        small(ageText, kWarn);
+    }
+}
+
+// -------------------------------------------------------------- detail ------
+
+void Ui::drawDetail(Canvas& fb) {
+    const Aircraft* a = current();
+    fb.clear(kPanel);
+    if (!a) return;
+    char buf[24];
+    const char* name = a->label(buf, sizeof buf);
+    const int nameW = fb.text(6, 31, name, kWhite, kFontRegular, Align::Left, 2);
+    if (6 + nameW + 4 + Canvas::textWidth(a->type) <= W - 6) {
+        fb.text(W - 6, 31, a->type, kDim, kFontRegular, Align::Right);
+    }
+    fb.hline(6, 36, W - 12, kAmber);
+
+    const Route* r = routes_.find(a->callsign);
+    if (r && r->state == Route::State::Known) {
+        fb.text(6, 57, r->from, kAmber, kFontRegular, Align::Left, 2);
+        fb.text(W - 6, 57, r->to, kAmber, kFontRegular, Align::Right, 2);
+        fb.hline(53, 51, 20, kDim);
+        arrow(fb, 74, 51, 1, kDim);
+        fb.text(6, 68, r->fromName, kDim);
+        const int toW = Canvas::textWidth(r->toName);
+        if (Canvas::textWidth(r->fromName) + toW + 16 <= W) {
+            fb.text(W - 6, 68, r->toName, kDim, kFontRegular, Align::Right);
+        }
+    } else {
+        const bool pending = r && r->state == Route::State::Pending;
+        fb.text(W / 2, 58, tr(pending ? Str::RouteSearching : Str::RouteUnknown), kDim,
+                kFontRegular, Align::Center);
+    }
+    fb.hline(6, 73, W - 12, kRule);
+
+    char v[24];
+    int y = 87;
+    fmt::altitudeLong(*a, s_.units, v, sizeof v);
+    row(fb, y, tr(Str::Altitude), v);
+    fmt::speed(*a, s_.units, v, sizeof v);
+    row(fb, y += 11, tr(Str::Speed), v);
+    if (a->hasTrack) std::snprintf(v, sizeof v, "%ld°", std::lround(a->trackDeg) % 360);
+    else std::snprintf(v, sizeof v, "--");
+    row(fb, y += 11, tr(Str::Track), v);
+    fmt::verticalRate(*a, s_.units, v, sizeof v);
+    row(fb, y += 11, tr(Str::Climb), v);
+    fmt::distance(distanceKm(center(), a->pos), s_.units, v, sizeof v);
+    row(fb, y += 11, tr(Str::Distance), v);
+    row(fb, y += 11, tr(Str::Registration), a->reg[0] ? a->reg : "--");
+
+    hints(fb, tr(Str::HintOther), tr(Str::HintMap));
+}
+
+// ---------------------------------------------------------------- menu ------
+
+void Ui::drawMenu(Canvas& fb, const Status& st) {
+    (void)st;
+    title(fb, tr(Str::Menu));
+    char bright[8];
+    std::snprintf(bright, sizeof bright, "%d%%", s_.brightness);
+    static const Str kFilterNames[] = {Str::FilterAll, Str::FilterAirborne, Str::FilterHigh, Str::FilterLow};
+    const char* place = followingPhone() ? tr(Str::FollowPhone)
+                                         : s_.places[std::min<int>(s_.activePlace, s_.placeCount - 1)].name;
+    const char* labels[] = {tr(Str::Place), tr(Str::Screen), tr(Str::FilterLabel), tr(Str::Info), tr(Str::PowerOff)};
+    const char* values[] = {place, bright, tr(kFilterNames[uint8_t(s_.filter)]), "", ""};
+    for (int i = 0; i < 5; ++i) {
+        const int y = 44 + i * 16;
+        const bool on = i == menuIndex_;
+        if (on) fb.fillRect(3, y, W - 6, 14, kAmber);
+        fb.text(7, y + 10, labels[i], on ? kAmberInk : kText, on ? kFontBold : kFontRegular);
+        fb.text(W - 7, y + 10, values[i], on ? kAmberInk : kDim, kFontRegular, Align::Right);
+    }
+    hints(fb, tr(Str::HintItem), tr(Str::HintChange));
+}
+
+void Ui::drawInfo(Canvas& fb, const Status& st) {
+    title(fb, tr(Str::Info));
+    char v[24];
+    int y = 50;
+    const Str link = st.link == LinkKind::Wifi ? Str::LinkWifi
+                     : st.link == LinkKind::Phone ? Str::LinkPhone : Str::LinkNone;
+    row(fb, y, tr(Str::Link), tr(link));
+    // Long network names are cut so they never run into the label.
+    std::snprintf(v, sizeof v, "%s", st.ssid[0] ? st.ssid : "--");
+    while (Canvas::textWidth(v) > 86 && std::strlen(v) > 1) v[std::strlen(v) - 1] = 0;
+    row(fb, y += 11, tr(Str::Network), v);
+    row(fb, y += 11, tr(Str::Address), st.ip[0] ? st.ip : "--");
+    if (st.batteryPct >= 0) std::snprintf(v, sizeof v, "%d%%", st.batteryPct);
+    else std::snprintf(v, sizeof v, "--");
+    row(fb, y += 11, tr(Str::Battery), v);
+    row(fb, y += 11, tr(Str::MapData), tr(st.mapOk ? Str::Present : Str::Missing));
+    std::snprintf(v, sizeof v, "%d", traffic_.count());
+    row(fb, y += 11, tr(Str::Aircraft), v);
+    row(fb, y += 11, tr(Str::Version), st.version);
+    hints(fb, nullptr, tr(Str::HintBack));
+}
+
+// ------------------------------------------------------------- pairing ------
+
+void Ui::drawPairing(Canvas& fb, const Status& st) {
+    fb.clear(kPanel);
+    fb.text(W / 2, 42, tr(Str::NewPhone), kWhite, kFontBold, Align::Center);
+    fb.text(W / 2, 66, tr(Str::Code), kDim, kFontRegular, Align::Center);
+    char code[12];
+    std::snprintf(code, sizeof code, "%03u %03u", unsigned(st.passkey / 1000 % 1000), unsigned(st.passkey % 1000));
+    fb.text(W / 2, 90, code, kAmber, kFontRegular, Align::Center, 2);
+    fb.text(W / 2, 114, tr(Str::PairLine1), kDim, kFontRegular, Align::Center);
+    fb.text(W / 2, 125, tr(Str::PairLine2), kDim, kFontRegular, Align::Center);
+}
+
+// ---------------------------------------------------------- status bar ------
+
+void Ui::drawStatusBar(Canvas& fb, const Status& st) {
+    fb.fillRect(0, 0, W, kBarH, kBar);
+    const Color dot = st.link == LinkKind::Phone ? kYou : st.link == LinkKind::Wifi ? kWifi : kWarn;
+    fb.fillCircle(6, 5, 2, dot);
+    char t[12];
+    int n = 0;
+    for (int i = 0; i < traffic_.count(); ++i) {
+        if (passes(traffic_.at(i))) ++n;
+    }
+    if (st.hasData) std::snprintf(t, sizeof t, "%d", n);
+    else std::snprintf(t, sizeof t, "--");
+    fb.text(12, 9, t, kText);
+    if (st.timeValid) std::snprintf(t, sizeof t, "%02d:%02d", st.hour, st.minute);
+    else std::snprintf(t, sizeof t, "--:--");
+    fb.text(W / 2, 9, t, kText, kFontRegular, Align::Center);
+    if (st.batteryPct >= 0) {
+        fb.rect(109, 2, 14, 7, kText);
+        fb.fillRect(123, 4, 2, 3, kText);
+        const int fill = std::max(1, (st.batteryPct * 10 + 50) / 100);
+        fb.fillRect(111, 4, fill, 3, st.batteryPct <= 15 ? kWarn : kText);
+    }
+}
+
+}  // namespace pr

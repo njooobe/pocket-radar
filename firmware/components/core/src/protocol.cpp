@@ -1,0 +1,242 @@
+#include "pr/protocol.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "pr/settings.h"  // put16/put32/get16/get32
+
+namespace pr {
+namespace proto {
+
+namespace {
+
+constexpr uint32_t kHexOnGround = 0x80000000u;
+constexpr uint32_t kHexHasTrack = 0x40000000u;
+constexpr uint32_t kHexMask = 0x01FFFFFFu;  // ICAO address + "not ICAO" bit
+
+int32_t e5(double deg) { return int32_t(std::lround(deg * 1e5)); }
+
+template <typename T>
+T clampTo(double v, double lo, double hi) {
+    return T(std::lround(std::max(lo, std::min(hi, v))));
+}
+
+// Copies a C string into a fixed, NUL-padded field.
+void putText(uint8_t* out, const char* s, size_t field) {
+    const size_t n = std::min(std::strlen(s), field);
+    std::memcpy(out, s, n);
+    std::memset(out + n, 0, field - n);
+}
+
+// Reads a fixed field into a C string of capacity field + 1.
+void getText(const uint8_t* in, char* out, size_t field) {
+    std::memcpy(out, in, field);
+    out[field] = 0;
+}
+
+}  // namespace
+
+// --------------------------------------------------------------- packets ----
+
+Fragmenter::Fragmenter(const uint8_t* msg, size_t len, size_t maxPacket)
+    : msg_(msg), len_(len), max_(std::max<size_t>(maxPacket, 2)) {}
+
+size_t Fragmenter::next(uint8_t* out) {
+    if (done_) return 0;
+    const size_t chunk = std::min(len_ - pos_, max_ - 1);
+    uint8_t flags = 0;
+    if (pos_ == 0) flags |= kFirst;
+    if (pos_ + chunk >= len_) {
+        flags |= kLast;
+        done_ = true;
+    }
+    out[0] = flags;
+    std::memcpy(out + 1, msg_ + pos_, chunk);
+    pos_ += chunk;
+    return chunk + 1;
+}
+
+void Reassembler::reset() {
+    buf_.clear();
+    active_ = false;
+}
+
+bool Reassembler::push(const uint8_t* packet, size_t len) {
+    if (len < 1) return false;
+    const uint8_t flags = packet[0];
+    if (flags & kFirst) {
+        buf_.clear();
+        active_ = true;
+    }
+    if (!active_) return false;  // middle of a message we never saw the start of
+    if (buf_.size() + (len - 1) > kMaxMessage) {
+        reset();
+        return false;
+    }
+    buf_.insert(buf_.end(), packet + 1, packet + len);
+    if (flags & kLast) {
+        active_ = false;
+        return !buf_.empty();
+    }
+    return false;
+}
+
+// --------------------------------------------------------------- traffic ----
+
+void encodeTrafficRecord(const Aircraft& a, float ageSec, uint8_t* out) {
+    uint32_t hexField = a.hex & kHexMask;
+    if (a.onGround) hexField |= kHexOnGround;
+    if (a.hasTrack) hexField |= kHexHasTrack;
+    put32(out, hexField);
+    put32(out + 4, uint32_t(e5(a.pos.lat)));
+    put32(out + 8, uint32_t(e5(a.pos.lon)));
+    put16(out + 12, uint16_t(clampTo<int16_t>(a.altFt / 25.0, -32768, 32767)));
+    put16(out + 14, clampTo<uint16_t>(a.gsKt * 10.0, 0, 65535));
+    put16(out + 16, clampTo<uint16_t>(std::fmod(a.trackDeg + 360.0, 360.0) * 100.0, 0, 35999));
+    put16(out + 18, uint16_t(a.vrateFpm));
+    out[20] = a.category;
+    out[21] = clampTo<uint8_t>(ageSec * 10.0, 0, 255);
+    putText(out + 22, a.type, 4);
+    putText(out + 26, a.callsign, 8);
+    putText(out + 34, a.reg, 9);
+    out[43] = 0;
+}
+
+void decodeTrafficRecord(const uint8_t* in, Aircraft& a, float& ageSec) {
+    a = Aircraft();
+    const uint32_t hexField = get32(in);
+    a.hex = hexField & kHexMask;
+    a.onGround = (hexField & kHexOnGround) != 0;
+    a.hasTrack = (hexField & kHexHasTrack) != 0;
+    a.pos.lat = int32_t(get32(in + 4)) / 1e5;
+    a.pos.lon = int32_t(get32(in + 8)) / 1e5;
+    a.altFt = int32_t(int16_t(get16(in + 12))) * 25;
+    a.gsKt = get16(in + 14) / 10.0f;
+    a.trackDeg = get16(in + 16) / 100.0f;
+    a.vrateFpm = int16_t(get16(in + 18));
+    a.category = in[20];
+    ageSec = in[21] / 10.0f;
+    getText(in + 22, a.type, 4);
+    getText(in + 26, a.callsign, 8);
+    getText(in + 34, a.reg, 9);
+}
+
+// -------------------------------------------------------------- messages ----
+
+size_t encodeHello(const Hello& h, uint8_t* out) {
+    out[0] = uint8_t(Msg::Hello);
+    out[1] = h.version;
+    put32(out + 2, h.unixTime);
+    put16(out + 6, uint16_t(h.tzOffsetMin));
+    return 8;
+}
+
+bool decodeHello(const uint8_t* msg, size_t len, Hello& h) {
+    if (len < 8 || msg[0] != uint8_t(Msg::Hello)) return false;
+    h.version = msg[1];
+    h.unixTime = get32(msg + 2);
+    h.tzOffsetMin = int16_t(get16(msg + 6));
+    return true;
+}
+
+size_t encodeStatus(const StatusMsg& s, uint8_t* out) {
+    out[0] = uint8_t(Msg::Status);
+    out[1] = s.version;
+    out[2] = s.fw[0];
+    out[3] = s.fw[1];
+    out[4] = s.fw[2];
+    out[5] = s.battery;
+    out[6] = s.flags;
+    return 7;
+}
+
+bool decodeStatus(const uint8_t* msg, size_t len, StatusMsg& s) {
+    if (len < 7 || msg[0] != uint8_t(Msg::Status)) return false;
+    s.version = msg[1];
+    s.fw[0] = msg[2];
+    s.fw[1] = msg[3];
+    s.fw[2] = msg[4];
+    s.battery = msg[5];
+    s.flags = msg[6];
+    return true;
+}
+
+size_t encodeView(const ViewMsg& v, uint8_t* out) {
+    out[0] = uint8_t(Msg::View);
+    put32(out + 1, uint32_t(e5(v.center.lat)));
+    put32(out + 5, uint32_t(e5(v.center.lon)));
+    put16(out + 9, v.radiusNm);
+    out[11] = v.refreshSec;
+    out[12] = v.flags;
+    return 13;
+}
+
+bool decodeView(const uint8_t* msg, size_t len, ViewMsg& v) {
+    if (len < 13 || msg[0] != uint8_t(Msg::View)) return false;
+    v.center.lat = int32_t(get32(msg + 1)) / 1e5;
+    v.center.lon = int32_t(get32(msg + 5)) / 1e5;
+    v.radiusNm = get16(msg + 9);
+    v.refreshSec = msg[11];
+    v.flags = msg[12];
+    return true;
+}
+
+size_t encodeRouteReq(const char* callsign, uint8_t* out) {
+    out[0] = uint8_t(Msg::RouteReq);
+    putText(out + 1, callsign, 8);
+    return 9;
+}
+
+bool decodeRouteReq(const uint8_t* msg, size_t len, char callsign[9]) {
+    if (len < 9 || msg[0] != uint8_t(Msg::RouteReq)) return false;
+    getText(msg + 1, callsign, 8);
+    return true;
+}
+
+size_t encodeRoute(const Route& r, uint8_t* out) {
+    out[0] = uint8_t(Msg::Route);
+    out[1] = r.state == Route::State::Known ? 1 : 0;
+    putText(out + 2, r.callsign, 8);
+    putText(out + 10, r.from, 4);
+    putText(out + 14, r.to, 4);
+    putText(out + 18, r.fromName, 16);
+    putText(out + 34, r.toName, 16);
+    putText(out + 50, r.airline, 16);
+    return kRouteMsgSize;
+}
+
+bool decodeRoute(const uint8_t* msg, size_t len, Route& r) {
+    if (len < kRouteMsgSize || msg[0] != uint8_t(Msg::Route)) return false;
+    r = Route();
+    r.state = msg[1] ? Route::State::Known : Route::State::NotFound;
+    getText(msg + 2, r.callsign, 8);
+    char iata[5];
+    getText(msg + 10, iata, 4);
+    std::memcpy(r.from, iata, 3);
+    r.from[3] = 0;
+    getText(msg + 14, iata, 4);
+    std::memcpy(r.to, iata, 3);
+    r.to[3] = 0;
+    getText(msg + 18, r.fromName, 16);
+    getText(msg + 34, r.toName, 16);
+    getText(msg + 50, r.airline, 16);
+    return true;
+}
+
+size_t encodeLocation(const LatLon& p, uint8_t* out) {
+    out[0] = uint8_t(Msg::Location);
+    put32(out + 1, uint32_t(e5(p.lat)));
+    put32(out + 5, uint32_t(e5(p.lon)));
+    return 9;
+}
+
+bool decodeLocation(const uint8_t* msg, size_t len, LatLon& p) {
+    if (len < 9 || msg[0] != uint8_t(Msg::Location)) return false;
+    p.lat = int32_t(get32(msg + 1)) / 1e5;
+    p.lon = int32_t(get32(msg + 5)) / 1e5;
+    return true;
+}
+
+}  // namespace proto
+}  // namespace pr

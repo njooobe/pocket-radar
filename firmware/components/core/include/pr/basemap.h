@@ -1,0 +1,109 @@
+// Reader and renderer for the on-device vector basemap (.prmap).
+// The file format is documented in tools/basemap/FORMAT.md.
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "pr/canvas.h"
+#include "pr/geo.h"
+
+namespace pr {
+
+// Where the map bytes come from. Today a memory-mapped flash partition; an
+// SD card source only has to implement read() with its own buffer.
+class MapSource {
+public:
+    virtual ~MapSource() = default;
+    // Returns `len` bytes starting at `offset`, or nullptr. The pointer stays
+    // valid only until the next call.
+    virtual const uint8_t* read(uint32_t offset, uint32_t len) = 0;
+    virtual uint32_t size() const = 0;
+};
+
+class MemoryMapSource : public MapSource {
+public:
+    MemoryMapSource(const uint8_t* data, uint32_t size) : data_(data), size_(size) {}
+    const uint8_t* read(uint32_t offset, uint32_t len) override {
+        return (uint64_t(offset) + len <= size_) ? data_ + offset : nullptr;
+    }
+    uint32_t size() const override { return size_; }
+
+private:
+    const uint8_t* data_;
+    uint32_t size_;
+};
+
+struct MapStyle {
+    Color water = hex(0x0F1F2B);
+    Color land = hex(0x22323B);
+    Color urban = hex(0x2E414C);
+    Color river = hex(0x0F1F2B);
+    Color border = hex(0x4B5D69);
+    Color label = hex(0x93A7B1);
+    Color airport = hex(0xC9D6DD);
+    Color halo = hex(0x0A1319);
+    int maxPlaceRank = 4;    // show populated places with rank <= this
+    int maxAirportRank = 4;  // same for airports
+    bool showRivers = true;
+    bool showUrban = true;
+};
+
+enum class MapFeature : uint8_t {
+    LandRing = 1,
+    UrbanRing = 2,
+    LakeRing = 3,
+    RiverLine = 4,
+    BorderLine = 5,
+};
+
+struct MapAirport {
+    LatLon pos;
+    char iata[4];
+    uint8_t rank;
+};
+
+class Basemap {
+public:
+    // Returns false when the source does not hold a valid map.
+    bool open(MapSource* source);
+    bool ok() const { return src_ != nullptr; }
+
+    // Draws land, water, rivers and borders inside the canvas clip rectangle.
+    void render(Canvas& canvas, const View& view, const MapStyle& style);
+    // Draws airport and city labels on top. Labels never cover each other
+    // nor the rectangles reserved with reserve().
+    void renderLabels(Canvas& canvas, const View& view, const MapStyle& style);
+    void clearReserved() { reserved_.clear(); }
+    void reserve(int x0, int y0, int x1, int y1) { reserved_.push_back({x0, y0, x1, y1}); }
+
+    uint32_t placeCount() const { return placesCount_; }
+    uint32_t airportCount() const { return airportsCount_; }
+
+private:
+    struct Lod {
+        float tileDeg;
+        uint16_t cols, rows;
+        uint32_t minMetersPerPx;
+        uint32_t indexOffset;
+    };
+    struct LabelBox {
+        int x0, y0, x1, y1;
+    };
+
+    void renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x0, float y0, float x1,
+                    float y1, const MapStyle& style);
+    bool free(const LabelBox& b, const Canvas& canvas) const;
+    bool placeLabel(Canvas& canvas, int x, int y, const char* text, Color color, Color halo);
+
+    MapSource* src_ = nullptr;
+    Lod lods_[4] = {};
+    int lodCount_ = 0;
+    uint32_t placesOffset_ = 0, placesCount_ = 0;
+    uint32_t airportsOffset_ = 0, airportsCount_ = 0;
+    PolyFill fill_;
+    std::vector<LabelBox> boxes_;
+    std::vector<LabelBox> reserved_;
+};
+
+}  // namespace pr

@@ -1,0 +1,43 @@
+# Segreti locali: mai nella repo
+wifi.env
+*.env
+secrets.*
+local.properties
+
+# Firmware (ESP-IDF)
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Simulatore e test su PC
+build/
+sim/build/
+out/
+
+# Dati scaricati e mappe generate
+tools/basemap/cache/
+*.prmap
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/captures/
+*.iml
+*.apk
+*.aab
+.kotlin/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editor e sistema
+.vscode/
+.idea/
+*.swp
+.DS_Store
