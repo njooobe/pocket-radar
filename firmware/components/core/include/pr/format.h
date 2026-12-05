@@ -15,6 +15,7 @@ void altitudeShort(const Aircraft& a, Units u, char* out, size_t cap);
 void altitudeLong(const Aircraft& a, Units u, char* out, size_t cap);
 void speed(const Aircraft& a, Units u, char* out, size_t cap);
 void distance(double km, Units u, char* out, size_t cap);
+// Magnitude only ("1800 FT/MIN"): the caller labels it as climb or descent.
 void verticalRate(const Aircraft& a, Units u, char* out, size_t cap);
 // "3 MIN FA" style age, with the localized words.
 void age(uint32_t seconds, char* out, size_t cap);

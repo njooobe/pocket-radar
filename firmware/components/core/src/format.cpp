@@ -8,25 +8,34 @@
 namespace pr {
 namespace fmt {
 
+namespace {
+// Pressure altitude can read slightly below zero near the ground: show zero.
+double shownAltFt(const Aircraft& a) {
+    return a.altFt < 0 ? 0 : a.altFt;
+}
+}  // namespace
+
 void altitudeShort(const Aircraft& a, Units u, char* out, size_t cap) {
+    const double alt = shownAltFt(a);
     if (a.onGround) {
         std::snprintf(out, cap, "%s", tr(Str::OnGround));
     } else if (u == Units::Metric) {
-        std::snprintf(out, cap, "%ld M", std::lround(a.altFt * 0.3048));
-    } else if (a.altFt >= 10000) {
-        std::snprintf(out, cap, "FL%03ld", std::lround(a.altFt / 100.0));
+        std::snprintf(out, cap, "%ld M", std::lround(alt * 0.3048));
+    } else if (alt >= 10000) {
+        std::snprintf(out, cap, "FL%03ld", std::lround(alt / 100.0));
     } else {
-        std::snprintf(out, cap, "%ld FT", long(a.altFt));
+        std::snprintf(out, cap, "%ld FT", long(alt));
     }
 }
 
 void altitudeLong(const Aircraft& a, Units u, char* out, size_t cap) {
+    const double alt = shownAltFt(a);
     if (a.onGround) {
         std::snprintf(out, cap, "%s", tr(Str::OnGround));
     } else if (u == Units::Metric) {
-        std::snprintf(out, cap, "%ld M", std::lround(a.altFt * 0.3048));
+        std::snprintf(out, cap, "%ld M", std::lround(alt * 0.3048));
     } else {
-        std::snprintf(out, cap, "%ld FT", long(a.altFt));
+        std::snprintf(out, cap, "%ld FT", long(alt));
     }
 }
 
@@ -47,12 +56,13 @@ void distance(double km, Units u, char* out, size_t cap) {
 }
 
 void verticalRate(const Aircraft& a, Units u, char* out, size_t cap) {
+    // No sign: the row label says whether it is a climb or a descent.
+    const double rate = std::fabs(double(a.vrateFpm));
     if (u == Units::Metric) {
-        std::snprintf(out, cap, "%+.1f M/S", a.vrateFpm * 0.00508);
+        std::snprintf(out, cap, "%.1f M/S", rate * 0.00508);
     } else {
         // Rounded to 50 ft/min: the last digits of the raw value are noise.
-        const long v = std::lround(a.vrateFpm / 50.0) * 50;
-        std::snprintf(out, cap, "%+ld FT/MIN", v);
+        std::snprintf(out, cap, "%ld FT/MIN", std::lround(rate / 50.0) * 50);
     }
 }
 

@@ -1,5 +1,7 @@
 #include "pr/traffic.h"
 
+#include "pr/strings.h"
+
 #include <cstdio>
 #include <cstring>
 
@@ -108,6 +110,8 @@ void RouteCache::put(const Route& route) {
     const uint32_t stamp = r->stamp;
     *r = route;
     r->stamp = stamp;
+    tidyCityName(r->fromName, sizeof r->fromName);
+    tidyCityName(r->toName, sizeof r->toName);
 }
 
 void RouteCache::forget(const char* callsign) {

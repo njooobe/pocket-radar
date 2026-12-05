@@ -264,7 +264,7 @@ void Ui::drawDetail(Canvas& fb) {
     else std::snprintf(v, sizeof v, "--");
     row(fb, y += 11, tr(Str::Track), v);
     fmt::verticalRate(*a, s_.units, v, sizeof v);
-    row(fb, y += 11, tr(Str::Climb), v);
+    row(fb, y += 11, tr(a->vrateFpm < -25 ? Str::Descent : Str::Climb), v);
     fmt::distance(distanceKm(center(), a->pos), s_.units, v, sizeof v);
     row(fb, y += 11, tr(Str::Distance), v);
     row(fb, y += 11, tr(Str::Registration), a->reg[0] ? a->reg : "--");

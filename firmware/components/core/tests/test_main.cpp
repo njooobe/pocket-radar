@@ -13,6 +13,7 @@
 #include "pr/geo.h"
 #include "pr/protocol.h"
 #include "pr/settings.h"
+#include "pr/strings.h"
 #include "pr/traffic.h"
 #include "pr/ui.h"
 
@@ -701,7 +702,10 @@ static void testFormat() {
     fmt::speed(a, Units::Metric, b, sizeof b);
     CHECK(!std::strcmp(b, "801 KM/H"));
     fmt::verticalRate(a, Units::Aviation, b, sizeof b);
-    CHECK(!std::strcmp(b, "+1800 FT/MIN"));
+    CHECK(!std::strcmp(b, "1800 FT/MIN"));
+    a.vrateFpm = -730;
+    fmt::verticalRate(a, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "750 FT/MIN"));
     fmt::distance(4.26, Units::Aviation, b, sizeof b);
     CHECK(!std::strcmp(b, "4.3 KM"));
     fmt::distance(185.2, Units::Nautical, b, sizeof b);
@@ -709,6 +713,23 @@ static void testFormat() {
     a.altFt = 4200;
     fmt::altitudeShort(a, Units::Aviation, b, sizeof b);
     CHECK(!std::strcmp(b, "4200 FT"));
+    a.altFt = -36;  // pressure altitude just below zero on short final
+    fmt::altitudeLong(a, Units::Aviation, b, sizeof b);
+    CHECK(!std::strcmp(b, "0 FT"));
+
+    char city[17] = "Bordeaux/M";
+    tidyCityName(city, sizeof city);
+    CHECK(!std::strcmp(city, "Bordeaux"));
+    std::strcpy(city, "Munich");
+    tidyCityName(city, sizeof city);
+    CHECK(!std::strcmp(city, "MONACO"));
+    std::strcpy(city, "Frankfurt am Mai");  // as truncated by the 16-character field
+    tidyCityName(city, sizeof city);
+    CHECK(!std::strcmp(city, "FRANCOFORTE"));
+    std::strcpy(city, "Palermo");
+    tidyCityName(city, sizeof city);
+    CHECK(!std::strcmp(city, "Palermo"));
+
     fmt::age(75, b, sizeof b);
     CHECK(!std::strcmp(b, "DATI DI 75 S FA"));
     fmt::age(600, b, sizeof b);

@@ -22,6 +22,7 @@ enum class Str : uint8_t {
     Speed,
     Track,
     Climb,
+    Descent,
     Distance,
     Registration,
     RouteUnknown,
@@ -65,5 +66,10 @@ enum class Str : uint8_t {
 };
 
 const char* tr(Str id);
+
+// Makes a city name from a data service presentable: drops what follows the
+// main name ("Bordeaux/Merignac" -> "Bordeaux") and uses the name in the
+// interface language when it differs ("Munich" -> "MONACO"). Works in place.
+void tidyCityName(char* name, unsigned cap);
 
 }  // namespace pr
