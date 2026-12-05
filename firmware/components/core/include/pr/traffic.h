@@ -74,6 +74,8 @@ public:
     // Marks a callsign as requested. Returns false if it was already known or pending.
     bool markPending(const char* callsign);
     void put(const Route& route);  // state must be Known or NotFound
+    // Drops an entry, so that the next selection asks again (the lookup could not be done).
+    void forget(const char* callsign);
 
 private:
     Route* slot(const char* callsign, bool create);

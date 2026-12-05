@@ -1,0 +1,30 @@
+// Soft power-off: deep sleep until the OK key is pressed.
+#include "board/board.h"
+#include "driver/gpio.h"
+#include "driver/rtc_io.h"
+#include "esp_log.h"
+#include "esp_sleep.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
+
+namespace board {
+
+void powerOff() {
+    ESP_LOGI("power", "going to sleep; press OK to wake up");
+    backlightSet(0);
+    displaySleep();
+
+    const gpio_num_t ok = gpio_num_t(CONFIG_PR_BTN_PIN_OK);
+    // Wait for the key to be released, or the device would wake up at once.
+    while (gpio_get_level(ok) == 0) vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(100));
+
+    rtc_gpio_init(ok);
+    rtc_gpio_set_direction(ok, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pullup_en(ok);
+    rtc_gpio_pulldown_dis(ok);
+    esp_sleep_enable_ext1_wakeup_io(1ULL << CONFIG_PR_BTN_PIN_OK, ESP_EXT1_WAKEUP_ANY_LOW);
+    esp_deep_sleep_start();
+}
+
+}  // namespace board

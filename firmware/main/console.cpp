@@ -1,0 +1,330 @@
+// Text commands over the USB port: configuration without a phone, and the
+// hooks used by the PC tools (key injection, screenshots).
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "app.h"
+#include "board/board.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "net/net.h"
+
+namespace app {
+
+namespace {
+
+constexpr int kMaxArgs = 8;
+
+const char kHelp[] =
+    "Comandi:\n"
+    "  status                      stato del dispositivo\n"
+    "  key <l|r|o|h>...            preme i tasti: sinistra, destra, OK, OK lungo\n"
+    "  shot                        invia lo schermo (per tools/devshot)\n"
+    "  wifi list | add <rete> <password> | del <rete> | clear\n"
+    "  place <lat> <lon> [nome]    imposta il primo luogo\n"
+    "  zoom <0..5>\n"
+    "  set <brightness|timeout|refresh|units|filter> <valore>\n"
+    "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
+    "  lcd test | bgr | rgb | invert | flip | offset <x> <y> | save\n"
+    "  ble forget                  dimentica i telefoni abbinati\n"
+    "  log <none|error|warn|info|debug>\n"
+    "  reset settings              riporta le impostazioni ai valori iniziali\n"
+    "  reboot\n";
+
+// The screen as text: lines of base64 between two markers. Every line starts
+// with '#' so that the receiver can tell it from log output.
+void sendScreenshot() {
+    State& st = state();
+    const size_t bytes = pr::kScreenW * pr::kScreenH * 2;
+    auto* copy = static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_DEFAULT));
+    if (!copy) {
+        printf("#SHOT ERROR memory\n");
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        memcpy(copy, st.frame, bytes);
+    }
+    static const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    flockfile(stdout);  // keep log lines from other tasks out of the dump
+    printf("#SHOT BEGIN %d %d rgb565le\n", pr::kScreenW, pr::kScreenH);
+    char line[100];
+    for (size_t i = 0; i < bytes;) {
+        int n = 0;
+        line[n++] = '#';
+        for (int g = 0; g < 24 && i < bytes; ++g) {
+            const uint32_t b0 = copy[i], b1 = i + 1 < bytes ? copy[i + 1] : 0, b2 = i + 2 < bytes ? copy[i + 2] : 0;
+            const uint32_t v = (b0 << 16) | (b1 << 8) | b2;
+            line[n++] = kB64[v >> 18];
+            line[n++] = kB64[(v >> 12) & 63];
+            line[n++] = i + 1 < bytes ? kB64[(v >> 6) & 63] : '=';
+            line[n++] = i + 2 < bytes ? kB64[v & 63] : '=';
+            i += 3;
+        }
+        line[n++] = '\n';
+        // Straight to the driver, waiting for room: nothing may be dropped.
+        fflush(stdout);
+        usb_serial_jtag_write_bytes(line, size_t(n), pdMS_TO_TICKS(500));
+    }
+    usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(500));
+    printf("#SHOT END\n");
+    funlockfile(stdout);
+    heap_caps_free(copy);
+}
+
+void printStatus() {
+    State& st = state();
+    const net::WifiState wifi = net::wifiState();
+    std::lock_guard<std::mutex> lock(st.mutex);
+    const pr::LatLon c = st.ui->center();
+    static const char* const kLink[] = {"nessuno", "wifi", "telefono"};
+    static const char* const kScreen[] = {"mappa", "dettaglio", "menu", "info"};
+    printf("versione      %s\n", version());
+    printf("collegamento  %s\n", kLink[int(sourcesLink())]);
+    printf("wifi          %s%s %s %d dBm\n", wifi.connected ? "connesso " : wifi.connecting ? "in corso " : "spento ",
+           wifi.ssid, wifi.ip, wifi.rssi);
+    printf("telefono      %s%s\n", blePhoneReady() ? "collegato" : "assente",
+           sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "");
+    printf("aerei         %d%s, dati di %u s fa\n", st.traffic.count(), st.hasData ? "" : " (nessun dato)",
+           st.hasData ? unsigned((nowMs() - st.lastDataMs) / 1000) : 0u);
+    printf("vista         %.4f %.4f zoom %d (%g km), raggio %.0f km\n", c.lat, c.lon, st.settings.zoom,
+           double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
+    printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
+           unsigned(st.ui->selected()), st.ui->displayOn() ? "acceso" : "spento");
+    printf("mappa         %s\n", st.basemap.ok() ? "presente" : "assente");
+    printf("batteria      %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
+    printf("ora           %s\n", net::clockValid() ? "valida" : "non impostata");
+    printf("memoria       %u interna, %u esterna, minimo %u\n",
+           unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+           unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+           unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
+}
+
+void cmdWifi(int argc, char** argv) {
+    State& st = state();
+    std::lock_guard<std::mutex> lock(st.mutex);
+    if (argc >= 2 && !strcmp(argv[1], "add") && argc >= 3) {
+        const char* ssid = argv[2];
+        const char* pass = argc >= 4 ? argv[3] : "";
+        if (strlen(ssid) > 32 || strlen(pass) > 64) {
+            printf("nome o password troppo lunghi\n");
+            return;
+        }
+        int slot = -1;
+        for (int i = 0; i < st.wifiCount; ++i) {
+            if (!strcmp(st.wifi[i].ssid, ssid)) slot = i;
+        }
+        if (slot < 0) {
+            if (st.wifiCount == storage::kMaxWifi) {
+                printf("elenco pieno (%d reti): cancellane una\n", storage::kMaxWifi);
+                return;
+            }
+            slot = st.wifiCount++;
+        }
+        snprintf(st.wifi[slot].ssid, sizeof st.wifi[slot].ssid, "%s", ssid);
+        snprintf(st.wifi[slot].password, sizeof st.wifi[slot].password, "%s", pass);
+        wifiListChanged();
+        printf("ok\n");
+    } else if (argc >= 3 && !strcmp(argv[1], "del")) {
+        for (int i = 0; i < st.wifiCount; ++i) {
+            if (!strcmp(st.wifi[i].ssid, argv[2])) {
+                for (int k = i; k + 1 < st.wifiCount; ++k) st.wifi[k] = st.wifi[k + 1];
+                --st.wifiCount;
+                wifiListChanged();
+                printf("ok\n");
+                return;
+            }
+        }
+        printf("rete non in elenco\n");
+    } else if (argc >= 2 && !strcmp(argv[1], "clear")) {
+        st.wifiCount = 0;
+        wifiListChanged();
+        printf("ok\n");
+    } else {
+        for (int i = 0; i < st.wifiCount; ++i) printf("%d  %s\n", i + 1, st.wifi[i].ssid);
+        if (st.wifiCount == 0) printf("nessuna rete salvata\n");
+    }
+}
+
+void cmdLcd(int argc, char** argv) {
+    static board::LcdConfig cfg;
+    static bool loaded = false;
+    if (!loaded) {
+        cfg = board::lcdDefaults();
+        storage::loadBlob("lcd", &cfg, sizeof cfg);
+        loaded = true;
+    }
+    const char* sub = argc >= 2 ? argv[1] : "";
+    if (!strcmp(sub, "test")) {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        state().testPattern = !state().testPattern;
+        state().ui->invalidate();
+    } else if (!strcmp(sub, "bgr")) cfg.bgr = true;
+    else if (!strcmp(sub, "rgb")) cfg.bgr = false;
+    else if (!strcmp(sub, "invert")) cfg.invert = !cfg.invert;
+    else if (!strcmp(sub, "flip")) cfg.flip = !cfg.flip;
+    else if (!strcmp(sub, "offset") && argc >= 4) {
+        cfg.offsetX = int8_t(atoi(argv[2]));
+        cfg.offsetY = int8_t(atoi(argv[3]));
+    } else if (!strcmp(sub, "save")) {
+        storage::saveBlob("lcd", &cfg, sizeof cfg);
+        printf("salvato\n");
+    }
+    board::displayApply(cfg);
+    printf("lcd: %s invert=%d flip=%d offset=%d,%d%s\n", cfg.bgr ? "bgr" : "rgb", cfg.invert, cfg.flip,
+           cfg.offsetX, cfg.offsetY, state().testPattern ? " (immagine di prova)" : "");
+}
+
+void cmdSet(int argc, char** argv) {
+    if (argc < 3) {
+        printf("uso: set <brightness|timeout|refresh|units|filter> <valore>\n");
+        return;
+    }
+    State& st = state();
+    std::lock_guard<std::mutex> lock(st.mutex);
+    const int v = atoi(argv[2]);
+    if (!strcmp(argv[1], "brightness")) st.settings.brightness = uint8_t(v);
+    else if (!strcmp(argv[1], "timeout")) st.settings.screenTimeoutSec = uint16_t(v);
+    else if (!strcmp(argv[1], "refresh")) st.settings.refreshSec = uint8_t(v);
+    else if (!strcmp(argv[1], "units")) st.settings.units = pr::Units(v);
+    else if (!strcmp(argv[1], "filter")) st.settings.filter = pr::Filter(v);
+    else {
+        printf("impostazione sconosciuta\n");
+        return;
+    }
+    settingsApplied();
+    printf("ok\n");
+}
+
+void run(int argc, char** argv) {
+    State& st = state();
+    const char* cmd = argv[0];
+    if (!strcmp(cmd, "help") || !strcmp(cmd, "?")) {
+        fputs(kHelp, stdout);
+    } else if (!strcmp(cmd, "status")) {
+        printStatus();
+    } else if (!strcmp(cmd, "key")) {
+        for (int i = 1; i < argc; ++i) {
+            for (const char* p = argv[i]; *p; ++p) {
+                switch (tolower(static_cast<unsigned char>(*p))) {
+                    case 'l': board::buttonsInject(board::Input::Left); break;
+                    case 'r': board::buttonsInject(board::Input::Right); break;
+                    case 'o': board::buttonsInject(board::Input::Ok); break;
+                    case 'h': board::buttonsInject(board::Input::OkLong); break;
+                    default: break;
+                }
+                vTaskDelay(pdMS_TO_TICKS(60));  // let the interface take them one by one
+            }
+        }
+        printf("ok\n");
+    } else if (!strcmp(cmd, "shot")) {
+        sendScreenshot();
+    } else if (!strcmp(cmd, "wifi")) {
+        cmdWifi(argc, argv);
+    } else if (!strcmp(cmd, "place") && argc >= 3) {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        pr::Place& p = st.settings.places[0];
+        p.pos = {atof(argv[1]), atof(argv[2])};
+        snprintf(p.name, sizeof p.name, "%s", argc >= 4 ? argv[3] : "LUOGO");
+        if (st.settings.placeCount == 0) st.settings.placeCount = 1;
+        st.settings.activePlace = 0;
+        settingsApplied();
+        printf("ok\n");
+    } else if (!strcmp(cmd, "zoom") && argc >= 2) {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        st.settings.zoom = uint8_t(atoi(argv[1]));
+        settingsApplied();
+        printf("ok\n");
+    } else if (!strcmp(cmd, "set")) {
+        cmdSet(argc, argv);
+    } else if (!strcmp(cmd, "tz") && argc >= 2) {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        snprintf(st.settings.timezone, sizeof st.settings.timezone, "%s", argv[1]);
+        settingsApplied();
+        printf("ok\n");
+    } else if (!strcmp(cmd, "lcd")) {
+        cmdLcd(argc, argv);
+    } else if (!strcmp(cmd, "ble") && argc >= 2 && !strcmp(argv[1], "forget")) {
+        bleForgetPhones();
+        printf("ok\n");
+    } else if (!strcmp(cmd, "log") && argc >= 2) {
+        static const char* const kNames[] = {"none", "error", "warn", "info", "debug"};
+        for (int i = 0; i < 5; ++i) {
+            if (!strcmp(argv[1], kNames[i])) esp_log_level_set("*", esp_log_level_t(i));
+        }
+        printf("ok\n");
+    } else if (!strcmp(cmd, "reset") && argc >= 2 && !strcmp(argv[1], "settings")) {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        st.settings.setDefaults();
+        settingsApplied();
+        printf("ok\n");
+    } else if (!strcmp(cmd, "reboot")) {
+        printf("riavvio\n");
+        fflush(stdout);
+        vTaskDelay(pdMS_TO_TICKS(100));
+        esp_restart();
+    } else {
+        printf("comando sconosciuto: scrivi help\n");
+    }
+}
+
+// Splits a line into words; double quotes keep spaces inside a word.
+int split(char* line, char** argv) {
+    int argc = 0;
+    char* p = line;
+    while (*p && argc < kMaxArgs) {
+        while (*p == ' ' || *p == '\t') ++p;
+        if (!*p) break;
+        if (*p == '"') {
+            argv[argc++] = ++p;
+            while (*p && *p != '"') ++p;
+        } else {
+            argv[argc++] = p;
+            while (*p && *p != ' ' && *p != '\t') ++p;
+        }
+        if (*p) *p++ = 0;
+    }
+    return argc;
+}
+
+void task(void*) {
+    char line[200];
+    size_t n = 0;
+    for (;;) {
+        char c;
+        if (usb_serial_jtag_read_bytes(&c, 1, portMAX_DELAY) != 1) continue;
+        if (c == '\r' || c == '\n') {
+            line[n] = 0;
+            n = 0;
+            char* argv[kMaxArgs];
+            const int argc = split(line, argv);
+            if (argc > 0) {
+                run(argc, argv);
+                printf("#DONE\n");  // lets the PC tools know the answer is complete
+                fflush(stdout);
+            }
+        } else if (n + 1 < sizeof line) {
+            line[n++] = c;
+        }
+    }
+}
+
+}  // namespace
+
+void consoleInit() {
+    usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    cfg.rx_buffer_size = 1024;
+    cfg.tx_buffer_size = 4096;
+    if (usb_serial_jtag_driver_install(&cfg) != ESP_OK) return;
+    usb_serial_jtag_vfs_use_driver();
+    xTaskCreate(task, "console", 6144, nullptr, 2, nullptr);
+}
+
+}  // namespace app

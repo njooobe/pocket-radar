@@ -1,0 +1,82 @@
+menu "Pocket Radar: scheda"
+
+    comment "Display TFT ST7735 128x160 (SPI)"
+
+    config PR_LCD_PIN_SCK
+        int "Display SCK"
+        default 12
+    config PR_LCD_PIN_MOSI
+        int "Display SDA (MOSI)"
+        default 11
+    config PR_LCD_PIN_CS
+        int "Display CS"
+        default 10
+    config PR_LCD_PIN_DC
+        int "Display A0 (DC)"
+        default 9
+    config PR_LCD_PIN_RST
+        int "Display RESET (-1 se collegato a EN/3V3)"
+        default 8
+    config PR_LCD_PIN_BL
+        int "Retroilluminazione in PWM (-1 se il LED è fisso a 3V3)"
+        default 7
+    config PR_LCD_SPI_HZ
+        int "Frequenza SPI in Hz"
+        default 20000000
+        help
+            Scendi a 8000000 se con fili lunghi l'immagine è disturbata.
+
+    comment "Valori iniziali del pannello: si correggono anche a caldo con il comando 'lcd'"
+
+    config PR_LCD_BGR
+        bool "Ordine dei colori BGR"
+        default n
+        help
+            Attiva se rosso e blu risultano scambiati.
+    config PR_LCD_INVERT
+        bool "Colori invertiti"
+        default n
+    config PR_LCD_FLIP
+        bool "Immagine ruotata di 180 gradi"
+        default n
+    config PR_LCD_OFFSET_X
+        int "Spostamento orizzontale in pixel"
+        default 0
+    config PR_LCD_OFFSET_Y
+        int "Spostamento verticale in pixel"
+        default 0
+
+    comment "Tasti (verso GND, pull-up interni)"
+
+    config PR_BTN_PIN_LEFT
+        int "Tasto sinistro"
+        default 4
+    config PR_BTN_PIN_OK
+        int "Tasto centrale"
+        default 5
+    config PR_BTN_PIN_RIGHT
+        int "Tasto destro"
+        default 6
+
+    comment "Batteria"
+
+    config PR_BATTERY_PIN
+        int "Ingresso ADC della batteria (-1 = nessuna batteria)"
+        default -1
+        help
+            GPIO collegato al centro di un partitore tra batteria e GND.
+            Sull'ESP32-S3 servono i GPIO 1..10 (ADC1).
+    config PR_BATTERY_DIVIDER_X100
+        int "Rapporto del partitore x100 (200 = due resistenze uguali)"
+        default 200
+
+    comment "SD card (riservata, non ancora usata)"
+
+    config PR_SD_PIN_MISO
+        int "SD MISO"
+        default 13
+    config PR_SD_PIN_CS
+        int "SD CS"
+        default 14
+
+endmenu

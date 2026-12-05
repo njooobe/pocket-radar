@@ -110,4 +110,9 @@ void RouteCache::put(const Route& route) {
     r->stamp = stamp;
 }
 
+void RouteCache::forget(const char* callsign) {
+    if (!callsign || !callsign[0]) return;
+    if (Route* r = slot(callsign, false)) *r = Route();
+}
+
 }  // namespace pr

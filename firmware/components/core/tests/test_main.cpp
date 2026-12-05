@@ -261,6 +261,10 @@ static void testTraffic() {
     }
     CHECK(rc.find("AAA1") != nullptr);
     CHECK(rc.find("B0") == nullptr);
+    // A lookup that could not be made is forgotten, so that it can be asked again.
+    rc.forget("AAA1");
+    CHECK(rc.find("AAA1") == nullptr);
+    CHECK(rc.markPending("AAA1"));
 }
 
 // ------------------------------------------------------------- settings ------
@@ -287,6 +291,7 @@ static void testSettings() {
     s.units = Units::Metric;
     s.screenTimeoutSec = 90;
     s.refreshSec = 12;
+    std::strcpy(s.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
 
     uint8_t buf[256];
     const size_t n = encodeSettings(s, buf, sizeof buf);
@@ -297,9 +302,11 @@ static void testSettings() {
     CHECK(t.placeCount == 2 && t.activePlace == 1 && t.zoom == 4 && t.brightness == 30);
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
     CHECK(t.screenTimeoutSec == 90 && t.refreshSec == 12);
+    CHECK(!std::strcmp(t.timezone, "GMT0BST,M3.5.0/1,M10.5.0"));
     CHECK(!std::strcmp(t.places[1].name, "LAVORO"));
     CHECK_NEAR(t.places[1].pos.lat, 45.4642, 1e-5);
     CHECK(encodeSettings(s, buf, 10) == 0);  // too small: refuse, never overflow
+    CHECK(encodeSettings(s, buf, 40) == 0);
 
     // Hostile values are made legal; unknown tags are ignored.
     const uint8_t odd[] = {tlv::kZoom, 1, 200, tlv::kBrightness, 1, 255, 99, 2, 1, 2,

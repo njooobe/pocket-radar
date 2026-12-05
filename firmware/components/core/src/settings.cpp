@@ -62,6 +62,8 @@ void Settings::sanitize() {
     if (brightness < 5) brightness = 5;
     if (uint8_t(filter) >= uint8_t(Filter::Count)) filter = Filter::All;
     if (uint8_t(units) >= uint8_t(Units::Count)) units = Units::Aviation;
+    timezone[sizeof timezone - 1] = 0;
+    if (!timezone[0]) std::strcpy(timezone, "UTC0");
     if (refreshSec < 3) refreshSec = 3;
     if (refreshSec > 60) refreshSec = 60;
 }
@@ -85,6 +87,14 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
     if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
     if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
     if (!tlv8(tlv::kZoom, s.zoom)) return 0;
+    {
+        const size_t tzLen = std::strlen(s.timezone);
+        if (n + 2 + tzLen > cap) return 0;
+        out[n++] = tlv::kTimezone;
+        out[n++] = uint8_t(tzLen);
+        std::memcpy(out + n, s.timezone, tzLen);
+        n += tzLen;
+    }
     if (n + 2 > cap) return 0;
     out[n++] = tlv::kPlacesClear;
     out[n++] = 0;
@@ -122,6 +132,12 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
             case tlv::kFilter: if (l >= 1) s.filter = Filter(v[0]); break;
             case tlv::kZoom: if (l >= 1) s.zoom = v[0]; break;
             case tlv::kActivePlace: if (l >= 1) s.activePlace = v[0]; break;
+            case tlv::kTimezone:
+                if (l >= 1 && l < sizeof s.timezone) {
+                    std::memcpy(s.timezone, v, l);
+                    s.timezone[l] = 0;
+                }
+                break;
             case tlv::kPlacesClear: s.placeCount = 0; break;
             case tlv::kPlace:
                 if (l >= 9 && s.placeCount < Settings::kMaxPlaces) {

@@ -1,0 +1,15 @@
+menu "Pocket Radar: applicazione"
+
+    config PR_BLE_NAME
+        string "Nome Bluetooth del dispositivo"
+        default "Pocket Radar"
+
+    config PR_BLE_PAIRING
+        bool "Richiedi l'abbinamento con codice"
+        default y
+        help
+            Il telefono deve inserire il codice a sei cifre mostrato sul
+            display prima di poter leggere o cambiare qualcosa. Disattivalo
+            solo per le prove automatiche da PC.
+
+endmenu

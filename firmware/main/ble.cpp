@@ -1,0 +1,498 @@
+// Bluetooth LE link to the phone app. The protocol is in protocol/ble-protocol.md
+// and its encoding in the core (pr/protocol.h): this file is only the transport.
+#include <cmath>
+#include <cstring>
+
+#include "app.h"
+#include "board/board.h"
+#include "esp_log.h"
+#include "esp_random.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "host/ble_hs.h"
+#include "host/util/util.h"
+#include "net/net.h"
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "pr/protocol.h"
+#include "sdkconfig.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+
+extern "C" void ble_store_config_init(void);
+
+namespace app {
+
+namespace {
+
+constexpr char TAG[] = "ble";
+namespace proto = pr::proto;
+
+#ifdef CONFIG_PR_BLE_PAIRING
+constexpr bool kPairing = true;
+#else
+constexpr bool kPairing = false;
+#endif
+
+// 7a1e000x-5c1d-4e8a-9b6f-2d3c4b5a6978, least significant byte first.
+#define PR_UUID(n) BLE_UUID128_INIT(0x78, 0x69, 0x5a, 0x4b, 0x3c, 0x2d, 0x6f, 0x9b, 0x8a, 0x4e, 0x1d, 0x5c, n, 0x00, 0x1e, 0x7a)
+const ble_uuid128_t kServiceUuid = PR_UUID(0x01);
+const ble_uuid128_t kRxUuid = PR_UUID(0x02);
+const ble_uuid128_t kTxUuid = PR_UUID(0x03);
+
+constexpr uint16_t kNoConn = BLE_HS_CONN_HANDLE_NONE;
+// Work for the sender task.
+constexpr uint32_t kSendStatus = 1, kSendView = 2, kSendConfig = 4, kSendRoutes = 8;
+
+uint8_t s_ownAddrType;
+uint16_t s_conn = kNoConn;
+uint16_t s_txHandle = 0;
+volatile bool s_subscribed = false;
+volatile bool s_secure = false;     // encrypted and authenticated, or pairing not required
+volatile bool s_hello = false;      // the app introduced itself
+volatile uint32_t s_passkey = 0;
+volatile uint32_t s_lastTrafficMs = 0;
+proto::Reassembler s_rx;
+TaskHandle_t s_sender = nullptr;
+QueueHandle_t s_routeQueue = nullptr;
+
+ble_gatt_chr_def s_chars[3];
+ble_gatt_svc_def s_services[2];
+
+void startAdvertising();
+
+bool ready() {
+    return s_conn != kNoConn && s_secure && s_hello;
+}
+
+void wake(uint32_t what) {
+    if (s_sender) xTaskNotify(s_sender, what, eSetBits);
+}
+
+// ---- outgoing ---------------------------------------------------------------
+
+bool sendMessage(const uint8_t* msg, size_t len) {
+    const uint16_t conn = s_conn;
+    if (conn == kNoConn || !s_subscribed || !s_secure) return false;
+    const uint16_t mtu = ble_att_mtu(conn);
+    const size_t maxPacket = mtu > 23 ? mtu - 3 : 20;
+    proto::Fragmenter frag(msg, len, maxPacket);
+    uint8_t packet[517];
+    size_t n;
+    while ((n = frag.next(packet)) > 0) {
+        for (int attempt = 0;; ++attempt) {
+            os_mbuf* om = ble_hs_mbuf_from_flat(packet, uint16_t(n));
+            const int rc = om ? ble_gatts_notify_custom(conn, s_txHandle, om) : BLE_HS_ENOMEM;
+            if (rc == 0) break;
+            // Out of buffers: the radio is still sending the previous packets.
+            if ((rc != BLE_HS_ENOMEM && rc != BLE_HS_EBUSY) || attempt > 100) return false;
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+    return true;
+}
+
+void sendStatus() {
+    proto::StatusMsg s;
+    unsigned a = 0, b = 0, c = 0;
+    sscanf(version(), "%u.%u.%u", &a, &b, &c);
+    s.fw[0] = uint8_t(a);
+    s.fw[1] = uint8_t(b);
+    s.fw[2] = uint8_t(c);
+    const int pct = board::batteryPercent();
+    s.battery = pct < 0 ? 255 : uint8_t(pct);
+    if (net::wifiState().connected) s.flags |= proto::kStatusWifiUp;
+    {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        if (state().basemap.ok()) s.flags |= proto::kStatusMapOk;
+    }
+    uint8_t buf[16];
+    sendMessage(buf, proto::encodeStatus(s, buf));
+}
+
+void sendView() {
+    proto::ViewMsg v;
+    {
+        State& st = state();
+        std::lock_guard<std::mutex> lock(st.mutex);
+        v.center = st.ui->center();
+        v.radiusNm = uint16_t(std::ceil(st.ui->queryRadiusKm() / pr::kKmPerNm));
+        v.refreshSec = st.settings.refreshSec;
+        if (st.ui->followingPhone()) v.flags |= proto::kViewFollowPhone;
+        if (!st.ui->displayOn()) v.refreshSec = 0;  // screen off: nothing to send
+    }
+    if (sourcesWantPhoneTraffic() && v.refreshSec) v.flags |= proto::kViewWantTraffic;
+    uint8_t buf[24];
+    sendMessage(buf, proto::encodeView(v, buf));
+}
+
+void sendConfig() {
+    uint8_t buf[512];
+    size_t n = 0;
+    buf[n++] = uint8_t(proto::Msg::Config);
+    {
+        State& st = state();
+        std::lock_guard<std::mutex> lock(st.mutex);
+        n += pr::encodeSettings(st.settings, buf + n, sizeof buf - n);
+        // The names of the saved networks, never their passwords.
+        for (int i = 0; i < st.wifiCount; ++i) {
+            const size_t len = strlen(st.wifi[i].ssid);
+            if (n + 2 + len > sizeof buf) break;
+            buf[n++] = pr::tlv::kWifiSsid;
+            buf[n++] = uint8_t(len);
+            memcpy(buf + n, st.wifi[i].ssid, len);
+            n += len;
+        }
+    }
+    sendMessage(buf, n);
+}
+
+void senderTask(void*) {
+    uint32_t lastStatusMs = 0;
+    bool lastDisplayOn = true;
+    for (;;) {
+        uint32_t what = 0;
+        xTaskNotifyWait(0, UINT32_MAX, &what, pdMS_TO_TICKS(1000));
+        if (!ready()) {
+            xQueueReset(s_routeQueue);
+            continue;
+        }
+        // The phone must stop sending while the screen is off, and resume after.
+        bool displayOn;
+        {
+            std::lock_guard<std::mutex> lock(state().mutex);
+            displayOn = state().ui->displayOn();
+        }
+        if (displayOn != lastDisplayOn) {
+            lastDisplayOn = displayOn;
+            what |= kSendView;
+        }
+        if (nowMs() - lastStatusMs > 60000) what |= kSendStatus;
+
+        if (what & kSendStatus) {
+            sendStatus();
+            lastStatusMs = nowMs();
+        }
+        if (what & kSendConfig) sendConfig();
+        if (what & kSendView) sendView();
+        char callsign[9];
+        while (xQueueReceive(s_routeQueue, callsign, 0) == pdTRUE) {
+            uint8_t buf[16];
+            sendMessage(buf, proto::encodeRouteReq(callsign, buf));
+        }
+    }
+}
+
+// ---- incoming ---------------------------------------------------------------
+
+// Collects the Wi-Fi networks found in a configuration message.
+struct WifiCollector : pr::WifiSink {
+    bool touched = false;
+    void wifiClear() override {
+        state().wifiCount = 0;
+        touched = true;
+    }
+    void wifiAdd(const char* ssid, const char* password) override {
+        State& st = state();
+        int slot = -1;
+        for (int i = 0; i < st.wifiCount; ++i) {
+            if (!strcmp(st.wifi[i].ssid, ssid)) slot = i;
+        }
+        if (slot < 0) {
+            if (st.wifiCount == storage::kMaxWifi) return;
+            slot = st.wifiCount++;
+        }
+        snprintf(st.wifi[slot].ssid, sizeof st.wifi[slot].ssid, "%s", ssid);
+        snprintf(st.wifi[slot].password, sizeof st.wifi[slot].password, "%s", password);
+        touched = true;
+    }
+};
+
+void handleTraffic(const uint8_t* msg, size_t len) {
+    if (len < proto::kTrafficHeaderSize) return;
+    const uint8_t flags = msg[1], count = msg[2];
+    if (len < proto::kTrafficHeaderSize + size_t(count) * proto::kTrafficRecordSize) return;
+    if (!sourcesWantPhoneTraffic()) return;  // the Wi-Fi is doing the job
+    State& st = state();
+    std::lock_guard<std::mutex> lock(st.mutex);
+    if (flags & proto::kTrafficFirst) st.traffic.beginSnapshot();
+    const uint8_t* p = msg + proto::kTrafficHeaderSize;
+    for (int i = 0; i < count; ++i, p += proto::kTrafficRecordSize) {
+        pr::Aircraft a;
+        float age;
+        proto::decodeTrafficRecord(p, a, age);
+        st.traffic.add(a, age);
+    }
+    if (flags & proto::kTrafficLast) {
+        st.traffic.endSnapshot();
+        st.hasData = true;
+        st.lastDataMs = nowMs();
+        st.dataLink = pr::LinkKind::Phone;
+        s_lastTrafficMs = st.lastDataMs;
+    }
+}
+
+void handleMessage(const uint8_t* msg, size_t len) {
+    if (len == 0) return;
+    State& st = state();
+    switch (proto::Msg(msg[0])) {
+        case proto::Msg::Hello: {
+            proto::Hello h;
+            if (!proto::decodeHello(msg, len, h)) break;
+            ESP_LOGI(TAG, "app connected, protocol %u", h.version);
+            if (h.unixTime) net::clockSetUnix(h.unixTime);
+            s_hello = true;
+            wake(kSendStatus | kSendConfig | kSendView);
+            break;
+        }
+        case proto::Msg::Traffic:
+            handleTraffic(msg, len);
+            break;
+        case proto::Msg::Route: {
+            pr::Route r;
+            if (!proto::decodeRoute(msg, len, r)) break;
+            std::lock_guard<std::mutex> lock(st.mutex);
+            st.routes.put(r);
+            break;
+        }
+        case proto::Msg::Location: {
+            pr::LatLon p;
+            if (!proto::decodeLocation(msg, len, p)) break;
+            std::lock_guard<std::mutex> lock(st.mutex);
+            const pr::LatLon before = st.ui->center();
+            st.ui->setPhoneLocation(p);
+            // Moving the map costs a redraw: do it only for a visible shift.
+            if (st.ui->followingPhone() && pr::distanceKm(before, p) > pr::zoomWidthKm(st.settings.zoom) / 64.0) {
+                st.ui->invalidate();
+                sourcesViewChanged();
+            }
+            break;
+        }
+        case proto::Msg::ConfigSet: {
+            WifiCollector wifi;
+            {
+                std::lock_guard<std::mutex> lock(st.mutex);
+                if (!pr::applySettings(st.settings, msg + 1, len - 1, &wifi)) {
+                    ESP_LOGW(TAG, "configuration message damaged: applied what was readable");
+                }
+                if (wifi.touched) wifiListChanged();
+                settingsApplied();
+            }
+            wake(kSendConfig | kSendView);
+            break;
+        }
+        case proto::Msg::ConfigGet:
+            wake(kSendConfig);
+            break;
+        default:
+            break;  // unknown: a newer app talking to an older device
+    }
+}
+
+int onAccess(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_READ_NOT_PERMITTED;
+    if (!s_secure) return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    static uint8_t packet[520];
+    uint16_t len = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, packet, sizeof packet, &len) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    if (s_rx.push(packet, len)) handleMessage(s_rx.message().data(), s_rx.message().size());
+    return 0;
+}
+
+// ---- connection -------------------------------------------------------------
+
+void refreshSecurity(uint16_t conn) {
+    ble_gap_conn_desc desc;
+    if (ble_gap_conn_find(conn, &desc) != 0) return;
+    s_secure = !kPairing || (desc.sec_state.encrypted && desc.sec_state.authenticated);
+}
+
+int onGapEvent(ble_gap_event* event, void*) {
+    switch (event->type) {
+        case BLE_GAP_EVENT_CONNECT:
+            if (event->connect.status != 0) {
+                startAdvertising();
+                break;
+            }
+            s_conn = event->connect.conn_handle;
+            s_hello = false;
+            s_subscribed = false;
+            s_rx.reset();
+            refreshSecurity(s_conn);
+            ESP_LOGI(TAG, "phone connected");
+            if (kPairing) ble_gap_security_initiate(s_conn);
+            break;
+
+        case BLE_GAP_EVENT_DISCONNECT:
+            ESP_LOGI(TAG, "phone disconnected (reason %d)", event->disconnect.reason);
+            s_conn = kNoConn;
+            s_hello = false;
+            s_subscribed = false;
+            s_secure = false;
+            s_passkey = 0;
+            {
+                std::lock_guard<std::mutex> lock(state().mutex);
+                state().ui->clearPhoneLocation();
+            }
+            startAdvertising();
+            break;
+
+        case BLE_GAP_EVENT_ADV_COMPLETE:
+            startAdvertising();
+            break;
+
+        case BLE_GAP_EVENT_SUBSCRIBE:
+            if (event->subscribe.attr_handle == s_txHandle) s_subscribed = event->subscribe.cur_notify;
+            break;
+
+        case BLE_GAP_EVENT_ENC_CHANGE:
+            s_passkey = 0;
+            refreshSecurity(event->enc_change.conn_handle);
+            if (event->enc_change.status != 0) {
+                ESP_LOGW(TAG, "pairing failed (%d)", event->enc_change.status);
+                ble_gap_terminate(event->enc_change.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+            } else {
+                ESP_LOGI(TAG, "link encrypted%s", s_secure ? "" : " but not authenticated");
+            }
+            break;
+
+        case BLE_GAP_EVENT_PASSKEY_ACTION:
+            if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
+                ble_sm_io io = {};
+                io.action = BLE_SM_IOACT_DISP;
+                io.passkey = esp_random() % 1000000;
+                if (io.passkey == 0) io.passkey = 1;  // zero means "nothing to show"
+                s_passkey = io.passkey;
+                ESP_LOGI(TAG, "pairing code %06u", unsigned(io.passkey));
+                ble_sm_inject_io(event->passkey.conn_handle, &io);
+            }
+            break;
+
+        case BLE_GAP_EVENT_REPEAT_PAIRING: {
+            // The phone forgot us: drop the old bond and pair again.
+            ble_gap_conn_desc desc;
+            if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) == 0) {
+                ble_store_util_delete_peer(&desc.peer_id_addr);
+            }
+            return BLE_GAP_REPEAT_PAIRING_RETRY;
+        }
+
+        case BLE_GAP_EVENT_MTU:
+            ESP_LOGI(TAG, "packet size %u", event->mtu.value);
+            break;
+
+        default:
+            break;
+    }
+    return 0;
+}
+
+void startAdvertising() {
+    ble_hs_adv_fields fields = {};
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.uuids128 = &kServiceUuid;
+    fields.num_uuids128 = 1;
+    fields.uuids128_is_complete = 1;
+    ble_gap_adv_set_fields(&fields);
+
+    ble_hs_adv_fields rsp = {};
+    const char* name = ble_svc_gap_device_name();
+    rsp.name = reinterpret_cast<const uint8_t*>(name);
+    rsp.name_len = uint8_t(strlen(name));
+    rsp.name_is_complete = 1;
+    ble_gap_adv_rsp_set_fields(&rsp);
+
+    ble_gap_adv_params params = {};
+    params.conn_mode = BLE_GAP_CONN_MODE_UND;
+    params.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    params.itvl_min = BLE_GAP_ADV_ITVL_MS(300);  // slow enough to cost little, fast enough to be found
+    params.itvl_max = BLE_GAP_ADV_ITVL_MS(400);
+    const int rc = ble_gap_adv_start(s_ownAddrType, nullptr, BLE_HS_FOREVER, &params, onGapEvent, nullptr);
+    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "cannot advertise (%d)", rc);
+}
+
+void onSync() {
+    ble_hs_util_ensure_addr(0);
+    ble_hs_id_infer_auto(0, &s_ownAddrType);
+    startAdvertising();
+}
+
+void hostTask(void*) {
+    nimble_port_run();
+    nimble_port_freertos_deinit();
+}
+
+}  // namespace
+
+void bleInit() {
+    s_routeQueue = xQueueCreate(8, 9);
+    if (nimble_port_init() != ESP_OK) {
+        ESP_LOGE(TAG, "Bluetooth did not start: the device works over Wi-Fi only");
+        return;
+    }
+    ble_hs_cfg.sync_cb = onSync;
+    ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+    ble_hs_cfg.sm_io_cap = kPairing ? BLE_SM_IO_CAP_DISP_ONLY : BLE_SM_IO_CAP_NO_IO;
+    ble_hs_cfg.sm_bonding = kPairing ? 1 : 0;
+    ble_hs_cfg.sm_mitm = kPairing ? 1 : 0;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+
+    s_chars[0].uuid = &kRxUuid.u;
+    s_chars[0].access_cb = onAccess;
+    s_chars[0].flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP;
+    s_chars[1].uuid = &kTxUuid.u;
+    s_chars[1].access_cb = onAccess;
+    s_chars[1].val_handle = &s_txHandle;
+    s_chars[1].flags = BLE_GATT_CHR_F_NOTIFY;
+    if (kPairing) {
+        s_chars[0].flags |= BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN;
+    }
+    s_services[0].type = BLE_GATT_SVC_TYPE_PRIMARY;
+    s_services[0].uuid = &kServiceUuid.u;
+    s_services[0].characteristics = s_chars;
+    if (ble_gatts_count_cfg(s_services) != 0 || ble_gatts_add_svcs(s_services) != 0) {
+        ESP_LOGE(TAG, "cannot register the service");
+        return;
+    }
+    ble_svc_gap_device_name_set(CONFIG_PR_BLE_NAME);
+    ble_store_config_init();
+
+    xTaskCreate(senderTask, "ble_tx", 6144, nullptr, 3, &s_sender);
+    nimble_port_freertos_init(hostTask);
+}
+
+bool blePhoneReady() {
+    return ready();
+}
+
+uint32_t blePasskey() {
+    return s_passkey;
+}
+
+void bleSendView() {
+    wake(kSendView);
+}
+
+void bleRequestRoute(const char* callsign) {
+    char buf[9] = {};
+    snprintf(buf, sizeof buf, "%s", callsign);
+    if (s_routeQueue) xQueueSend(s_routeQueue, buf, 0);
+    wake(kSendRoutes);
+}
+
+void bleForgetPhones() {
+    ble_store_clear();
+    if (s_conn != kNoConn) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+}
+
+uint32_t bleLastTrafficMs() {
+    return s_lastTrafficMs;
+}
+
+}  // namespace app
