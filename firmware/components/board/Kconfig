@@ -29,9 +29,11 @@ menu "Pocket Radar: scheda"
 
     config PR_LCD_SPI_HZ
         int "Frequenza SPI in Hz"
-        default 20000000
+        default 10000000
         help
-            Scendi a 8000000 se con fili lunghi l'immagine è disturbata.
+            Il controller ST7735S garantisce 15 MHz; 10 MHz lasciano margine ai
+            fili volanti di una breadboard e bastano per 30 immagini al secondo.
+            Con fili corti e saldati si può salire a 20000000.
 
     comment "Valori iniziali del pannello: si correggono anche a caldo con il comando 'lcd'"
 

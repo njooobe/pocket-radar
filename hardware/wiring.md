@@ -19,8 +19,8 @@ codice: `idf.py menuconfig` → *Pocket Radar: scheda*.
 | SCK | GPIO 12 | |
 | LED | 3V3 | retroilluminazione sempre accesa; per regolarla vedi sotto |
 
-Fili corti (meno di 15 cm). Se l'immagine è disturbata, abbassa la frequenza
-SPI a 8 MHz nel menuconfig.
+Fili corti (meno di 15 cm). La frequenza SPI è 10 MHz, adatta ai fili volanti
+di una breadboard; si cambia nel menuconfig.
 
 ### Luminosità regolabile (facoltativo)
 
@@ -72,6 +72,31 @@ Poi, dal PC, con la scheda collegata via USB:
 tools/dev/radarctl.py wifi add "nome rete" "password"   # oppure dall'app Android
 tools/dev/radarctl.py lcd test                           # immagine di prova
 ```
+
+### Se il display resta spento
+
+Il display ha due circuiti indipendenti: il **controller**, che riceve
+l'immagine, e la **retroilluminazione**, che la rende visibile ed è alimentata
+solo dal pin LED. Il firmware sa interrogare il primo:
+
+```sh
+tools/dev/radarctl.py lcd probe
+```
+
+| Risposta | Significato | Cosa controllare |
+|---|---|---|
+| `risponde (id 7C 89 F0, stato 08 -> 98)` | il controller è alimentato, collegato e ubbidisce | se lo schermo è buio manca solo la luce: il filo **LED → 3V3** |
+| `risponde ma non esegue i comandi` | sente la linea dati ma non i comandi | CS, A0, RESET |
+| `NON risponde` | il controller non è raggiunto | VCC, GND, CS, SCK, SDA |
+
+Per la retroilluminazione: illumina lo schermo di lato con una torcia; se si
+intravede l'immagine, il pannello funziona e manca solo la tensione sul pin
+LED. Il pin è all'estremità del connettore, quella che più facilmente resta
+fuori da una fila della breadboard o fa cattivo contatto se il connettore del
+display non è saldato. Mai collegarlo a 5V.
+
+`lcd probe` ripete anche l'inizializzazione: usalo dopo aver spostato un filo,
+senza riavviare. Lo stesso esito compare nella riga `pannello` di `status`.
 
 ### Regolare il pannello
 

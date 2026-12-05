@@ -6,6 +6,7 @@
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
@@ -27,6 +28,122 @@ constexpr uint8_t SWRESET = 0x01, SLPIN = 0x10, SLPOUT = 0x11, NORON = 0x13, INV
 spi_device_handle_t s_spi = nullptr;
 uint8_t* s_tx = nullptr;  // DMA-capable copy of one band, in panel byte order
 LcdConfig s_cfg;
+LcdProbe s_probe;
+
+void delayMs(int ms) {
+    vTaskDelay(pdMS_TO_TICKS(ms));
+}
+
+// ---- Asking the panel, one bit at a time -------------------------------------
+// The controller answers on the same line it listens on (SDA). The SPI driver
+// has no use for that, so the questions are asked by hand on plain pins, slowly,
+// before the driver takes them.
+constexpr gpio_num_t kCs = gpio_num_t(CONFIG_PR_LCD_PIN_CS), kDc = gpio_num_t(CONFIG_PR_LCD_PIN_DC),
+                     kSck = gpio_num_t(CONFIG_PR_LCD_PIN_SCK), kSda = gpio_num_t(CONFIG_PR_LCD_PIN_MOSI);
+constexpr uint32_t kHalfBitUs = 25;  // long enough for a weak pull to settle an unconnected wire
+
+void slowWrite(uint8_t byte) {
+    gpio_set_direction(kSda, GPIO_MODE_OUTPUT);
+    for (int bit = 7; bit >= 0; --bit) {
+        gpio_set_level(kSda, (byte >> bit) & 1);
+        esp_rom_delay_us(kHalfBitUs);
+        gpio_set_level(kSck, 1);  // the panel reads on the rising edge
+        esp_rom_delay_us(kHalfBitUs);
+        if (bit == 0) gpio_set_direction(kSda, GPIO_MODE_INPUT);  // let go before it may answer
+        gpio_set_level(kSck, 0);
+    }
+}
+
+void slowCommand(uint8_t cmd) {
+    gpio_set_level(kDc, 0);
+    gpio_set_level(kCs, 0);
+    slowWrite(cmd);
+    gpio_set_level(kCs, 1);
+    gpio_set_direction(kSda, GPIO_MODE_OUTPUT);
+}
+
+// Sends a read command and returns the `bits` that come back. The longer
+// answers are preceded by one empty clock.
+uint32_t slowRead(uint8_t cmd, int bits, gpio_pull_mode_t pull) {
+    gpio_set_pull_mode(kSda, pull);
+    gpio_set_level(kDc, 0);
+    gpio_set_level(kCs, 0);
+    slowWrite(cmd);
+    if (bits > 8) {
+        esp_rom_delay_us(kHalfBitUs);
+        gpio_set_level(kSck, 1);
+        esp_rom_delay_us(kHalfBitUs);
+        gpio_set_level(kSck, 0);
+    }
+    uint32_t value = 0;
+    for (int i = 0; i < bits; ++i) {
+        esp_rom_delay_us(kHalfBitUs);
+        value = (value << 1) | uint32_t(gpio_get_level(kSda));
+        gpio_set_level(kSck, 1);
+        esp_rom_delay_us(kHalfBitUs);
+        gpio_set_level(kSck, 0);
+    }
+    gpio_set_level(kCs, 1);
+    gpio_set_pull_mode(kSda, GPIO_FLOATING);
+    gpio_set_direction(kSda, GPIO_MODE_OUTPUT);
+    return value;
+}
+
+// Resets the panel and finds out whether its controller is there.
+void resetAndProbe() {
+    gpio_config_t io = {};
+    io.mode = GPIO_MODE_OUTPUT;
+    io.pin_bit_mask = (1ULL << kDc) | (1ULL << kCs) | (1ULL << kSck);
+    if (CONFIG_PR_LCD_PIN_RST >= 0) io.pin_bit_mask |= 1ULL << CONFIG_PR_LCD_PIN_RST;
+    gpio_config(&io);
+    io.mode = GPIO_MODE_INPUT_OUTPUT;  // SDA is also read back
+    io.pin_bit_mask = 1ULL << kSda;
+    gpio_config(&io);
+    gpio_set_level(kCs, 1);
+    gpio_set_level(kSck, 0);
+
+    if (CONFIG_PR_LCD_PIN_RST >= 0) {
+        gpio_set_level(gpio_num_t(CONFIG_PR_LCD_PIN_RST), 1);
+        delayMs(5);
+        gpio_set_level(gpio_num_t(CONFIG_PR_LCD_PIN_RST), 0);
+        delayMs(20);
+        gpio_set_level(gpio_num_t(CONFIG_PR_LCD_PIN_RST), 1);
+        delayMs(150);
+    }
+
+    constexpr uint8_t RDDID = 0x04, RDDPM = 0x0A;
+    LcdProbe p;
+    // A wire that nobody drives follows the pull; a controller does not care.
+    p.idleHigh = uint8_t(slowRead(RDDPM, 8, GPIO_PULLUP_ONLY));
+    p.idleLow = uint8_t(slowRead(RDDPM, 8, GPIO_PULLDOWN_ONLY));
+    p.powerBefore = p.idleLow;
+    // An unpowered panel holds the line at 0 through its protection diodes,
+    // so all zeros (or all ones) is not an answer either.
+    p.answers = p.idleHigh == p.idleLow && p.idleLow != 0x00 && p.idleLow != 0xFF;
+    const uint32_t id = slowRead(RDDID, 24, GPIO_PULLDOWN_ONLY);
+    p.id[0] = uint8_t(id >> 16);
+    p.id[1] = uint8_t(id >> 8);
+    p.id[2] = uint8_t(id);
+
+    // Does it also hear us? Waking it up sets a bit in the byte read before.
+    slowCommand(SLPOUT);
+    delayMs(130);
+    p.powerAfter = uint8_t(slowRead(RDDPM, 8, GPIO_PULLDOWN_ONLY));
+    p.obeys = p.answers && (p.powerAfter & 0x10) && !(p.powerBefore & 0x10) &&
+              p.powerAfter == uint8_t(slowRead(RDDPM, 8, GPIO_PULLUP_ONLY));
+    s_probe = p;
+
+    if (p.obeys) {
+        ESP_LOGI(TAG, "panel answers: id %02X %02X %02X, power mode %02X -> %02X", p.id[0], p.id[1], p.id[2],
+                 p.powerBefore, p.powerAfter);
+    } else if (p.answers) {
+        ESP_LOGW(TAG, "panel answers (%02X) but did not wake up (%02X): check CS, A0 and RESET", p.powerBefore,
+                 p.powerAfter);
+    } else {
+        ESP_LOGW(TAG, "panel does not answer (read %02X pulled up, %02X pulled down): check VCC, GND, CS, SCK, SDA",
+                 p.idleHigh, p.idleLow);
+    }
+}
 
 // The DC line tells the panel whether a transfer is a command (0) or data (1).
 void IRAM_ATTR preTransfer(spi_transaction_t* t) {
@@ -71,9 +188,6 @@ void sendPixels(size_t n) {
     spi_device_transmit(s_spi, &t);
 }
 
-void delayMs(int ms) {
-    vTaskDelay(pdMS_TO_TICKS(ms));
-}
 
 void applyQuirks() {
     // MX | MY gives the usual portrait orientation of these modules.
@@ -102,14 +216,12 @@ LcdConfig lcdDefaults() {
 }
 
 void displayInit(const LcdConfig& cfg) {
-    gpio_hold_dis(gpio_num_t(CONFIG_PR_LCD_PIN_CS));  // it was held high through the power-off sleep
+    gpio_hold_dis(kCs);  // it was held high through the power-off sleep
     s_cfg = cfg;
+    if (!s_tx) s_tx = static_cast<uint8_t*>(heap_caps_malloc(kBandBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    assert(s_tx);
 
-    gpio_config_t io = {};
-    io.mode = GPIO_MODE_OUTPUT;
-    io.pin_bit_mask = 1ULL << CONFIG_PR_LCD_PIN_DC;
-    if (CONFIG_PR_LCD_PIN_RST >= 0) io.pin_bit_mask |= 1ULL << CONFIG_PR_LCD_PIN_RST;
-    gpio_config(&io);
+    resetAndProbe();  // on plain pins, before the SPI driver takes them
 
     spi_bus_config_t bus = {};
     bus.sclk_io_num = CONFIG_PR_LCD_PIN_SCK;
@@ -127,18 +239,6 @@ void displayInit(const LcdConfig& cfg) {
     dev.queue_size = 2;
     dev.pre_cb = preTransfer;
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &dev, &s_spi));
-
-    s_tx = static_cast<uint8_t*>(heap_caps_malloc(kBandBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
-    assert(s_tx);
-
-    if (CONFIG_PR_LCD_PIN_RST >= 0) {
-        gpio_set_level(gpio_num_t(CONFIG_PR_LCD_PIN_RST), 1);
-        delayMs(5);
-        gpio_set_level(gpio_num_t(CONFIG_PR_LCD_PIN_RST), 0);
-        delayMs(20);
-        gpio_set_level(gpio_num_t(CONFIG_PR_LCD_PIN_RST), 1);
-        delayMs(120);
-    }
 
     // Initialisation sequence for the ST7735S (frame rate, power, gamma).
     command(SWRESET);
@@ -191,6 +291,19 @@ void displayInit(const LcdConfig& cfg) {
     delayMs(50);
     ESP_LOGI(TAG, "ST7735 ready (bgr=%d invert=%d flip=%d offset=%d,%d, %d Hz)", s_cfg.bgr,
              s_cfg.invert, s_cfg.flip, s_cfg.offsetX, s_cfg.offsetY, CONFIG_PR_LCD_SPI_HZ);
+}
+
+void displayReinit() {
+    if (s_spi) {
+        spi_bus_remove_device(s_spi);
+        s_spi = nullptr;
+        spi_bus_free(SPI2_HOST);
+    }
+    displayInit(s_cfg);
+}
+
+const LcdProbe& displayProbe() {
+    return s_probe;
 }
 
 void displayApply(const LcdConfig& cfg) {

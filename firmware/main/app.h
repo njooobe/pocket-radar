@@ -34,6 +34,7 @@ struct State {
     bool testPattern = false;                     // show the panel test image instead of the interface
     board::LcdConfig lcd;                         // panel adjustments in use
     bool lcdChanged = false;                      // the display task must apply `lcd`
+    bool lcdReinit = false;                       // ... or reset the panel and ask it again
 };
 
 State& state();

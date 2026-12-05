@@ -76,9 +76,11 @@ void uiTask(void*) {
 
         const net::WifiState wifi = net::wifiState();
         bool show;
+        bool reinit;
         {
             std::lock_guard<std::mutex> lock(st.mutex);
             const uint32_t now = nowMs();
+            reinit = st.lcdReinit;
             while (gotKey) {
                 switch (in) {
                     case board::Input::Left: st.ui->key(pr::Key::Left, now); break;
@@ -113,6 +115,13 @@ void uiTask(void*) {
 
         if (s_powerOff) board::powerOff();
 
+        if (reinit) {  // asked from the console after a wire was fixed
+            board::displayReinit();  // takes half a second: not under the mutex
+            panelOn = true;
+            std::lock_guard<std::mutex> lock(st.mutex);
+            board::displayApply(st.lcd);
+            st.lcdReinit = false;
+        }
         if (show != panelOn) {
             panelOn = show;
             if (show) board::displayWake();

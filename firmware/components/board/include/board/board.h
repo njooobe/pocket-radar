@@ -20,8 +20,26 @@ struct LcdConfig {
     int8_t offsetY = 0;
 };
 
+// What the panel's controller answered when it was asked about itself at
+// start-up. It tells a panel that is wired and powered from one that is not
+// reached, without anybody looking at it. The backlight is a separate circuit:
+// a panel can answer and still be dark.
+struct LcdProbe {
+    bool answers = false;     // something drives the data line when we ask
+    bool obeys = false;       // ... and it woke up when told to
+    uint8_t id[3] = {};       // identification bytes (ST7735S: 7C 89 F0)
+    uint8_t powerBefore = 0;  // power mode byte after the reset (08 expected)
+    uint8_t powerAfter = 0;   // and after the wake-up command (98 expected)
+    uint8_t idleHigh = 0;     // the same byte read with the line pulled up...
+    uint8_t idleLow = 0;      // ...and down: they differ when nobody drives it
+};
+
 LcdConfig lcdDefaults();          // from menuconfig
 void displayInit(const LcdConfig& cfg);
+// Resets the panel, asks it again and initialises it again: after fixing a
+// wire, or when the panel lost power. Only from the task that draws.
+void displayReinit();
+const LcdProbe& displayProbe();   // from the latest displayInit or displayReinit
 void displayApply(const LcdConfig& cfg);  // change the quirks at runtime
 // Sends a full 128x160 RGB565 frame (native byte order).
 void displayPush(const uint16_t* frame);

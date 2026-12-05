@@ -32,7 +32,7 @@ const char kHelp[] =
     "  zoom <0..5>\n"
     "  set <brightness|timeout|refresh|units|filter> <valore>\n"
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
-    "  lcd test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
+    "  lcd probe | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget                  dimentica i telefoni abbinati\n"
     "  log <none|error|warn|info|debug>\n"
     "  reset settings              riporta le impostazioni ai valori iniziali\n"
@@ -79,6 +79,21 @@ void sendScreenshot() {
     heap_caps_free(copy);
 }
 
+// What the panel's controller answered when the firmware last asked.
+void printProbe() {
+    const board::LcdProbe p = board::displayProbe();
+    if (p.obeys) {
+        printf("pannello      risponde (id %02X %02X %02X, stato %02X -> %02X)\n", p.id[0], p.id[1], p.id[2],
+               p.powerBefore, p.powerAfter);
+    } else if (p.answers) {
+        printf("pannello      risponde ma non esegue i comandi (stato %02X -> %02X): controlla CS, A0, RESET\n",
+               p.powerBefore, p.powerAfter);
+    } else {
+        printf("pannello      NON risponde (letto %02X e %02X): controlla VCC, GND, CS, SCK, SDA\n", p.idleHigh,
+               p.idleLow);
+    }
+}
+
 void printStatus() {
     State& st = state();
     const net::WifiState wifi = net::wifiState();
@@ -98,6 +113,7 @@ void printStatus() {
            double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
     printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
            unsigned(st.ui->selected()), st.ui->displayOn() ? "acceso" : "spento");
+    printProbe();
     printf("mappa         %s\n", st.basemap.ok() ? "presente" : "assente");
     printf("batteria      %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
     printf("ora           %s\n", net::clockValid() ? "valida" : "non impostata");
@@ -155,9 +171,23 @@ void cmdWifi(int argc, char** argv) {
 
 void cmdLcd(int argc, char** argv) {
     State& st = state();
+    const char* sub = argc >= 2 ? argv[1] : "";
+    if (!strcmp(sub, "probe")) {
+        // Reset the panel, ask it again, initialise it again: after moving a wire.
+        {
+            std::lock_guard<std::mutex> lock(st.mutex);
+            st.lcdReinit = true;
+        }
+        for (int i = 0; i < 40; ++i) {  // the display task does it between two frames
+            vTaskDelay(pdMS_TO_TICKS(100));
+            std::lock_guard<std::mutex> lock(st.mutex);
+            if (!st.lcdReinit) break;
+        }
+        printProbe();
+        return;
+    }
     std::lock_guard<std::mutex> lock(st.mutex);
     board::LcdConfig& cfg = st.lcd;
-    const char* sub = argc >= 2 ? argv[1] : "";
     if (!strcmp(sub, "test")) {
         st.testPattern = !st.testPattern;
         st.ui->invalidate();
