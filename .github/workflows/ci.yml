@@ -1,0 +1,101 @@
+# Compila e prova le tre parti del progetto. Ogni parte parte solo se è stato
+# toccato qualcosa che la riguarda.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      firmware: ${{ steps.filter.outputs.firmware }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            core:
+              - 'firmware/components/core/**'
+              - 'tools/sim/**'
+              - 'tools/fakephone/**'
+              - 'protocol/**'
+              - '.github/workflows/**'
+            firmware:
+              - 'firmware/**'
+              - '.github/workflows/**'
+            android:
+              - 'android/**'
+              - 'protocol/**'
+              - 'tools/sim/samples/**'
+              - '.github/workflows/**'
+
+  core:
+    name: Parte portabile e protocollo
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compila simulatore e test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          cmake -S tools/sim -B build -G Ninja
+          cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - uses: astral-sh/setup-uv@v5
+      - name: Il telefono finto codifica come il firmware
+        run: uv run tools/fakephone/fakephone.py --self-test protocol/test-vectors.json
+
+  firmware:
+    name: Firmware
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.6
+          target: esp32s3
+          path: firmware
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            firmware/build/pocket_radar.bin
+            firmware/build/bootloader/bootloader.bin
+            firmware/build/partition_table/partition-table.bin
+            firmware/build/ota_data_initial.bin
+            firmware/build/flash_args
+
+  android:
+    name: App Android
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test, controlli e APK
+        working-directory: android
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
