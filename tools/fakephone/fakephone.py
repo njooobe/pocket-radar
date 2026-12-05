@@ -10,7 +10,7 @@ dispositivo senza telefono. Segue protocol/ble-protocol.md.
   fakephone.py --serial /dev/ttyACM0       legge il codice di abbinamento dal log USB
   fakephone.py --passkey 123456            oppure lo riceve qui
   fakephone.py --place 45.4642 9.19 MILANO --place 41.9 12.5 ROMA   sostituisce i luoghi
-  fakephone.py --wifi-add "rete" "password"
+  fakephone.py --wifi-add "rete" "password"   (anche --wifi-remove "rete", --wifi-clear)
   fakephone.py --follow 45.07 7.69         segue il telefono, che dice di essere lì
   fakephone.py --set brightness=30 --set timeout=60
   fakephone.py --duration 30               si scollega dopo 30 secondi (0 = subito dopo la configurazione)
@@ -144,6 +144,8 @@ def config_set(args) -> bytes | None:
     for ssid, password in args.wifi_add or []:
         s, p = ssid.encode(), password.encode()
         body += bytes([17, 1 + len(s) + len(p), len(s)]) + s + p
+    for ssid in args.wifi_remove or []:
+        body += bytes([19, len(ssid.encode())]) + ssid.encode()
     if args.follow:
         body += bytes([7, 1, 255])
     return bytes([CONFIG_SET]) + body if body else None
@@ -371,6 +373,29 @@ class Phone:
         return 0 if self.greeted else 1
 
 
+def self_test(path: str) -> int:
+    """Confronta la codifica di questo file con i vettori generati dal firmware."""
+    with open(path, encoding="utf-8") as f:
+        v = json.load(f)
+    checks = {
+        "aircraft": aircraft_record({k: x for k, x in v["aircraft"].items() if k != "bytes"}).hex(),
+        "aircraftOnGround": aircraft_record({k: x for k, x in v["aircraftOnGround"].items() if k != "bytes"}).hex(),
+        "location": struct.pack("<Bii", LOCATION, e5(v["location"]["lat"]), e5(v["location"]["lon"])).hex(),
+        "hello": struct.pack("<BBIh", HELLO, 1, v["hello"]["unixTime"], v["hello"]["tzOffsetMin"]).hex(),
+    }
+    r = v["route"]
+    checks["route"] = (bytes([ROUTE, 1]) + text(r["callsign"], 8) + text(r["from"], 4) + text(r["to"], 4) +
+                       text(r["fromName"], 16) + text(r["toName"], 16) + text(r["airline"], 16)).hex()
+    failed = [name for name, got in checks.items() if got != v[name]["bytes"]]
+    lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", bytes.fromhex(v["view"]["bytes"]), 1)
+    if (lat, lon, radius, refresh, flags) != (e5(v["view"]["lat"]), e5(v["view"]["lon"]), 66, 8, 3):
+        failed.append("view")
+    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 11:
+        failed.append("settings")
+    print("vettori del protocollo:", "tutti uguali" if not failed else f"DIVERSI: {failed}")
+    return 1 if failed else 0
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--name", default="Pocket Radar")
@@ -381,11 +406,15 @@ async def main() -> int:
     ap.add_argument("--place", nargs=3, action="append", metavar=("LAT", "LON", "NOME"))
     ap.add_argument("--wifi-add", nargs=2, action="append", metavar=("RETE", "PASSWORD"))
     ap.add_argument("--wifi-clear", action="store_true")
+    ap.add_argument("--wifi-remove", action="append", metavar="RETE")
     ap.add_argument("--follow", nargs=2, metavar=("LAT", "LON"))
     ap.add_argument("--set", action="append", metavar="CHIAVE=VALORE",
                     help="brightness, timeout, refresh, units, filter, zoom, active, tz")
     ap.add_argument("--no-traffic", action="store_true", help="non inviare aerei anche se richiesti")
+    ap.add_argument("--self-test", metavar="VETTORI", help="verifica la codifica con protocol/test-vectors.json ed esce")
     args = ap.parse_args()
+    if args.self_test:
+        return self_test(args.self_test)
 
     bus = await register_agent(passkey_source(args))
     try:

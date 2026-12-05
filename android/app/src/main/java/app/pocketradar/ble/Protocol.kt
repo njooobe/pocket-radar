@@ -1,0 +1,392 @@
+// Bluetooth LE protocol between the phone and the device.
+// The specification is protocol/ble-protocol.md; the firmware side is
+// firmware/components/core/src/protocol.cpp. ProtocolTest checks this file
+// against protocol/test-vectors.json, which the firmware code generates.
+package app.pocketradar.ble
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+object Proto {
+    const val VERSION = 1
+    val SERVICE: UUID = UUID.fromString("7a1e0001-5c1d-4e8a-9b6f-2d3c4b5a6978")
+    val RX: UUID = UUID.fromString("7a1e0002-5c1d-4e8a-9b6f-2d3c4b5a6978")
+    val TX: UUID = UUID.fromString("7a1e0003-5c1d-4e8a-9b6f-2d3c4b5a6978")
+
+    // phone -> device
+    const val HELLO = 0x01
+    const val TRAFFIC = 0x02
+    const val ROUTE = 0x03
+    const val CONFIG_SET = 0x04
+    const val CONFIG_GET = 0x05
+    const val LOCATION = 0x06
+
+    // device -> phone
+    const val STATUS = 0x81
+    const val VIEW = 0x82
+    const val ROUTE_REQ = 0x83
+    const val CONFIG = 0x84
+
+    const val FIRST = 0x01
+    const val LAST = 0x02
+    const val MAX_MESSAGE = 8192
+    const val AIRCRAFT_RECORD = 44
+    const val AIRCRAFT_PER_MESSAGE = 100
+    const val MAX_AIRCRAFT = 400
+
+    const val MAX_PLACES = 6
+    const val MAX_WIFI = 5
+    const val FOLLOW_PHONE = 255
+}
+
+/** Settings tags, shared with the device's own storage format. */
+object Tlv {
+    const val BRIGHTNESS = 1
+    const val SCREEN_TIMEOUT = 2
+    const val REFRESH = 3
+    const val UNITS = 4
+    const val FILTER = 5
+    const val ZOOM = 6
+    const val ACTIVE_PLACE = 7
+    const val PLACES_CLEAR = 8
+    const val PLACE = 9
+    const val TIMEZONE = 10
+    const val WIFI_CLEAR = 16
+    const val WIFI_ADD = 17
+    const val WIFI_SSID = 18
+    const val WIFI_REMOVE = 19
+}
+
+data class Place(val name: String, val lat: Double, val lon: Double)
+
+data class DeviceStatus(
+    val protocol: Int,
+    val firmware: String,
+    val batteryPct: Int?,
+    val wifiUp: Boolean,
+    val charging: Boolean,
+    val mapOk: Boolean,
+)
+
+/** What the device needs right now. */
+data class ViewRequest(
+    val lat: Double,
+    val lon: Double,
+    val radiusNm: Int,
+    val refreshSec: Int,
+    val wantTraffic: Boolean,
+    val followPhone: Boolean,
+)
+
+data class DeviceConfig(
+    val brightness: Int = 70,
+    val screenTimeoutSec: Int = 0,
+    val refreshSec: Int = 8,
+    val units: Int = 0,
+    val filter: Int = 0,
+    val zoom: Int = 2,
+    val activePlace: Int = 0,
+    val timezone: String = "",
+    val places: List<Place> = emptyList(),
+    val wifiNetworks: List<String> = emptyList(),
+)
+
+data class RouteInfo(
+    val callsign: String,
+    val found: Boolean,
+    val from: String = "",
+    val to: String = "",
+    val fromName: String = "",
+    val toName: String = "",
+    val airline: String = "",
+)
+
+data class AircraftReport(
+    val hex: Int,
+    val nonIcao: Boolean = false,
+    val lat: Double,
+    val lon: Double,
+    val altFt: Int = 0,
+    val onGround: Boolean = false,
+    val gsKt: Double = 0.0,
+    val trackDeg: Double? = null,
+    val vrateFpm: Int = 0,
+    val category: Int = 0,
+    val ageSec: Double = 0.0,
+    val type: String = "",
+    val callsign: String = "",
+    val registration: String = "",
+)
+
+sealed interface DeviceMessage {
+    data class Status(val status: DeviceStatus) : DeviceMessage
+    data class View(val view: ViewRequest) : DeviceMessage
+    data class RouteRequest(val callsign: String) : DeviceMessage
+    data class Config(val config: DeviceConfig) : DeviceMessage
+}
+
+// ---------------------------------------------------------------- helpers ----
+
+private fun buffer(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+
+private fun e5(degrees: Double): Int = (degrees * 1e5).roundToLong().toInt()
+
+/** Fixed-size text field: UTF-8, cut without splitting a character, zero padded. */
+internal fun textField(text: String, size: Int): ByteArray {
+    val out = ByteArray(size)
+    var used = 0
+    var i = 0
+    while (i < text.length) {
+        val codePoint = text.codePointAt(i)
+        val bytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
+        if (used + bytes.size > size) break
+        bytes.copyInto(out, used)
+        used += bytes.size
+        i += Character.charCount(codePoint)
+    }
+    return out
+}
+
+private fun readText(data: ByteArray, offset: Int, size: Int): String {
+    var end = offset
+    while (end < offset + size && data[end] != 0.toByte()) end++
+    return String(data, offset, end - offset, Charsets.UTF_8)
+}
+
+// --------------------------------------------------------------- packets ----
+
+/** Splits a message into packets of at most [maxPacket] bytes (ATT MTU - 3). */
+fun fragment(message: ByteArray, maxPacket: Int): List<ByteArray> {
+    val chunk = maxOf(maxPacket, 2) - 1
+    val packets = ArrayList<ByteArray>()
+    var pos = 0
+    do {
+        val n = minOf(chunk, message.size - pos)
+        var flags = 0
+        if (pos == 0) flags = flags or Proto.FIRST
+        if (pos + n >= message.size) flags = flags or Proto.LAST
+        val packet = ByteArray(n + 1)
+        packet[0] = flags.toByte()
+        message.copyInto(packet, 1, pos, pos + n)
+        packets.add(packet)
+        pos += n
+    } while (pos < message.size)
+    return packets
+}
+
+/** Rebuilds messages from packets. A "first" packet always restarts the message. */
+class Reassembler {
+    private var parts = java.io.ByteArrayOutputStream()
+    private var active = false
+
+    fun reset() {
+        parts.reset()
+        active = false
+    }
+
+    /** Returns the complete message when [packet] was its last piece. */
+    fun push(packet: ByteArray): ByteArray? {
+        if (packet.isEmpty()) return null
+        val flags = packet[0].toInt()
+        if (flags and Proto.FIRST != 0) {
+            parts.reset()
+            active = true
+        }
+        if (!active) return null
+        if (parts.size() + packet.size - 1 > Proto.MAX_MESSAGE) {
+            reset()
+            return null
+        }
+        parts.write(packet, 1, packet.size - 1)
+        if (flags and Proto.LAST == 0) return null
+        active = false
+        return parts.toByteArray().takeIf { it.isNotEmpty() }
+    }
+}
+
+// ------------------------------------------------------ phone -> device ----
+
+fun encodeHello(unixTime: Long, tzOffsetMin: Int): ByteArray =
+    buffer(8).put(Proto.HELLO.toByte()).put(Proto.VERSION.toByte()).putInt(unixTime.toInt())
+        .putShort(tzOffsetMin.toShort()).array()
+
+fun encodeLocation(lat: Double, lon: Double): ByteArray =
+    buffer(9).put(Proto.LOCATION.toByte()).putInt(e5(lat)).putInt(e5(lon)).array()
+
+fun encodeConfigGet(): ByteArray = byteArrayOf(Proto.CONFIG_GET.toByte())
+
+fun encodeRoute(r: RouteInfo): ByteArray =
+    buffer(66).put(Proto.ROUTE.toByte()).put((if (r.found) 1 else 0).toByte())
+        .put(textField(r.callsign, 8)).put(textField(r.from, 4)).put(textField(r.to, 4))
+        .put(textField(r.fromName, 16)).put(textField(r.toName, 16)).put(textField(r.airline, 16)).array()
+
+fun encodeAircraft(a: AircraftReport): ByteArray {
+    var field = a.hex and 0xFFFFFF
+    if (a.nonIcao) field = field or (1 shl 24)
+    if (a.trackDeg != null) field = field or (1 shl 30)
+    if (a.onGround) field = field or (1 shl 31)
+    val track = ((a.trackDeg ?: 0.0) % 360.0 + 360.0) % 360.0
+    return buffer(Proto.AIRCRAFT_RECORD)
+        .putInt(field)
+        .putInt(e5(a.lat))
+        .putInt(e5(a.lon))
+        .putShort((a.altFt / 25.0).roundToInt().coerceIn(-32768, 32767).toShort())
+        .putShort((a.gsKt * 10).roundToInt().coerceIn(0, 65535).toShort())
+        .putShort((track * 100).roundToInt().coerceIn(0, 35999).toShort())
+        .putShort(a.vrateFpm.coerceIn(-32768, 32767).toShort())
+        .put(a.category.toByte())
+        .put((a.ageSec * 10).roundToInt().coerceIn(0, 255).toByte())
+        .put(textField(a.type, 4))
+        .put(textField(a.callsign, 8))
+        .put(textField(a.registration, 9))
+        .put(0)
+        .array()
+}
+
+/** One snapshot of the sky as a list of Traffic messages. */
+fun encodeTraffic(aircraft: List<AircraftReport>): List<ByteArray> {
+    val list = aircraft.take(Proto.MAX_AIRCRAFT)
+    if (list.isEmpty()) {
+        return listOf(byteArrayOf(Proto.TRAFFIC.toByte(), (Proto.FIRST or Proto.LAST).toByte(), 0))
+    }
+    return list.chunked(Proto.AIRCRAFT_PER_MESSAGE).mapIndexed { index, chunk ->
+        var flags = 0
+        if (index == 0) flags = flags or Proto.FIRST
+        if ((index + 1) * Proto.AIRCRAFT_PER_MESSAGE >= list.size) flags = flags or Proto.LAST
+        val out = buffer(3 + chunk.size * Proto.AIRCRAFT_RECORD)
+        out.put(Proto.TRAFFIC.toByte()).put(flags.toByte()).put(chunk.size.toByte())
+        chunk.forEach { out.put(encodeAircraft(it)) }
+        out.array()
+    }
+}
+
+/** Builds a ConfigSet message. Only what is added gets changed on the device. */
+class ConfigWriter {
+    private val body = java.io.ByteArrayOutputStream()
+
+    private fun tlv(tag: Int, value: ByteArray = ByteArray(0)) = apply {
+        require(value.size <= 255) { "setting too long" }
+        body.write(tag)
+        body.write(value.size)
+        body.write(value)
+    }
+
+    fun brightness(percent: Int) = tlv(Tlv.BRIGHTNESS, byteArrayOf(percent.coerceIn(5, 100).toByte()))
+    fun screenTimeout(seconds: Int) =
+        tlv(Tlv.SCREEN_TIMEOUT, buffer(2).putShort(seconds.coerceIn(0, 65535).toShort()).array())
+    fun refresh(seconds: Int) = tlv(Tlv.REFRESH, byteArrayOf(seconds.coerceIn(3, 60).toByte()))
+    fun units(value: Int) = tlv(Tlv.UNITS, byteArrayOf(value.toByte()))
+    fun filter(value: Int) = tlv(Tlv.FILTER, byteArrayOf(value.toByte()))
+    fun zoom(value: Int) = tlv(Tlv.ZOOM, byteArrayOf(value.toByte()))
+    fun activePlace(index: Int) = tlv(Tlv.ACTIVE_PLACE, byteArrayOf(index.toByte()))
+    fun timezone(posix: String) = tlv(Tlv.TIMEZONE, posix.toByteArray(Charsets.US_ASCII).take(39).toByteArray())
+
+    /** Replaces the whole list of places and selects [active]. */
+    fun places(places: List<Place>, active: Int) = apply {
+        tlv(Tlv.PLACES_CLEAR)
+        places.take(Proto.MAX_PLACES).forEach { p ->
+            val name = textField(p.name, 12).takeWhile { it != 0.toByte() }.toByteArray()
+            tlv(Tlv.PLACE, buffer(8 + name.size).putInt(e5(p.lat)).putInt(e5(p.lon)).put(name).array())
+        }
+        activePlace(active)
+    }
+
+    fun wifiAdd(ssid: String, password: String) = apply {
+        val s = ssid.toByteArray(Charsets.UTF_8)
+        val p = password.toByteArray(Charsets.UTF_8)
+        require(s.size in 1..32 && p.size <= 64) { "network name or password too long" }
+        tlv(Tlv.WIFI_ADD, byteArrayOf(s.size.toByte()) + s + p)
+    }
+
+    fun wifiRemove(ssid: String) = tlv(Tlv.WIFI_REMOVE, ssid.toByteArray(Charsets.UTF_8))
+
+    fun isEmpty() = body.size() == 0
+    fun build(): ByteArray = byteArrayOf(Proto.CONFIG_SET.toByte()) + body.toByteArray()
+}
+
+// ------------------------------------------------------ device -> phone ----
+
+fun decodeConfig(data: ByteArray, start: Int = 0): DeviceConfig = applyConfig(DeviceConfig(), data, start)
+
+/**
+ * Applies settings in TLV form to [base], the way the device does. Used to read
+ * the device's configuration and to show a change at once, before the device
+ * confirms it.
+ */
+fun applyConfig(base: DeviceConfig, data: ByteArray, start: Int = 0): DeviceConfig {
+    var config = base
+    val places = ArrayList(base.places)
+    val wifi = ArrayList(base.wifiNetworks)
+    var i = start
+    while (i + 2 <= data.size) {
+        val tag = data[i].toInt() and 0xFF
+        val len = data[i + 1].toInt() and 0xFF
+        val at = i + 2
+        if (at + len > data.size) break
+        val b = ByteBuffer.wrap(data, at, len).order(ByteOrder.LITTLE_ENDIAN)
+        when (tag) {
+            Tlv.BRIGHTNESS -> if (len >= 1) config = config.copy(brightness = (b.get().toInt() and 0xFF).coerceIn(5, 100))
+            Tlv.SCREEN_TIMEOUT -> if (len >= 2) config = config.copy(screenTimeoutSec = b.short.toInt() and 0xFFFF)
+            Tlv.REFRESH -> if (len >= 1) config = config.copy(refreshSec = (b.get().toInt() and 0xFF).coerceIn(3, 60))
+            Tlv.UNITS -> if (len >= 1) config = config.copy(units = b.get().toInt() and 0xFF)
+            Tlv.FILTER -> if (len >= 1) config = config.copy(filter = b.get().toInt() and 0xFF)
+            Tlv.ZOOM -> if (len >= 1) config = config.copy(zoom = (b.get().toInt() and 0xFF).coerceIn(0, 5))
+            Tlv.ACTIVE_PLACE -> if (len >= 1) config = config.copy(activePlace = b.get().toInt() and 0xFF)
+            Tlv.TIMEZONE -> config = config.copy(timezone = String(data, at, len, Charsets.US_ASCII))
+            Tlv.PLACES_CLEAR -> places.clear()
+            Tlv.PLACE -> if (len >= 9 && places.size < Proto.MAX_PLACES) {
+                val lat = b.int / 1e5
+                val lon = b.int / 1e5
+                places.add(Place(String(data, at + 8, len - 8, Charsets.UTF_8), lat, lon))
+            }
+            Tlv.WIFI_SSID -> wifi.add(String(data, at, len, Charsets.UTF_8))
+            Tlv.WIFI_CLEAR -> wifi.clear()
+            Tlv.WIFI_ADD -> if (len >= 2) {
+                val ssidLen = data[at].toInt() and 0xFF
+                if (ssidLen in 1..minOf(32, len - 1)) {
+                    val ssid = String(data, at + 1, ssidLen, Charsets.UTF_8)
+                    if (ssid !in wifi && wifi.size < Proto.MAX_WIFI) wifi.add(ssid)
+                }
+            }
+            Tlv.WIFI_REMOVE -> wifi.remove(String(data, at, len, Charsets.UTF_8))
+        }
+        i = at + len
+    }
+    return config.copy(places = places, wifiNetworks = wifi)
+}
+
+/** Returns null for message types this version does not know. */
+fun decodeDeviceMessage(msg: ByteArray): DeviceMessage? {
+    if (msg.isEmpty()) return null
+    val b = ByteBuffer.wrap(msg).order(ByteOrder.LITTLE_ENDIAN)
+    return when (b.get().toInt() and 0xFF) {
+        Proto.STATUS -> if (msg.size < 7) null else {
+            val battery = msg[5].toInt() and 0xFF
+            val flags = msg[6].toInt()
+            DeviceMessage.Status(
+                DeviceStatus(
+                    protocol = msg[1].toInt() and 0xFF,
+                    firmware = "${msg[2].toInt() and 0xFF}.${msg[3].toInt() and 0xFF}.${msg[4].toInt() and 0xFF}",
+                    batteryPct = battery.takeIf { it <= 100 },
+                    wifiUp = flags and 1 != 0,
+                    charging = flags and 2 != 0,
+                    mapOk = flags and 4 != 0,
+                )
+            )
+        }
+        Proto.VIEW -> if (msg.size < 13) null else {
+            val lat = b.int / 1e5
+            val lon = b.int / 1e5
+            val radius = b.short.toInt() and 0xFFFF
+            val refresh = b.get().toInt() and 0xFF
+            val flags = b.get().toInt()
+            DeviceMessage.View(ViewRequest(lat, lon, radius, refresh, flags and 1 != 0, flags and 2 != 0))
+        }
+        Proto.ROUTE_REQ -> if (msg.size < 9) null else DeviceMessage.RouteRequest(readText(msg, 1, 8))
+        Proto.CONFIG -> DeviceMessage.Config(decodeConfig(msg, 1))
+        else -> null
+    }
+}

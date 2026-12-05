@@ -61,6 +61,7 @@ constexpr uint8_t kTimezone = 10;      // POSIX TZ string, 1..39 bytes
 constexpr uint8_t kWifiClear = 16;     // empty
 constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password
 constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)
+constexpr uint8_t kWifiRemove = 19;    // ssid of the network to forget
 }  // namespace tlv
 
 // Receives the Wi-Fi entries found in a configuration. Passwords never go back out.
@@ -69,6 +70,7 @@ public:
     virtual ~WifiSink() = default;
     virtual void wifiClear() = 0;
     virtual void wifiAdd(const char* ssid, const char* password) = 0;
+    virtual void wifiRemove(const char* ssid) = 0;
 };
 
 // Writes the settings as TLVs. Returns the number of bytes, or 0 if `cap` is too small.

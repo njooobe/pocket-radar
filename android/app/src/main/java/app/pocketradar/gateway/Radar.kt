@@ -1,0 +1,104 @@
+// What the app knows about the device, shared between the background service
+// (which talks to it) and the screens (which show it and ask for changes).
+package app.pocketradar.gateway
+
+import android.content.Context
+import androidx.core.content.edit
+import app.pocketradar.ble.ConfigWriter
+import app.pocketradar.ble.DeviceConfig
+import app.pocketradar.ble.DeviceStatus
+import app.pocketradar.ble.Place
+import app.pocketradar.ble.applyConfig
+import app.pocketradar.ble.ViewRequest
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+
+enum class Link {
+    Stopped,          // the bridge is off
+    BluetoothOff,
+    NoPermission,     // the Bluetooth permission was not granted
+    Searching,        // waiting for the device to be in range
+    Pairing,          // the phone is asking for the code
+    PairingFailed,
+    Unrecognised,     // the device no longer knows this phone: pair again
+    Connected,
+}
+
+data class RadarState(
+    val deviceName: String? = null,
+    val deviceAddress: String? = null,
+    val link: Link = Link.Stopped,
+    val status: DeviceStatus? = null,
+    val config: DeviceConfig? = null,
+    val view: ViewRequest? = null,
+    val aircraftSent: Int? = null,       // size of the latest snapshot sent, null if none yet
+    val lastSentAtMs: Long = 0,
+    val internetOk: Boolean = true,      // the last download worked
+    val locationNeeded: Boolean = false, // the device follows the phone but the app may not read the position
+)
+
+object Radar {
+    private const val PREFS = "radar"
+    private const val KEY_ADDRESS = "address"
+    private const val KEY_NAME = "name"
+
+    private val mutableState = MutableStateFlow(RadarState())
+    val state: StateFlow<RadarState> = mutableState
+
+    /** Messages for the device, consumed by the service while it is connected. */
+    internal val outbox = Channel<ByteArray>(Channel.UNLIMITED)
+
+    internal fun update(change: (RadarState) -> RadarState) = mutableState.update(change)
+
+    fun load(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        update { it.copy(deviceAddress = prefs.getString(KEY_ADDRESS, null), deviceName = prefs.getString(KEY_NAME, null)) }
+    }
+
+    fun saveDevice(context: Context, address: String, name: String?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(KEY_ADDRESS, address)
+            putString(KEY_NAME, name)
+        }
+        update { RadarState(deviceAddress = address, deviceName = name) }
+    }
+
+    fun forgetDevice(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
+        update { RadarState() }
+    }
+
+    /** Changes settings on the device. It answers with its new configuration, which updates [state]. */
+    fun configure(build: ConfigWriter.() -> Unit) {
+        val writer = ConfigWriter().apply(build)
+        if (writer.isEmpty()) return
+        val message = writer.build()
+        // Show the change at once; the device's answer then confirms or corrects it.
+        update { it.copy(config = it.config?.let { current -> applyConfig(current, message, 1) }) }
+        if (!demo) outbox.trySend(message)
+    }
+
+    /** Fills the state with a made-up connected device, to look at the screens without one. */
+    fun startDemo() {
+        demo = true
+        update {
+            RadarState(
+                deviceName = "Pocket Radar",
+                deviceAddress = "00:00:00:00:00:00",
+                link = Link.Connected,
+                status = DeviceStatus(protocol = 1, firmware = "0.1.0", batteryPct = 78, wifiUp = true, charging = false, mapOk = true),
+                config = DeviceConfig(
+                    places = listOf(Place("ROMA", 41.9028, 12.4964), Place("MILANO", 45.4642, 9.19)),
+                    wifiNetworks = listOf("Casa"),
+                    timezone = "CET-1CEST,M3.5.0,M10.5.0/3",
+                ),
+                view = ViewRequest(41.9028, 12.4964, 66, 8, wantTraffic = false, followPhone = false),
+            )
+        }
+    }
+
+    var demo = false
+        private set
+}

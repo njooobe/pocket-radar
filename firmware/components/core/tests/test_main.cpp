@@ -277,6 +277,7 @@ struct WifiLog : WifiSink {
     void wifiAdd(const char* ssid, const char* pass) override {
         entries.push_back(std::string(ssid) + "/" + pass);
     }
+    void wifiRemove(const char* ssid) override { entries.push_back(std::string("-") + ssid); }
 };
 
 static void testSettings() {
@@ -325,6 +326,9 @@ static void testSettings() {
     const uint8_t wifi[] = {tlv::kWifiClear, 0, tlv::kWifiAdd, 9, 4, 'c', 'a', 's', 'a', 'p', 'w', 'd', '1'};
     CHECK(applySettings(t, wifi, sizeof wifi, &log));
     CHECK(log.clears == 1 && log.entries.size() == 1 && log.entries[0] == "casa/pwd1");
+    const uint8_t forget[] = {tlv::kWifiRemove, 4, 'c', 'a', 's', 'a'};
+    CHECK(applySettings(t, forget, sizeof forget, &log));
+    CHECK(log.entries.size() == 2 && log.entries[1] == "-casa");
 }
 
 // ------------------------------------------------------------- protocol ------

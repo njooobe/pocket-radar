@@ -23,3 +23,12 @@ add_executable(pr_tests ${PR_TEST_SRCS})
 target_link_libraries(pr_tests PRIVATE pr_core)
 target_compile_options(pr_tests PRIVATE -Wall -Wextra)
 add_test(NAME core COMMAND pr_tests)
+
+# Reference encodings of every protocol message, shared with the Android app's
+# tests. "pr_vectors --check" fails when the committed file is out of date:
+# regenerate it with  ./build/pr_vectors > protocol/test-vectors.json
+add_executable(pr_vectors vectors.cpp)
+target_link_libraries(pr_vectors PRIVATE pr_core)
+target_compile_options(pr_vectors PRIVATE -Wall -Wextra)
+add_test(NAME protocol_vectors
+         COMMAND pr_vectors --check ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/test-vectors.json)

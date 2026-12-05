@@ -1,0 +1,475 @@
+// Main screen: the state of the device and everything that can be configured.
+// The device is the single source of truth: a change is sent to it, and the
+// screen updates when the device answers with its new configuration.
+package app.pocketradar.ui
+
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import app.pocketradar.R
+import app.pocketradar.ble.DeviceConfig
+import app.pocketradar.ble.Place
+import app.pocketradar.ble.Proto
+import app.pocketradar.gateway.GatewayService
+import app.pocketradar.gateway.Link
+import app.pocketradar.gateway.Radar
+import app.pocketradar.gateway.RadarState
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(state: RadarState) {
+    val context = LocalContext.current
+    var confirmForget by remember { mutableStateOf(false) }
+
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) }) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item { StatusCard(state) }
+            val config = state.config
+            if (config != null && state.link == Link.Connected) {
+                item { PlacesCard(config, state.locationNeeded) }
+                item { WifiCard(config, state.status?.wifiUp == true) }
+                item { DisplayCard(config) }
+            } else {
+                item {
+                    Text(
+                        stringResource(R.string.settings_when_connected),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.link == Link.Stopped) {
+                        OutlinedButton(onClick = { GatewayService.start(context) }) {
+                            Text(stringResource(R.string.bridge_start))
+                        }
+                    } else {
+                        OutlinedButton(onClick = { GatewayService.stop(context) }) {
+                            Text(stringResource(R.string.bridge_stop))
+                        }
+                    }
+                    TextButton(onClick = { confirmForget = true }) { Text(stringResource(R.string.forget_device)) }
+                }
+            }
+        }
+    }
+
+    if (confirmForget) {
+        AlertDialog(
+            onDismissRequest = { confirmForget = false },
+            title = { Text(stringResource(R.string.forget_device)) },
+            text = { Text(stringResource(R.string.forget_explain)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmForget = false
+                    GatewayService.stop(context)
+                    removeBond(context, state.deviceAddress)
+                    Radar.forgetDevice(context)
+                }) { Text(stringResource(R.string.forget_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmForget = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** Removes the system pairing, so that the next connection asks for the code again. */
+internal fun removeBond(context: Context, address: String?) {
+    if (address == null || !Permissions.hasBluetooth(context)) return
+    runCatching {
+        val device = context.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(address)
+        // Not in the public API, but there is no other way short of sending the user to the settings.
+        device.javaClass.getMethod("removeBond").invoke(device)
+    }
+}
+
+// ----------------------------------------------------------------- status ----
+
+@Composable
+private fun StatusCard(state: RadarState) {
+    val context = LocalContext.current
+    val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (Permissions.hasBluetooth(context)) GatewayService.reconnect(context)
+    }
+    val (label, busy) = when (state.link) {
+        Link.Connected -> R.string.link_connected to false
+        Link.Searching -> R.string.link_searching to true
+        Link.Pairing -> R.string.link_pairing to true
+        Link.PairingFailed -> R.string.link_pairing_failed to false
+        Link.Unrecognised -> R.string.link_unrecognised to false
+        Link.BluetoothOff -> R.string.link_bluetooth_off to false
+        Link.NoPermission -> R.string.link_no_permission to false
+        Link.Stopped -> R.string.link_stopped to false
+    }
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    val dot = if (state.link == Link.Connected) Color(0xFF3DBE7B) else MaterialTheme.colorScheme.outline
+                    Surface(Modifier.size(12.dp), shape = CircleShape, color = dot) {}
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        state.deviceName ?: stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            val status = state.status
+            if (state.link == Link.Connected && status != null) {
+                val battery = status.batteryPct?.let { stringResource(R.string.status_battery, it) }
+                    ?: stringResource(R.string.status_battery_unknown)
+                Text(
+                    stringResource(R.string.status_line, battery, status.firmware),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                val view = state.view
+                val source = when {
+                    view == null -> null
+                    view.refreshSec == 0 -> stringResource(R.string.source_screen_off)
+                    !view.wantTraffic -> stringResource(R.string.source_wifi)
+                    state.aircraftSent != null -> stringResource(R.string.source_phone_count, state.aircraftSent)
+                    else -> stringResource(R.string.source_phone)
+                }
+                if (source != null) Text(source, style = MaterialTheme.typography.bodyMedium)
+                if (view?.wantTraffic == true && !state.internetOk) Notice(stringResource(R.string.warn_no_internet))
+                if (!status.mapOk) Notice(stringResource(R.string.warn_no_map))
+            }
+
+            when (state.link) {
+                Link.Pairing -> Text(stringResource(R.string.pairing_explain), style = MaterialTheme.typography.bodyMedium)
+                Link.PairingFailed -> {
+                    Text(stringResource(R.string.pairing_failed_explain), style = MaterialTheme.typography.bodyMedium)
+                    FilledTonalButton(onClick = { GatewayService.reconnect(context) }) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
+                Link.Unrecognised -> {
+                    Text(stringResource(R.string.unrecognised_explain), style = MaterialTheme.typography.bodyMedium)
+                    FilledTonalButton(onClick = {
+                        removeBond(context, state.deviceAddress)
+                        GatewayService.reconnect(context)
+                    }) { Text(stringResource(R.string.pair_again)) }
+                }
+                Link.BluetoothOff -> FilledTonalButton(onClick = {
+                    enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                }) { Text(stringResource(R.string.bluetooth_enable)) }
+                Link.NoPermission -> FilledTonalButton(onClick = { permissions.launch(Permissions.bluetooth) }) {
+                    Text(stringResource(R.string.permission_grant))
+                }
+                Link.Searching -> Text(
+                    stringResource(R.string.searching_explain),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> Unit
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------- places ----
+
+@Composable
+private fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
+    val context = LocalContext.current
+    var adding by remember { mutableStateOf(false) }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (Permissions.hasLocation(context)) GatewayService.start(context)  // lets the bridge read the position
+    }
+    val following = config.activePlace == Proto.FOLLOW_PHONE
+
+    Section(R.string.places_title, R.string.places_explain) {
+        config.places.forEachIndexed { index, place ->
+            ChoiceRow(
+                selected = !following && config.activePlace == index,
+                title = place.name,
+                subtitle = String.format(Locale.US, "%.3f, %.3f", place.lat, place.lon),
+                onSelect = { Radar.configure { activePlace(index) } },
+                onDelete = if (config.places.size > 1) {
+                    {
+                        val remaining = config.places.filterIndexed { i, _ -> i != index }
+                        val active = when {
+                            following -> Proto.FOLLOW_PHONE
+                            config.activePlace > index -> config.activePlace - 1
+                            config.activePlace == index -> 0
+                            else -> config.activePlace
+                        }
+                        Radar.configure { places(remaining, active) }
+                    }
+                } else null,
+            )
+        }
+        ChoiceRow(
+            selected = following,
+            title = stringResource(R.string.places_follow),
+            subtitle = stringResource(R.string.places_follow_explain),
+            onSelect = {
+                Radar.configure { activePlace(Proto.FOLLOW_PHONE) }
+                if (!Permissions.hasLocation(context)) locationPermission.launch(Permissions.location)
+            },
+            onDelete = null,
+        )
+        if (following && locationNeeded) {
+            Notice(stringResource(R.string.places_location_needed))
+            FilledTonalButton(onClick = { locationPermission.launch(Permissions.location) }) {
+                Text(stringResource(R.string.permission_grant))
+            }
+        }
+        if (config.places.size < Proto.MAX_PLACES) {
+            TextButton(onClick = { adding = true }) { Text(stringResource(R.string.places_add)) }
+        }
+    }
+
+    if (adding) {
+        AddPlaceDialog(
+            onDismiss = { adding = false },
+            onAdd = { place: Place ->
+                adding = false
+                Radar.configure { places(config.places + place, config.places.size) }
+            },
+        )
+    }
+}
+
+// ------------------------------------------------------------------ wi-fi ----
+
+@Composable
+private fun WifiCard(config: DeviceConfig, wifiUp: Boolean) {
+    var adding by remember { mutableStateOf(false) }
+    Section(R.string.wifi_title, R.string.wifi_explain) {
+        if (config.wifiNetworks.isEmpty()) {
+            Text(
+                stringResource(R.string.wifi_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        config.wifiNetworks.forEach { ssid ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(ssid, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                IconButton(onClick = { Radar.configure { wifiRemove(ssid) } }) {
+                    Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete))
+                }
+            }
+        }
+        if (config.wifiNetworks.isNotEmpty()) {
+            Text(
+                stringResource(if (wifiUp) R.string.wifi_up else R.string.wifi_down),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (config.wifiNetworks.size < Proto.MAX_WIFI) {
+            TextButton(onClick = { adding = true }) { Text(stringResource(R.string.wifi_add)) }
+        }
+    }
+    if (adding) {
+        AddWifiDialog(
+            onDismiss = { adding = false },
+            onAdd = { ssid, password ->
+                adding = false
+                Radar.configure { wifiAdd(ssid, password) }
+            },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- display ----
+
+private val timeoutSeconds = listOf(0, 30, 60, 120, 300, 600)
+
+@Composable
+private fun DisplayCard(config: DeviceConfig) {
+    Section(R.string.display_title, null) {
+        SliderRow(
+            label = stringResource(R.string.display_brightness),
+            value = config.brightness,
+            range = 5..100,
+            valueText = { "$it%" },
+            onChange = { Radar.configure { brightness(it) } },
+        )
+        MenuRow(
+            label = stringResource(R.string.display_timeout),
+            options = stringArrayResource(R.array.timeout_options).toList(),
+            selected = timeoutSeconds.indexOf(config.screenTimeoutSec).coerceAtLeast(0),
+            onSelect = { Radar.configure { screenTimeout(timeoutSeconds[it]) } },
+        )
+        MenuRow(
+            label = stringResource(R.string.display_zoom),
+            options = stringArrayResource(R.array.zoom_options).toList(),
+            selected = config.zoom,
+            onSelect = { Radar.configure { zoom(it) } },
+        )
+        MenuRow(
+            label = stringResource(R.string.display_filter),
+            options = stringArrayResource(R.array.filter_options).toList(),
+            selected = config.filter,
+            onSelect = { Radar.configure { filter(it) } },
+        )
+        MenuRow(
+            label = stringResource(R.string.display_units),
+            options = stringArrayResource(R.array.units_options).toList(),
+            selected = config.units,
+            onSelect = { Radar.configure { units(it) } },
+        )
+        SliderRow(
+            label = stringResource(R.string.display_refresh),
+            value = config.refreshSec,
+            range = 3..30,
+            valueText = { stringResource(R.string.display_refresh_value, it) },
+            onChange = { Radar.configure { refresh(it) } },
+        )
+    }
+}
+
+// ---------------------------------------------------------- building blocks ----
+
+@Composable
+private fun Section(title: Int, explain: Int?, content: @Composable () -> Unit) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            if (explain != null) {
+                Text(
+                    stringResource(explain),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(selected: Boolean, title: String, subtitle: String, onSelect: () -> Unit, onDelete: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(end = 12.dp))
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onDelete != null) {
+            IconButton(onClick = onDelete) {
+                Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete))
+            }
+        }
+    }
+}
+
+/** A slider that shows the value while dragging and sends it once, on release. */
+@Composable
+private fun SliderRow(label: String, value: Int, range: IntRange, valueText: @Composable (Int) -> String, onChange: (Int) -> Unit) {
+    var dragging by remember { mutableStateOf(false) }
+    var local by remember { mutableFloatStateOf(value.toFloat()) }
+    val shown = if (dragging) local.roundToInt() else value
+    Column {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(valueText(shown), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(
+            value = shown.toFloat(),
+            onValueChange = {
+                dragging = true
+                local = it
+            },
+            onValueChangeFinished = {
+                dragging = false
+                if (local.roundToInt() != value) onChange(local.roundToInt())
+            },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+        )
+    }
+}
+
+@Composable
+private fun MenuRow(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Box {
+            TextButton(onClick = { open = true }) { Text(options.getOrElse(selected) { options.first() }) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEachIndexed { index, text ->
+                    DropdownMenuItem(
+                        text = { Text(text) },
+                        onClick = {
+                            open = false
+                            if (index != selected) onSelect(index)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

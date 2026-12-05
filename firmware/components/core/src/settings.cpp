@@ -164,6 +164,14 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
                     wifi->wifiAdd(ssid, pass);
                 }
                 break;
+            case tlv::kWifiRemove:
+                if (wifi && l >= 1 && l <= 32) {
+                    char ssid[33];
+                    std::memcpy(ssid, v, l);
+                    ssid[l] = 0;
+                    wifi->wifiRemove(ssid);
+                }
+                break;
             default: break;  // unknown tag: ignore
         }
         i += 2 + l;

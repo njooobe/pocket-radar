@@ -207,6 +207,16 @@ struct WifiCollector : pr::WifiSink {
         snprintf(st.wifi[slot].password, sizeof st.wifi[slot].password, "%s", password);
         touched = true;
     }
+    void wifiRemove(const char* ssid) override {
+        State& st = state();
+        for (int i = 0; i < st.wifiCount; ++i) {
+            if (strcmp(st.wifi[i].ssid, ssid) != 0) continue;
+            for (int k = i; k + 1 < st.wifiCount; ++k) st.wifi[k] = st.wifi[k + 1];
+            --st.wifiCount;
+            touched = true;
+            return;
+        }
+    }
 };
 
 void handleTraffic(const uint8_t* msg, size_t len) {

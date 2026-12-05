@@ -169,6 +169,7 @@ nella memoria del dispositivo.
 | 16 | — | svuota la lista delle reti Wi-Fi |
 | 17 | u8, testo, testo | aggiunge una rete: lunghezza del nome, nome, password |
 | 18 | testo | nome di una rete salvata (solo in Config) |
+| 19 | testo | dimentica la rete con questo nome |
 
 L'ordine conta: per sostituire i luoghi si invia 8, poi un 9 per ogni luogo,
 poi 7. Si possono salvare al massimo 6 luoghi e 5 reti.
