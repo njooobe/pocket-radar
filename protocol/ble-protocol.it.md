@@ -186,6 +186,9 @@ Wi-Fi e il telefono non deve inviare Traffic.
 
 **`0x84` Config** — dal byte 1 in poi, tutte le impostazioni in formato TLV,
 seguite dai nomi delle reti Wi-Fi salvate (le password non escono mai).
+Inviato dopo Hello, ConfigGet e ConfigSet, e ogni volta che un'impostazione
+cambia sul dispositivo (anche dal suo menu): l'app modifica sempre le ultime
+impostazioni del dispositivo.
 
 **`0x85` FileState** — come sta andando il file annunciato con FileBegin.
 

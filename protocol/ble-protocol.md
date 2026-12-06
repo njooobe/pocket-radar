@@ -186,7 +186,9 @@ and the phone must not send Traffic.
 **`0x83` RouteReq** — bytes 1–8: the callsign whose route is needed.
 
 **`0x84` Config** — from byte 1 on, every setting in TLV form, followed by the
-names of the saved Wi-Fi networks (passwords never leave the device).
+names of the saved Wi-Fi networks (passwords never leave the device). Sent
+after Hello, ConfigGet and ConfigSet, and whenever a setting changes on the
+device (from its menu too): the app always edits the device's latest settings.
 
 **`0x85` FileState** — how the file announced with FileBegin is going.
 
