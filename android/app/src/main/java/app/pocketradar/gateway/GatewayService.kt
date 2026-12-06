@@ -31,17 +31,25 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import app.pocketradar.MainActivity
 import app.pocketradar.R
+import app.pocketradar.ble.CardAction
 import app.pocketradar.ble.ConfigWriter
 import app.pocketradar.ble.DeviceMessage
+import app.pocketradar.ble.FileSender
+import app.pocketradar.ble.FileState
+import app.pocketradar.ble.FileStatus
+import app.pocketradar.ble.Proto
 import app.pocketradar.ble.RadarLink
 import app.pocketradar.ble.RouteInfo
 import app.pocketradar.ble.ViewRequest
+import app.pocketradar.ble.encodeCardAsk
 import app.pocketradar.ble.encodeHello
 import app.pocketradar.ble.encodeLocation
 import app.pocketradar.ble.encodeRoute
 import app.pocketradar.ble.encodeTraffic
 import app.pocketradar.ble.nearestAircraft
 import app.pocketradar.data.AdsbApi
+import app.pocketradar.data.CardAsset
+import app.pocketradar.data.CardFiles
 import app.pocketradar.data.PosixTimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +79,14 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     private var stopping = false           // being destroyed: the notification must not come back
     private var locationActive = false
     private var lastSentLocation: Location? = null
+    // The file going to the card (see the "card files" section).
+    private var sender: FileSender? = null
+    private var fileWatch: Job? = null
+    private var lastFileNewsMs = 0L      // when the device last said something about the file
+    private var rateFromMs = 0L          // the speed is measured from here...
+    private var rateFromBytes = 0L       // ...and this many bytes on the card
+    private var lastProgressShownMs = 0L
+    private var cardWakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent): IBinder? {
         super.onBind(intent)
@@ -86,6 +102,9 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         wakeLock = getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pocketradar:traffic")
             ?.apply { setReferenceCounted(false) }
+        cardWakeLock = getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pocketradar:card")
+            ?.apply { setReferenceCounted(false) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW)
         )
@@ -95,6 +114,17 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
                 if (!link.send(message)) Log.i(TAG, "setting dropped: the device is not connected")
             }
         }
+        lifecycleScope.launch {
+            for (command in Radar.cardCommands) {
+                when (command) {
+                    is CardCommand.Send -> startFile(command.asset)
+                    CardCommand.Stop -> stopFile()
+                }
+            }
+        }
+        // The pieces of a file go out a few at a time, as the link takes them, so
+        // that aircraft and settings never wait behind a whole window of them.
+        lifecycleScope.launch { link.queue.collect { if (it <= FILE_QUEUE_LOW) pumpFile() } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -125,9 +155,15 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         stopLocationUpdates()
         link.release()  // reports "disconnected", which must not write the notification again
         releaseWakeLock()
+        cardWakeLock?.let { if (it.isHeld) it.release() }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
-        Radar.update { it.copy(link = Link.Stopped, status = null, config = null, view = null, aircraftSent = null) }
+        Radar.update {
+            it.copy(
+                link = Link.Stopped, status = null, config = null, view = null, aircraftSent = null, card = null,
+                cardTransfer = null,
+            )
+        }
         super.onDestroy()
     }
 
@@ -221,7 +257,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         }
         Radar.update {
             if (state == RadarLink.State.Ready) it.copy(link = shown)
-            else it.copy(link = shown, status = null, config = null, view = null, aircraftSent = null)
+            else it.copy(link = shown, status = null, config = null, view = null, aircraftSent = null, card = null)
         }
         refreshNotification()
     }
@@ -249,12 +285,19 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     override fun onMessage(message: DeviceMessage) {
         when (message) {
             is DeviceMessage.Status -> {
+                val firstAnswer = !greeted
                 greeted = true
                 silentConnections = 0
                 deviceResting = message.status.resting
                 Radar.update { it.copy(status = message.status, link = Link.Connected) }
                 updateTrafficRequest()
                 refreshNotification()
+                if (firstAnswer) {
+                    // Once per connection: what is on the card, and the file that was on
+                    // its way when the link dropped, which goes on from where the device got.
+                    link.send(encodeCardAsk(CardAction.INFO))
+                    announceFile()
+                }
             }
             is DeviceMessage.Config -> {
                 Radar.update { it.copy(config = message.config) }
@@ -276,6 +319,8 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
                 // No answer from the service counts as "unknown": the device stops waiting.
                 link.send(encodeRoute(route ?: RouteInfo(message.callsign, found = false)))
             }
+            is DeviceMessage.File -> onFileState(message.state)
+            is DeviceMessage.Card -> Radar.update { it.copy(card = message.info) }
         }
     }
 
@@ -306,7 +351,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
                 }
                 if (aircraft == null) {
                     Radar.update { it.copy(internetOk = false) }
-                } else if (link.queuedPackets < MAX_BACKLOG_PACKETS) {  // else the link is behind: skip this one
+                } else if (link.queue.value < MAX_BACKLOG_PACKETS) {  // else the link is behind: skip this one
                     val nearest = nearestAircraft(aircraft, wanted.lat, wanted.lon)
                     encodeTraffic(nearest).forEach { link.send(it) }
                     Radar.update {
@@ -323,6 +368,107 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
 
     private fun releaseWakeLock() {
         wakeLock?.let { if (it.isHeld) it.release() }
+    }
+
+    // ------------------------------------------------------- card files ----
+    // The rules are in protocol/ble-protocol.md, "File per la scheda"; FileSender
+    // keeps the accounts. A file survives a dropped link: on the next connection
+    // it is announced again and goes on from where the device got.
+
+    private suspend fun startFile(asset: CardAsset) {
+        if (sender != null) return  // one at a time: the screen offers no second meanwhile
+        val bytes = withContext(Dispatchers.IO) { CardFiles.read(this@GatewayService, asset) }
+        if (bytes == null) {
+            Log.w(TAG, "${asset.fileName} is not in this build of the app")
+            return
+        }
+        val file = withContext(Dispatchers.Default) { FileSender(asset.fileName, bytes) }  // the checksum takes a moment
+        sender = file
+        Radar.update { it.copy(cardTransfer = CardTransfer(asset, file.size)) }
+        announceFile()
+        fileWatch = lifecycleScope.launch { watchFile(file) }
+    }
+
+    /** Announces the file going to the card, if there is one: the device answers with where it is. */
+    private fun announceFile() {
+        val file = sender ?: return
+        val now = SystemClock.elapsedRealtime()
+        lastFileNewsMs = now
+        rateFromMs = now
+        rateFromBytes = file.written
+        cardWakeLock?.acquire(CARD_WAKE_LOCK_MS)
+        if (greeted) link.send(file.begin())
+    }
+
+    private fun onFileState(state: FileState) {
+        val file = sender ?: return
+        when (file.onState(state)) {
+            FileSender.Reaction.NOT_MINE -> return
+            FileSender.Reaction.ANNOUNCE_AGAIN -> {
+                announceFile()
+                return
+            }
+            FileSender.Reaction.NOTED -> Unit
+        }
+        val now = SystemClock.elapsedRealtime()
+        lastFileNewsMs = now
+        // A screen in a pocket must not stop it halfway; renewed as long as the file moves.
+        cardWakeLock?.acquire(CARD_WAKE_LOCK_MS)
+        if (file.phase == FileSender.Phase.FINISHED) {
+            endFile(file.result ?: FileStatus.UNKNOWN)
+            return
+        }
+        val elapsed = now - rateFromMs
+        Radar.update {
+            val transfer = it.cardTransfer ?: return@update it
+            val rate = if (elapsed >= RATE_AFTER_MS) (file.written - rateFromBytes) * 1000 / elapsed else transfer.bytesPerSec
+            it.copy(cardTransfer = transfer.copy(written = file.written, bytesPerSec = rate))
+        }
+        if (now - lastProgressShownMs >= PROGRESS_EVERY_MS) {
+            lastProgressShownMs = now
+            refreshNotification()
+        }
+        pumpFile()
+    }
+
+    /** Hands the link as many pieces as it should hold, and the device has room for. */
+    private fun pumpFile() {
+        val file = sender ?: return
+        if (!greeted) return
+        val maxData = link.maxMessageInOnePacket - Proto.FILE_DATA_HEADER
+        while (link.queue.value < FILE_QUEUE_HIGH) {
+            val piece = file.nextPiece(maxData) ?: return
+            link.send(piece)
+        }
+    }
+
+    /** No news for a while (an answer lost with a dropped piece): asking again costs nothing. */
+    private suspend fun watchFile(file: FileSender) {
+        while (sender === file) {
+            delay(1000)
+            if (sender === file && greeted && SystemClock.elapsedRealtime() - lastFileNewsMs > FILE_STALL_MS) {
+                Log.i(TAG, "no news of ${file.name} from the device: announcing it again")
+                announceFile()
+            }
+        }
+    }
+
+    private fun stopFile() {
+        if (sender == null) return
+        // Not connected: the device throws the half file away when another one comes, or at its next start.
+        link.send(encodeCardAsk(CardAction.CANCEL))
+        endFile(FileStatus.CANCELLED)
+    }
+
+    private fun endFile(result: FileStatus) {
+        val file = sender ?: return
+        sender = null
+        fileWatch?.cancel()
+        fileWatch = null
+        cardWakeLock?.let { if (it.isHeld) it.release() }
+        Log.i(TAG, "${file.name}: $result")
+        Radar.update { it.copy(cardTransfer = it.cardTransfer?.copy(written = file.written, result = result)) }
+        refreshNotification()
     }
 
     // --------------------------------------------------------- location ----
@@ -389,6 +535,8 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     }
 
     private fun buildNotification(): Notification {
+        // While the link is down the file waits, and the notification says why.
+        val transfer = Radar.state.value.cardTransfer?.takeIf { it.running && Radar.state.value.link == Link.Connected }
         val text = when (Radar.state.value.link) {
             Link.Connected -> R.string.notification_connected
             Link.Pairing -> R.string.notification_pairing
@@ -405,7 +553,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, GatewayService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL)
+        val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_plane)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(text))
@@ -413,7 +561,12 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(0, getString(R.string.notification_stop), stop)
-            .build()
+        if (transfer != null) {
+            val percent = (transfer.written * 100 / transfer.size.coerceAtLeast(1)).toInt()
+            builder.setContentText(getString(R.string.notification_card, getString(transfer.asset.label), percent))
+                .setProgress(100, percent, false)
+        }
+        return builder.build()
     }
 
     companion object {
@@ -431,6 +584,15 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         private const val MAX_BACKLOG_PACKETS = 200
         private const val LOCATION_PERIOD_MS = 15000L
         private const val MIN_MOVE_METERS = 150f
+        // A file's pieces waiting in the link: topped up to HIGH when down to LOW.
+        private const val FILE_QUEUE_HIGH = 16
+        private const val FILE_QUEUE_LOW = 8
+        // The device answers every 16 KB: this much silence means something was lost.
+        private const val FILE_STALL_MS = 5000L
+        private const val RATE_AFTER_MS = 2000L
+        private const val PROGRESS_EVERY_MS = 1000L
+        // Renewed at every answer from the device: lapses by itself if the file stops moving.
+        private const val CARD_WAKE_LOCK_MS = 60 * 1000L
 
         /**
          * Starts the bridge; false when it could not. Without the Bluetooth permission

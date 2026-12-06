@@ -24,12 +24,17 @@ object Proto {
     const val CONFIG_SET = 0x04
     const val CONFIG_GET = 0x05
     const val LOCATION = 0x06
+    const val FILE_BEGIN = 0x07
+    const val FILE_DATA = 0x08
+    const val CARD_ASK = 0x09
 
     // device -> phone
     const val STATUS = 0x81
     const val VIEW = 0x82
     const val ROUTE_REQ = 0x83
     const val CONFIG = 0x84
+    const val FILE_STATE = 0x85
+    const val CARD_INFO = 0x86
 
     const val FIRST = 0x01
     const val LAST = 0x02
@@ -41,6 +46,9 @@ object Proto {
     const val MAX_PLACES = 6
     const val MAX_WIFI = 5
     const val FOLLOW_PHONE = 255
+
+    const val FILE_NAME_FIELD = 16
+    const val FILE_DATA_HEADER = 5
 }
 
 /** Settings tags, shared with the device's own storage format. */
@@ -142,11 +150,63 @@ data class AircraftReport(
     val registration: String = "",
 )
 
+/** What the phone can ask about the SD card (CardAsk). */
+enum class CardAction(val code: Int) {
+    INFO(0), CANCEL(1), DELETE(2), FORMAT(3), EJECT(4), MOUNT(5), INSTALL(6),
+}
+
+/** How a file sent to the card is doing (FileState). */
+enum class FileStatus(val code: Int) {
+    RECEIVING(0), RESEND(1), DONE(2), BAD_CHECKSUM(3), NO_CARD(4), CARD_FULL(5), WRITE_ERROR(6), BAD_NAME(7),
+    CANCELLED(8), BUSY(9), UNKNOWN(10);
+
+    /** The transfer is over, for good or not. */
+    val final: Boolean get() = this != RECEIVING && this != RESEND
+
+    companion object {
+        fun of(code: Int): FileStatus = entries.firstOrNull { it.code == code } ?: UNKNOWN
+    }
+}
+
+data class FileState(
+    val name: String,
+    val size: Long,
+    /** The next byte the device expects. */
+    val next: Long,
+    /** Bytes already on the card. */
+    val written: Long,
+    /** How far beyond [written] the phone may send. */
+    val window: Long,
+    val status: FileStatus,
+)
+
+enum class CardState(val code: Int) {
+    NONE(0), UNREADABLE(1), READY(2), EJECTED(3);
+
+    companion object {
+        fun of(code: Int): CardState = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
+
+data class CardFile(val name: String, val size: Long)
+
+data class CardInfo(
+    val state: CardState,
+    val sizeMb: Long,
+    /** Null when the device does not know. */
+    val freeMb: Long?,
+    /** Version of the firmware waiting on the card, "" when there is none. */
+    val firmware: String,
+    val files: List<CardFile>,
+)
+
 sealed interface DeviceMessage {
     data class Status(val status: DeviceStatus) : DeviceMessage
     data class View(val view: ViewRequest) : DeviceMessage
     data class RouteRequest(val callsign: String) : DeviceMessage
     data class Config(val config: DeviceConfig) : DeviceMessage
+    data class File(val state: FileState) : DeviceMessage
+    data class Card(val info: CardInfo) : DeviceMessage
 }
 
 // ---------------------------------------------------------------- helpers ----
@@ -238,6 +298,25 @@ fun encodeLocation(lat: Double, lon: Double): ByteArray =
     buffer(9).put(Proto.LOCATION.toByte()).putInt(e5(lat)).putInt(e5(lon)).array()
 
 fun encodeConfigGet(): ByteArray = byteArrayOf(Proto.CONFIG_GET.toByte())
+
+/** A file for the SD card: what the device can call it, see the protocol (1-16 plain characters). */
+fun plainFileName(name: String): Boolean =
+    name.length in 1..Proto.FILE_NAME_FIELD && name[0] != '.' &&
+        name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '-' || it == '_' }
+
+/** [crc] of the whole file, as java.util.zip.CRC32 computes it. */
+fun encodeFileBegin(name: String, size: Long, crc: Long): ByteArray =
+    buffer(1 + Proto.FILE_NAME_FIELD + 8).put(Proto.FILE_BEGIN.toByte()).put(textField(name, Proto.FILE_NAME_FIELD))
+        .putInt(size.toInt()).putInt(crc.toInt()).array()
+
+/** [length] bytes of the file from [offset], taken from [data] at [from]. */
+fun encodeFileData(offset: Long, data: ByteArray, from: Int, length: Int): ByteArray =
+    buffer(Proto.FILE_DATA_HEADER + length).put(Proto.FILE_DATA.toByte()).putInt(offset.toInt())
+        .put(data, from, length).array()
+
+fun encodeCardAsk(action: CardAction, name: String = ""): ByteArray =
+    buffer(2 + Proto.FILE_NAME_FIELD).put(Proto.CARD_ASK.toByte()).put(action.code.toByte())
+        .put(textField(name, Proto.FILE_NAME_FIELD)).array()
 
 fun encodeRoute(r: RouteInfo): ByteArray {
     val airports = r.airports.takeIf { r.found }
@@ -452,6 +531,34 @@ fun decodeDeviceMessage(msg: ByteArray): DeviceMessage? {
         }
         Proto.ROUTE_REQ -> if (msg.size < 9) null else DeviceMessage.RouteRequest(readText(msg, 1, 8))
         Proto.CONFIG -> DeviceMessage.Config(decodeConfig(msg, 1))
+        Proto.FILE_STATE -> if (msg.size < 34) null else {
+            fun u32(at: Int) = b.getInt(at).toLong() and 0xFFFF_FFFFL
+            DeviceMessage.File(
+                FileState(
+                    name = readText(msg, 1, Proto.FILE_NAME_FIELD),
+                    size = u32(17), next = u32(21), written = u32(25), window = u32(29),
+                    status = FileStatus.of(msg[33].toInt() and 0xFF),
+                )
+            )
+        }
+        Proto.CARD_INFO -> if (msg.size < 27) null else {
+            fun u32(at: Int) = b.getInt(at).toLong() and 0xFFFF_FFFFL
+            val fit = (msg.size - 27) / (Proto.FILE_NAME_FIELD + 4)  // a shorter message lists fewer files
+            val count = minOf(msg[26].toInt() and 0xFF, fit)
+            val files = (0 until count).map {
+                val at = 27 + it * (Proto.FILE_NAME_FIELD + 4)
+                CardFile(readText(msg, at, Proto.FILE_NAME_FIELD), u32(at + Proto.FILE_NAME_FIELD))
+            }
+            DeviceMessage.Card(
+                CardInfo(
+                    state = CardState.of(msg[1].toInt() and 0xFF),
+                    sizeMb = u32(2),
+                    freeMb = u32(6).takeIf { it != 0xFFFF_FFFFL },
+                    firmware = readText(msg, 10, Proto.FILE_NAME_FIELD),
+                    files = files,
+                )
+            )
+        }
         else -> null
     }
 }

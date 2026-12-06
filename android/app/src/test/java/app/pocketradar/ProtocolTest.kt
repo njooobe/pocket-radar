@@ -1,6 +1,9 @@
 package app.pocketradar
 
 import app.pocketradar.ble.AircraftReport
+import app.pocketradar.ble.CardAction
+import app.pocketradar.ble.CardState
+import app.pocketradar.ble.FileStatus
 import app.pocketradar.ble.ConfigWriter
 import app.pocketradar.ble.DeviceMessage
 import app.pocketradar.ble.Place
@@ -11,12 +14,16 @@ import app.pocketradar.ble.applyConfig
 import app.pocketradar.ble.decodeConfig
 import app.pocketradar.ble.decodeDeviceMessage
 import app.pocketradar.ble.encodeAircraft
+import app.pocketradar.ble.encodeCardAsk
+import app.pocketradar.ble.encodeFileBegin
+import app.pocketradar.ble.encodeFileData
 import app.pocketradar.ble.encodeHello
 import app.pocketradar.ble.encodeLocation
 import app.pocketradar.ble.encodeRoute
 import app.pocketradar.ble.encodeTraffic
 import app.pocketradar.ble.fragment
 import app.pocketradar.ble.nearestAircraft
+import app.pocketradar.ble.plainFileName
 import app.pocketradar.ble.textField
 import app.pocketradar.data.AdsbApi
 import org.json.JSONObject
@@ -38,6 +45,55 @@ class ProtocolTest {
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
     private fun bytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
     private fun expected(name: String) = vectors.getJSONObject(name).getString("bytes")
+
+    @Test
+    fun filesForTheCard() {
+        val crc = vectors.getJSONObject("crc32")
+        val sum = java.util.zip.CRC32().apply { update(crc.getString("text").toByteArray()) }.value
+        assertEquals(crc.getString("crc"), "%08x".format(sum))
+
+        val begin = vectors.getJSONObject("fileBegin")
+        assertEquals(
+            expected("fileBegin"),
+            hex(encodeFileBegin(begin.getString("name"), begin.getLong("size"), begin.getString("crc").toLong(16))),
+        )
+        val data = vectors.getJSONObject("fileData")
+        val piece = bytes("ff" + data.getString("data") + "ff")  // taken from the middle of a larger array
+        assertEquals(expected("fileData"), hex(encodeFileData(data.getLong("offset"), piece, 1, piece.size - 2)))
+        val delete = vectors.getJSONObject("cardAskDelete")
+        assertEquals(expected("cardAskDelete"), hex(encodeCardAsk(CardAction.DELETE, delete.getString("name"))))
+        assertEquals(expected("cardAskFormat"), hex(encodeCardAsk(CardAction.FORMAT)))
+
+        val v = vectors.getJSONObject("fileState")
+        val state = (decodeDeviceMessage(bytes(expected("fileState"))) as DeviceMessage.File).state
+        assertEquals(v.getString("name"), state.name)
+        assertEquals(v.getLong("size"), state.size)
+        assertEquals(v.getLong("next"), state.next)
+        assertEquals(v.getLong("written"), state.written)
+        assertEquals(v.getLong("window"), state.window)
+        assertEquals(FileStatus.RESEND, state.status)
+        assertFalse(state.status.final)
+
+        val c = vectors.getJSONObject("cardInfo")
+        val card = (decodeDeviceMessage(bytes(expected("cardInfo"))) as DeviceMessage.Card).info
+        assertEquals(CardState.READY, card.state)
+        assertEquals(c.getLong("sizeMb"), card.sizeMb)
+        assertEquals(c.getLong("freeMb"), card.freeMb)
+        assertEquals(c.getString("firmware"), card.firmware)
+        val files = c.getJSONArray("files")
+        assertEquals(files.length(), card.files.size)
+        for (i in 0 until files.length()) {
+            assertEquals(files.getJSONObject(i).getString("name"), card.files[i].name)
+            assertEquals(files.getJSONObject(i).getLong("size"), card.files[i].size)
+        }
+        val bad = (decodeDeviceMessage(bytes(expected("cardInfoUnreadable"))) as DeviceMessage.Card).info
+        assertEquals(CardState.UNREADABLE, bad.state)
+        assertNull(bad.freeMb)
+        assertTrue(bad.files.isEmpty() && bad.firmware.isEmpty())
+
+        assertTrue(plainFileName("basemap.prmap") && plainFileName("a-b_c.1234567890"))
+        assertFalse(plainFileName("a-b_c.12345678901") || plainFileName(".x") || plainFileName("../x") || plainFileName(""))
+    }
 
     @Test
     fun hello() {

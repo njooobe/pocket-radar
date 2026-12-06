@@ -1,6 +1,7 @@
 package app.pocketradar
 
 import app.pocketradar.data.AdsbApi
+import app.pocketradar.data.CardFiles
 import app.pocketradar.data.PosixTimeZone
 import app.pocketradar.data.ProviderChoice
 import app.pocketradar.ui.parseCoordinate
@@ -11,6 +12,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.Instant
 import java.time.ZoneId
 
@@ -142,6 +145,33 @@ class DataTest {
         )
         assertEquals(53.4213, withAirports.airports!!.fromLat, 1e-9)
         assertEquals(-9.52378, withAirports.airports!!.toLon, 1e-9)
+    }
+
+    /** The first bytes of a firmware image: image header, segment header, esp_app_desc_t. */
+    private fun firmwareHeader(version: String, project: String = "pocket_radar", magic: Int = 0xABCD5432.toInt()): ByteArray {
+        val header = ByteBuffer.allocate(112).order(ByteOrder.LITTLE_ENDIAN)
+        header.put(0, 0xE9.toByte())
+        header.putInt(32, magic)
+        version.toByteArray().copyInto(header.array(), 48)
+        project.toByteArray().copyInto(header.array(), 80)
+        return header.array()
+    }
+
+    @Test
+    fun firmwareVersion() {
+        assertEquals("0.2.1", CardFiles.firmwareVersion(firmwareHeader("0.2.1")))
+        assertNull(CardFiles.firmwareVersion(firmwareHeader("0.2.1", project = "other_project")))
+        assertNull(CardFiles.firmwareVersion(firmwareHeader("0.2.1", magic = 0)))
+        assertNull(CardFiles.firmwareVersion(firmwareHeader("")))
+        assertNull(CardFiles.firmwareVersion(firmwareHeader("0.2.1").copyOf(100)))  // too short
+        assertNull(CardFiles.firmwareVersion(ByteArray(112)))
+        // The image the firmware build makes, when there is one on this computer.
+        val built = File("../../firmware/build/pocket_radar.bin")
+        if (built.isFile) {
+            val version = Regex("""set\(PROJECT_VER "([^"]+)"\)""")
+                .find(File("../../firmware/CMakeLists.txt").readText())!!.groupValues[1]
+            assertEquals(version, CardFiles.firmwareVersion(built.inputStream().use { it.readNBytes(112) }))
+        }
     }
 
     @Test

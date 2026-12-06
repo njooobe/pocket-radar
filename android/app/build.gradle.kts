@@ -42,6 +42,43 @@ android {
     }
 }
 
+// The detailed map and the firmware travel inside the app when they have been built
+// on this computer (uv run tools/basemap/build_basemap.py --card; idf.py build): the
+// app can then put them on the device's card, even a new or formatted one. Without
+// them the app is the same, and simply does not offer to.
+abstract class CardFiles : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val map: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val firmware: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val folder = outputDir.get().asFile.resolve("card")  // CardAsset.path
+        folder.deleteRecursively()
+        folder.mkdirs()
+        map.files.firstOrNull { it.isFile }?.copyTo(folder.resolve("basemap.prmap"))
+        firmware.files.firstOrNull { it.isFile }?.copyTo(folder.resolve("firmware.bin"))
+    }
+}
+
+val cardFiles = tasks.register<CardFiles>("cardFiles") {
+    map.from(rootProject.file("../out/basemap-card.prmap"))
+    firmware.from(rootProject.file("../firmware/build/pocket_radar.bin"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(cardFiles, CardFiles::outputDir)
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -26,10 +26,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Everything here runs on the main thread: Bluetooth callbacks are delivered
@@ -60,7 +62,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val reassembler = Reassembler()
     private var outbox = Channel<ByteArray>(Channel.UNLIMITED)
-    private val backlog = AtomicInteger(0)
+    private val backlog = MutableStateFlow(0)
 
     private var device: BluetoothDevice? = null
     private var gatt: BluetoothGatt? = null
@@ -77,7 +79,10 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         private set
 
     /** Packets waiting to go out: a growing number means the link is slower than the data. */
-    val queuedPackets: Int get() = backlog.get()
+    val queue: StateFlow<Int> = backlog
+
+    /** The longest message that travels in a single packet. */
+    val maxMessageInOnePacket: Int get() = mtu - ATT_HEADER - 1
 
     // ------------------------------------------------------------ control ----
 
@@ -117,8 +122,8 @@ class RadarLink(private val context: Context, private val listener: Listener) {
     /** Queues a message. Returns false when the link is not ready. */
     fun send(message: ByteArray): Boolean {
         if (state != State.Ready) return false
-        for (packet in fragment(message, mtu - 3)) {
-            backlog.incrementAndGet()
+        for (packet in fragment(message, mtu - ATT_HEADER)) {
+            backlog.update { it + 1 }
             outbox.trySend(packet)
         }
         return true
@@ -145,7 +150,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         pendingWrite = null
         outbox.close()
         outbox = Channel(Channel.UNLIMITED)
-        backlog.set(0)
+        backlog.value = 0
         rx = null
         mtu = DEFAULT_MTU
         linkUp = false
@@ -341,7 +346,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         for (packet in queue) {
             val flags = packet[0].toInt()
             if (skipping && flags and Proto.FIRST == 0) {
-                backlog.decrementAndGet()
+                backlog.update { it - 1 }
                 continue
             }
             val done = CompletableDeferred<Int>()
@@ -376,7 +381,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
                 }
                 sent = status == BluetoothGatt.GATT_SUCCESS
             }
-            backlog.decrementAndGet()
+            backlog.update { it - 1 }
             if (!sent) Log.w(TAG, "packet dropped (${if (accepted) "write failed" else "refused $attempt times"})")
             // The device cannot use a message with a hole in it: its other pieces are not worth sending.
             skipping = !sent && flags and Proto.LAST == 0
@@ -386,6 +391,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
     private companion object {
         const val TAG = "RadarLink"
         const val DEFAULT_MTU = 23
+        const val ATT_HEADER = 3  // what a write takes of the MTU besides the data
         const val REQUESTED_MTU = 517
         const val RETRY_DELAY_MS = 1500L
         // Longer than the time the radio itself waits before declaring the connection

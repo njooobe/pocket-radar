@@ -4,12 +4,19 @@ package app.pocketradar.gateway
 
 import android.content.Context
 import androidx.core.content.edit
+import app.pocketradar.ble.CardAction
+import app.pocketradar.ble.CardFile
+import app.pocketradar.ble.CardInfo
+import app.pocketradar.ble.CardState
 import app.pocketradar.ble.ConfigWriter
 import app.pocketradar.ble.DeviceConfig
 import app.pocketradar.ble.DeviceStatus
+import app.pocketradar.ble.FileStatus
 import app.pocketradar.ble.Place
 import app.pocketradar.ble.applyConfig
+import app.pocketradar.ble.encodeCardAsk
 import app.pocketradar.ble.ViewRequest
+import app.pocketradar.data.CardAsset
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +46,26 @@ data class RadarState(
     val internetOk: Boolean = true,      // the last download worked
     val locationNeeded: Boolean = false, // the device follows the phone but the app may not read the position
     val bridgeEnabled: Boolean = true,   // false after the user stopped the bridge: do not start it again unasked
+    val card: CardInfo? = null,          // the device's SD card, as it last described it
+    val cardTransfer: CardTransfer? = null, // the file going to the card, or the last one that went
 )
+
+/** A file going from the app to the device's card. */
+data class CardTransfer(
+    val asset: CardAsset,
+    val size: Long,
+    val written: Long = 0,           // bytes on the card so far
+    val bytesPerSec: Long = 0,       // 0 until measured
+    val result: FileStatus? = null,  // how it ended; null while it goes on
+) {
+    val running: Boolean get() = result == null
+}
+
+/** What the screens ask of the service about the card's files. */
+internal sealed interface CardCommand {
+    data class Send(val asset: CardAsset) : CardCommand
+    data object Stop : CardCommand
+}
 
 object Radar {
     private const val PREFS = "radar"
@@ -52,6 +78,9 @@ object Radar {
 
     /** Messages for the device, consumed by the service while it is connected. */
     internal val outbox = Channel<ByteArray>(Channel.UNLIMITED)
+
+    /** Files to send to the card, or to stop sending, consumed by the service. */
+    internal val cardCommands = Channel<CardCommand>(Channel.UNLIMITED)
 
     internal fun update(change: (RadarState) -> RadarState) = mutableState.update(change)
 
@@ -101,6 +130,27 @@ object Radar {
         if (!demo) outbox.trySend(message)
     }
 
+    /** Copies one of the app's files to the device's card; [RadarState.cardTransfer] follows it. */
+    fun sendToCard(asset: CardAsset) {
+        if (!demo) cardCommands.trySend(CardCommand.Send(asset))
+    }
+
+    /** Stops the file going to the card; the device throws away what it had of it. */
+    fun stopSendingToCard() {
+        if (!demo) cardCommands.trySend(CardCommand.Stop)
+    }
+
+    /**
+     * Something for the card: format, eject, mount, delete [name], install the firmware
+     * waiting on it. When it is done the device describes the card again ([RadarState.card]).
+     */
+    fun cardAction(action: CardAction, name: String = "") {
+        if (demo) return
+        // How the last file ended no longer describes the card.
+        update { if (it.cardTransfer?.running == false) it.copy(cardTransfer = null) else it }
+        outbox.trySend(encodeCardAsk(action, name))
+    }
+
     /** Fills the state with a made-up connected device, to look at the screens without one. */
     fun startDemo() {
         demo = true
@@ -119,6 +169,10 @@ object Radar {
                     timezone = "CET-1CEST,M3.5.0,M10.5.0/3",
                 ),
                 view = ViewRequest(41.9028, 12.4964, 66, 8, wantTraffic = false, followPhone = false),
+                card = CardInfo(
+                    state = CardState.READY, sizeMb = 3780, freeMb = 3758, firmware = "",
+                    files = listOf(CardFile("basemap.prmap", 21_659_900), CardFile("log.txt", 48_213)),
+                ),
             )
         }
     }

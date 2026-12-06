@@ -3,9 +3,11 @@
 #
 #   tools/dev/check.sh
 #
-# Parte portabile (test e vettori del protocollo), telefono finto, app Android
-# (test, controlli, APK di rilascio) e firmware. Serve l'ambiente già pronto:
-# ESP-IDF caricato (idf.py) e un JDK per Gradle (JAVA_HOME), come nel README.
+# Parte portabile (test e vettori del protocollo), telefono finto, firmware e
+# app Android (test, controlli, APK di rilascio). Il firmware viene prima: l'app
+# porta con sé quello appena costruito, per metterlo sulla scheda. Serve
+# l'ambiente già pronto: ESP-IDF caricato (idf.py) e un JDK per Gradle
+# (JAVA_HOME), come nel README.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -27,14 +29,14 @@ quiet cmake --build build
 quiet ctest --test-dir build --output-on-failure
 quiet uv run tools/fakephone/fakephone.py --self-test protocol/test-vectors.json
 
-step "app Android: test, controlli, APK"
-(cd android && quiet ./gradlew testDebugUnitTest lintDebug assembleRelease)
-
 step "firmware"
 if ! command -v idf.py > /dev/null; then
     echo "idf.py non c'è: carica l'ambiente di ESP-IDF (vedi README) e riprova"
     exit 1
 fi
 (cd firmware && quiet idf.py build)
+
+step "app Android: test, controlli, APK"
+(cd android && quiet ./gradlew testDebugUnitTest lintDebug assembleRelease)
 
 echo "tutte le prove passano"

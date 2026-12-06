@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -49,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -62,13 +65,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.pocketradar.R
+import app.pocketradar.ble.CardAction
+import app.pocketradar.ble.CardInfo
+import app.pocketradar.ble.CardState
 import app.pocketradar.ble.DeviceConfig
+import app.pocketradar.ble.FileStatus
 import app.pocketradar.ble.Place
 import app.pocketradar.ble.Proto
+import app.pocketradar.data.CardAsset
+import app.pocketradar.data.CardAssetInfo
+import app.pocketradar.data.CardFiles
+import app.pocketradar.gateway.CardTransfer
 import app.pocketradar.gateway.GatewayService
 import app.pocketradar.gateway.Link
 import app.pocketradar.gateway.Radar
 import app.pocketradar.gateway.RadarState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -78,6 +91,10 @@ fun HomeScreen(state: RadarState) {
     val context = LocalContext.current
     // "Saveable" here and for the other dialogs: turning the phone must not close them.
     var confirmForget by rememberSaveable { mutableStateOf(false) }
+    // What this build of the app can put on the card (read once, away from the main thread).
+    val cardFiles by produceState(emptyList<CardAssetInfo>()) {
+        value = withContext(Dispatchers.IO) { CardFiles.available(context) }
+    }
     val bridgePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         GatewayService.start(context)  // still refused: this only makes the card say what is missing
     }
@@ -98,6 +115,7 @@ fun HomeScreen(state: RadarState) {
                 item { DisplayCard(config) }
                 item { SoundCard(config) }
                 item { BatteryCard(config) }
+                state.card?.let { card -> item { CardSection(card, state.cardTransfer, cardFiles, state.status?.firmware) } }
             } else {
                 item {
                     Text(
@@ -492,6 +510,170 @@ internal fun SoundCard(config: DeviceConfig) {
             onChange = { Radar.configure { alerts(config.alertOverhead, it) } },
         )
     }
+}
+
+// ------------------------------------------------------------------- card ----
+
+/**
+ * The device's SD card: what is on it, and what the app can put there.
+ * [files] are those this build of the app carries; [deviceFirmware] is the
+ * version the device runs, so as not to offer the one it has already.
+ */
+@Composable
+internal fun CardSection(card: CardInfo, transfer: CardTransfer?, files: List<CardAssetInfo>, deviceFirmware: String?) {
+    val context = LocalContext.current
+    var confirmFormat by rememberSaveable { mutableStateOf(false) }
+    var confirmInstall by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    val running = transfer?.running == true
+    Section(R.string.card_title, null) {
+        when (card.state) {
+            CardState.NONE -> Explain(stringResource(R.string.card_none))
+            CardState.UNREADABLE -> {
+                Explain(stringResource(R.string.card_unreadable))
+                FilledTonalButton(onClick = { confirmFormat = true }) { Text(stringResource(R.string.card_format)) }
+            }
+            CardState.EJECTED -> {
+                Explain(stringResource(R.string.card_ejected))
+                FilledTonalButton(onClick = { Radar.cardAction(CardAction.MOUNT) }) { Text(stringResource(R.string.card_mount)) }
+            }
+            CardState.READY -> {
+                Text(
+                    card.freeMb?.let { free -> stringResource(R.string.card_space, megabytes(context, card.sizeMb), megabytes(context, free)) }
+                        ?: megabytes(context, card.sizeMb),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (card.files.isEmpty()) Explain(stringResource(R.string.card_empty))
+                card.files.forEach { file ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(file.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            Formatter.formatShortFileSize(context, file.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        IconButton(onClick = { confirmDelete = file.name }, enabled = !running) {
+                            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete))
+                        }
+                    }
+                }
+                if (transfer != null) TransferRow(transfer)
+                if (!running) {
+                    files.firstOrNull { it.asset == CardAsset.MAP }?.let { map ->
+                        if (card.files.any { it.name == map.asset.fileName && it.size == map.size }) {
+                            Explain(stringResource(R.string.card_map_present))
+                        } else {
+                            FilledTonalButton(onClick = { Radar.sendToCard(CardAsset.MAP) }) {
+                                Text(stringResource(R.string.card_map_copy, Formatter.formatShortFileSize(context, map.size)))
+                            }
+                        }
+                    }
+                    if (card.firmware.isNotEmpty()) {
+                        Text(stringResource(R.string.card_firmware_ready, card.firmware), style = MaterialTheme.typography.bodyMedium)
+                        FilledTonalButton(onClick = { confirmInstall = true }) { Text(stringResource(R.string.card_install)) }
+                    } else {
+                        files.firstOrNull { it.asset == CardAsset.FIRMWARE && it.version != deviceFirmware }?.let { firmware ->
+                            OutlinedButton(onClick = { Radar.sendToCard(CardAsset.FIRMWARE) }) {
+                                Text(stringResource(R.string.card_firmware_copy, firmware.version.orEmpty()))
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { Radar.cardAction(CardAction.EJECT) }) { Text(stringResource(R.string.card_eject)) }
+                        TextButton(onClick = { confirmFormat = true }) { Text(stringResource(R.string.card_format)) }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmFormat) {
+        Confirm(
+            title = stringResource(R.string.card_format_title),
+            text = stringResource(R.string.card_format_explain),
+            action = stringResource(R.string.card_format),
+            onDismiss = { confirmFormat = false },
+            onConfirm = { Radar.cardAction(CardAction.FORMAT) },
+        )
+    }
+    if (confirmInstall) {
+        Confirm(
+            title = stringResource(R.string.card_install_title, card.firmware),
+            text = stringResource(R.string.card_install_explain),
+            action = stringResource(R.string.card_install),
+            onDismiss = { confirmInstall = false },
+            onConfirm = { Radar.cardAction(CardAction.INSTALL) },
+        )
+    }
+    confirmDelete?.let { name ->
+        Confirm(
+            title = stringResource(R.string.card_delete_title, name),
+            text = if (name == CardAsset.MAP.fileName) stringResource(R.string.card_delete_map) else null,
+            action = stringResource(R.string.delete),
+            onDismiss = { confirmDelete = null },
+            onConfirm = { Radar.cardAction(CardAction.DELETE, name) },
+        )
+    }
+}
+
+/** The file going to the card, or how the last one ended. */
+@Composable
+private fun TransferRow(transfer: CardTransfer) {
+    val context = LocalContext.current
+    val what = stringResource(transfer.asset.label)
+    if (transfer.running) {
+        val percent = (transfer.written * 100 / transfer.size.coerceAtLeast(1)).toInt()
+        Text(stringResource(R.string.card_sending, what, percent), style = MaterialTheme.typography.bodyLarge)
+        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+        val written = Formatter.formatShortFileSize(context, transfer.written)
+        val size = Formatter.formatShortFileSize(context, transfer.size)
+        Explain(
+            if (transfer.bytesPerSec > 0) {
+                val minutes = ((transfer.size - transfer.written) / transfer.bytesPerSec + 59) / 60
+                val left = if (minutes <= 1) stringResource(R.string.card_minute) else stringResource(R.string.card_minutes, minutes.toInt())
+                stringResource(R.string.card_sending_left, written, size, left)
+            } else {
+                stringResource(R.string.card_sending_start, written, size)
+            },
+        )
+        OutlinedButton(onClick = { Radar.stopSendingToCard() }) { Text(stringResource(R.string.card_stop)) }
+    } else {
+        Explain(
+            when (transfer.result) {
+                FileStatus.DONE -> stringResource(R.string.card_done, what)
+                FileStatus.BAD_CHECKSUM -> stringResource(R.string.card_failed_checksum)
+                FileStatus.NO_CARD -> stringResource(R.string.card_failed_no_card)
+                FileStatus.CARD_FULL -> stringResource(R.string.card_failed_full)
+                FileStatus.BUSY -> stringResource(R.string.card_failed_busy)
+                FileStatus.CANCELLED -> stringResource(R.string.card_cancelled)
+                else -> stringResource(R.string.card_failed_write)  // a write error, or a name the device refused
+            },
+        )
+    }
+}
+
+/** A size the device gives in MiB, written the way the phone writes sizes. */
+private fun megabytes(context: Context, mb: Long): String = Formatter.formatShortFileSize(context, mb * 1024 * 1024)
+
+@Composable
+private fun Explain(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Confirm(title: String, text: String?, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = text?.let { { Text(it) } },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onConfirm()
+            }) { Text(action) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 // ---------------------------------------------------------- building blocks ----
