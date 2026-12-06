@@ -2,6 +2,7 @@
 // the same services the device uses by itself when it has Wi-Fi.
 package app.pocketradar.data
 
+import android.os.SystemClock
 import app.pocketradar.ble.AircraftReport
 import app.pocketradar.ble.RouteInfo
 import org.json.JSONObject
@@ -10,19 +11,21 @@ import java.net.URL
 import java.util.Locale
 
 object AdsbApi {
-    private const val USER_AGENT = "pocket-radar-android/0.1"
+    private const val USER_AGENT = "pocket-radar-android/0.2"
     private const val MAX_RADIUS_NM = 250
-    private const val FAILURES_BEFORE_SWITCH = 3
 
-    // Both speak the same format. To add a provider, add a line.
+    // All speak the same format. To add a provider, add a line. In order of
+    // preference: adsb.fi (personal, non-commercial use, one request a second at
+    // most), then adsb.lol, which gives an address without a key 500 requests a
+    // day: an hour at one request every 8 seconds, so it is the reserve.
     private val providers = listOf(
-        "https://api.adsb.lol/v2/point/%.4f/%.4f/%d",
         "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d",
+        "https://api.adsb.lol/v2/point/%.4f/%.4f/%d",
     )
-    private var provider = 0
-    private var failures = 0
+    private val choice = ProviderChoice(providers.size)
 
-    private class HttpResult(val status: Int, val body: String)
+    /** [waitSec]: how long the service asked us to stay away, 0 when it did not say. */
+    private class HttpResult(val status: Int, val body: String, val waitSec: Long = 0)
 
     private fun get(url: String): HttpResult? = try {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -33,7 +36,10 @@ object AdsbApi {
             c.setRequestProperty("Accept", "application/json")
             val status = c.responseCode
             val stream = if (status in 200..299) c.inputStream else c.errorStream
-            HttpResult(status, stream?.bufferedReader()?.use { it.readText() } ?: "")
+            val waitSec = ProviderChoice.waitFromHeaders(
+                c.getHeaderField("Retry-After"), c.getHeaderField("X-RateLimit-Reset"), System.currentTimeMillis() / 1000,
+            )
+            HttpResult(status, stream?.bufferedReader()?.use { it.readText() } ?: "", waitSec)
         } finally {
             c.disconnect()
         }
@@ -41,17 +47,18 @@ object AdsbApi {
         null  // no network, timeout, TLS trouble: the caller retries later
     }
 
-    /** Aircraft around a point, or null when the answer could not be obtained. */
+    /**
+     * Aircraft around a point, or null when the answer could not be obtained
+     * (also when every service has asked to be left alone for now).
+     */
     @Synchronized
     fun fetchAircraft(lat: Double, lon: Double, radiusNm: Int): List<AircraftReport>? {
-        val url = String.format(Locale.US, providers[provider], lat, lon, radiusNm.coerceIn(1, MAX_RADIUS_NM))
-        val result = get(url)?.takeIf { it.status == 200 }?.let { runCatching { parseAircraft(it.body) }.getOrNull() }
-        if (result != null) {
-            failures = 0
-        } else if (++failures >= FAILURES_BEFORE_SWITCH) {
-            failures = 0
-            provider = (provider + 1) % providers.size
-        }
+        val p = choice.pick(SystemClock.elapsedRealtime())
+        if (p < 0) return null
+        val url = String.format(Locale.US, providers[p], lat, lon, radiusNm.coerceIn(1, MAX_RADIUS_NM))
+        val answer = get(url)
+        val result = answer?.takeIf { it.status == 200 }?.let { runCatching { parseAircraft(it.body) }.getOrNull() }
+        choice.report(p, answer?.status ?: 0, result != null, answer?.waitSec ?: 0, SystemClock.elapsedRealtime())
         return result
     }
 

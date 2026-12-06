@@ -160,6 +160,12 @@ firmware e app.
 ## Dati e licenze di terzi
 
 - Mappa: [Natural Earth](https://www.naturalearthdata.com/) e [OurAirports](https://ourairports.com/), pubblico dominio.
+  La mappa dettagliata della scheda SD contiene anche i nomi dei centri abitati di
+  [GeoNames](https://www.geonames.org/), con licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Font: Silkscreen, SIL Open Font License 1.1 (`tools/fontgen/OFL.txt`).
-- Posizioni degli aerei: [adsb.lol](https://adsb.lol) (dati ODbL), con [adsb.fi](https://adsb.fi) come riserva; tratte da [adsbdb.com](https://www.adsbdb.com).
+- Posizioni degli aerei: [adsb.fi](https://adsb.fi) (solo per uso personale e non commerciale,
+  al più una richiesta al secondo), con [adsb.lol](https://adsb.lol) (dati ODbL) come riserva:
+  senza chiave adsb.lol concede 500 richieste al giorno, cioè un'ora con una richiesta ogni 8
+  secondi. Chi risponde «troppe richieste» (429) viene lasciato stare per il tempo che chiede
+  (`firmware/components/core/include/pr/providers.h`). Tratte da [adsbdb.com](https://www.adsbdb.com).
   Sono servizi gratuiti gestiti da volontari: il dispositivo chiede i dati solo a schermo acceso.

@@ -209,5 +209,7 @@ dire all'utente «fa da solo» invece di «lo sto cercando».
 
 Il dispositivo usa il proprio Wi-Fi quando funziona, perché al telefono non
 costa nulla; altrimenti chiede gli aerei al telefono accendendo il bit 0 di
-View. Il telefono scarica i dati da `api.adsb.lol/v2/point/{lat}/{lon}/{raggio}`
-e le tratte da `api.adsbdb.com/v0/callsign/{nominativo}`.
+View. Il telefono scarica i dati dagli stessi servizi del dispositivo, con le
+stesse regole (`opendata.adsb.fi`, con `api.adsb.lol` come riserva: vedi
+`firmware/components/core/include/pr/providers.h`) e le tratte da
+`api.adsbdb.com/v0/callsign/{nominativo}`.

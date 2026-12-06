@@ -14,6 +14,7 @@
 #include "pr/geo.h"
 #include "pr/phone_link.h"
 #include "pr/protocol.h"
+#include "pr/providers.h"
 #include "pr/settings.h"
 #include "pr/strings.h"
 #include "pr/traffic.h"
@@ -1350,6 +1351,72 @@ static void testUi() {
     CHECK(ui.queryRadiusKm() > 0);
 }
 
+static void testProviders() {
+    const uint64_t s = 1000;  // one second in milliseconds
+    const uint64_t t0 = 5000 * s;
+    enum { kFi, kLol };
+
+    // The first is asked as long as it answers.
+    ProviderChoice c(2);
+    CHECK(c.count() == 2 && c.pick(t0) == kFi);
+    c.report(kFi, 200, true, 0, t0);
+    CHECK(c.pick(t0) == kFi && c.restingSec(kFi, t0) == 0);
+
+    // Two failures are not enough to leave it; a good answer starts the count again.
+    c.report(kFi, 0, false, 0, t0);
+    c.report(kFi, 503, false, 0, t0 + 8 * s);
+    CHECK(c.pick(t0 + 16 * s) == kFi);
+    c.report(kFi, 200, true, 0, t0 + 16 * s);
+    c.report(kFi, 0, false, 0, t0 + 24 * s);
+    c.report(kFi, 200, false, 0, t0 + 32 * s);  // an answer that was not a list of aircraft
+    CHECK(c.pick(t0 + 40 * s) == kFi);
+    // The third in a row: a minute of rest, the other one meanwhile, then back.
+    c.report(kFi, 404, false, 0, t0 + 40 * s);
+    CHECK(c.pick(t0 + 40 * s) == kLol);
+    CHECK(c.restingSec(kFi, t0 + 40 * s) == 60);
+    CHECK(c.pick(t0 + 99 * s) == kLol);
+    CHECK(c.pick(t0 + 100 * s) == kFi);
+
+    // "Too many requests": left alone for as long as it asks (adsb.lol: until its day starts again).
+    ProviderChoice q(2);
+    q.report(kFi, 429, false, 54412, t0);
+    CHECK(q.pick(t0) == kLol);
+    CHECK(q.restingSec(kFi, t0) == 54412);
+    CHECK(q.pick(t0 + 54411 * s) == kLol);
+    CHECK(q.pick(t0 + 54412 * s) == kFi);
+    // Not said: a quarter of an hour. Never less than ten seconds, never more than a day.
+    q.report(kLol, 429, false, 0, t0);
+    CHECK(q.restingSec(kLol, t0) == 15 * 60);
+    q.report(kLol, 429, false, 2, t0);
+    CHECK(q.restingSec(kLol, t0) == 10);
+    q.report(kLol, 429, false, 10 * 24 * 3600, t0);
+    CHECK(q.restingSec(kLol, t0) == 24 * 3600);
+    // Both resting: nobody is asked; the first to wake up is.
+    CHECK(q.pick(t0 + 1000 * s) == -1);
+    CHECK(q.pick(t0 + 54412 * s) == kFi);
+
+    // Out of range: ignored. At least one service, at most kMax.
+    q.report(7, 429, false, 100, t0);
+    q.report(-1, 0, false, 0, t0);
+    CHECK(ProviderChoice(0).count() == 1 && ProviderChoice(9).count() == ProviderChoice::kMax);
+    CHECK(q.restingSec(7, t0) == 0);
+
+    // What the answer says about waiting.
+    CHECK(waitFromHeaders("120", nullptr, 0) == 120);
+    CHECK(waitFromHeaders(nullptr, "54412", 0) == 54412);
+    CHECK(waitFromHeaders(" 30 ", nullptr, 0) == 30);
+    CHECK(waitFromHeaders(nullptr, "300, 300;w=86400", 0) == 300);
+    CHECK(waitFromHeaders("Wed, 21 Oct 2026 07:28:00 GMT", "300", 0) == 300);  // the date is not read
+    CHECK(waitFromHeaders("90", "300", 0) == 90);                             // Retry-After first
+    CHECK(waitFromHeaders(nullptr, "1796540000", 1796539400) == 600);         // a time in Unix seconds
+    CHECK(waitFromHeaders(nullptr, "1796540000", 0) == 0);                    // ... without a clock
+    CHECK(waitFromHeaders(nullptr, "1796540000", 1796549999) == 0);           // ... already past
+    CHECK(waitFromHeaders("12abc", "x", 0) == 0);
+    CHECK(waitFromHeaders(nullptr, "99999999999", 0) == 0);
+    CHECK(waitFromHeaders(nullptr, nullptr, 0) == 0);
+    CHECK(waitFromHeaders("", "", 0) == 0);
+}
+
 static void testPhoneLink() {
     const uint32_t min = 60 * 1000;
     PhoneNeeds home;  // at home: the Wi-Fi delivers, nothing else asks for the phone
@@ -1473,6 +1540,7 @@ int main() {
     testMapFile();
     testUi();
     testPhoneLink();
+    testProviders();
     testFormat();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

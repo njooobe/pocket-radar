@@ -1,5 +1,7 @@
 // HTTPS GET with a persistent connection and a body buffer in external RAM.
+#include <cstdio>
 #include <cstring>
+#include <strings.h>
 
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
@@ -17,6 +19,13 @@ constexpr size_t kBodyCapSmall = 96 * 1024;   // without PSRAM
 struct HttpEvents {
     static esp_err_t handle(esp_http_client_event_t* e) {
         auto* self = static_cast<HttpSession*>(e->user_data);
+        if (e->event_id == HTTP_EVENT_ON_HEADER && e->header_key && e->header_value) {
+            if (!strcasecmp(e->header_key, "Retry-After")) {
+                snprintf(self->retryAfter_, sizeof self->retryAfter_, "%s", e->header_value);
+            } else if (!strcasecmp(e->header_key, "X-RateLimit-Reset")) {
+                snprintf(self->rateLimitReset_, sizeof self->rateLimitReset_, "%s", e->header_value);
+            }
+        }
         if (e->event_id == HTTP_EVENT_ON_DATA && e->data_len > 0) {
             if (self->len_ + size_t(e->data_len) + 1 > self->cap_) {
                 self->overflow_ = true;
@@ -73,6 +82,7 @@ int HttpSession::get(const char* url, const char*& body, size_t& len) {
         }
         len_ = 0;
         overflow_ = false;
+        retryAfter_[0] = rateLimitReset_[0] = 0;
         auto h = static_cast<esp_http_client_handle_t>(client_);
         const esp_err_t err = esp_http_client_perform(h);
         if (err == ESP_OK) {

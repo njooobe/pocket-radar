@@ -30,7 +30,7 @@ const char kHelp[] =
     "  wifi list | add <rete> <password> | del <rete> | clear\n"
     "  place <lat> <lon> [nome]    imposta il primo luogo\n"
     "  zoom <0..5>\n"
-    "  set <brightness|timeout|refresh|units|filter> <valore>\n"
+    "  set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place> <valore>\n"
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget | off | on       dimentica i telefoni abbinati; spegne o riaccende il Bluetooth\n"
@@ -39,6 +39,7 @@ const char kHelp[] =
     "  ble pace <ms>               ogni quanto si sente il telefono quando non porta dati (prova)\n"
     "  try fast|wifisleep|wifi|away on|off   prove: processore sempre veloce, Wi-Fi che dorme di più,\n"
     "                              Wi-Fi spento (wifi off), come fuori casa (away on: cerca le reti e non le trova)\n"
+    "  try adsb.fi|adsb.lol off|on un servizio degli aerei spento per prova: non risponde\n"
     "  power tasks [secondi]       chi tiene sveglio il processore\n"
     "  power [raw|test secondi]    quanto dorme il processore e stima del consumo; prova di sonno\n"
     "  sd [ls|log [righe]|free|mount|eject]  la scheda SD: stato, file, registro, spazio\n"
@@ -170,6 +171,21 @@ void printStatus() {
            sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "", unsigned(blePackets), unsigned(bleBytes));
     printf("aerei         %d%s, dati di %u s fa\n", st.traffic.count(), st.hasData ? "" : " (nessun dato)",
            st.hasData ? unsigned((nowMs() - st.lastDataMs) / 1000) : 0u);
+    {
+        net::ServiceInfo services[4];
+        const int n = net::adsbServices(services, 4);
+        printf("servizi      ");
+        for (int i = 0; i < n; ++i) {
+            const net::ServiceInfo& s = services[i];
+            const unsigned min = unsigned((s.restingSec + 59) / 60);
+            char why[48] = "";
+            if (s.pretendDown) snprintf(why, sizeof why, " (spento per prova)");
+            else if (s.restingSec >= 3600) snprintf(why, sizeof why, " (lasciato stare ancora %u h %02u min)", min / 60, min % 60);
+            else if (s.restingSec) snprintf(why, sizeof why, " (lasciato stare ancora %u s)", unsigned(s.restingSec));
+            printf("%s %s%s%s", i ? "," : "", s.name, s.inUse ? " in uso" : "", why);
+        }
+        printf("\n");
+    }
     printf("vista         %.4f %.4f zoom %d (%g km), raggio %.0f km\n", c.lat, c.lon, st.settings.zoom,
            double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
     printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
@@ -455,7 +471,8 @@ void run(int argc, char** argv) {
         else if (!strcmp(argv[1], "wifisleep")) net::wifiPowerSave(on);
         else if (!strcmp(argv[1], "wifi")) net::wifiPause(!on);
         else if (!strcmp(argv[1], "away")) net::wifiPretendAway(on);  // as away from home: scans, finds nothing
-        else printf("try fast|wifisleep|wifi|away on|off\n");
+        else if (net::adsbPretendDown(argv[1], !on)) {}                // an aircraft service that does not answer
+        else printf("try fast|wifisleep|wifi|away|adsb.fi|adsb.lol on|off\n");
         printf("ok\n");
     } else if (!strcmp(cmd, "sound")) {
         const char* which = argc >= 2 ? argv[1] : "start";

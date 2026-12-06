@@ -50,8 +50,21 @@ struct TrafficItem {
 };
 
 // Aircraft within `radiusNm` of `center`, from the open ADS-B services.
-// Returns false on a network or format error (and leaves `out` empty).
+// Returns false on a network or format error, or when every service has asked
+// us to wait (and leaves `out` empty). Which service is asked: pr/providers.h.
 bool fetchTraffic(const pr::LatLon& center, int radiusNm, std::vector<TrafficItem>& out);
+
+// The aircraft services, in order of preference, for the console.
+struct ServiceInfo {
+    const char* name;
+    uint32_t restingSec;  // how long it is left alone still; 0 = it can be asked
+    bool pretendDown;     // switched off for a test
+    bool inUse;           // the one asked last
+};
+int adsbServices(ServiceInfo* out, int cap);
+// For tests: a service switched off answers nothing, as if it were down.
+// Returns false when there is no service by that name.
+bool adsbPretendDown(const char* name, bool down);
 // Route of a flight by callsign. Returns false only when the lookup could not
 // be done; an unknown callsign is a successful answer with state NotFound.
 bool fetchRoute(const char* callsign, pr::Route& out);
@@ -65,6 +78,10 @@ public:
     ~HttpSession();
     // Returns the HTTP status (0 on transport errors). The body is NUL-terminated.
     int get(const char* url, const char*& body, size_t& len);
+    // Two headers of the last answer, "" when it had none: how long to wait
+    // before asking again, after a 429.
+    const char* retryAfter() const { return retryAfter_; }
+    const char* rateLimitReset() const { return rateLimitReset_; }
 
 private:
     void close();
@@ -73,6 +90,8 @@ private:
     size_t wanted_;
     size_t cap_ = 0, len_ = 0;
     bool overflow_ = false;
+    char retryAfter_[16] = "";
+    char rateLimitReset_[16] = "";
     friend struct HttpEvents;
 };
 

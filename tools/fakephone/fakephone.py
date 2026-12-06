@@ -25,6 +25,7 @@ import re
 import struct
 import sys
 import time
+import urllib.error
 import urllib.request
 
 from bleak import BleakClient, BleakScanner
@@ -163,33 +164,65 @@ def config_set(args) -> bytes | None:
 
 # ------------------------------------------------------------- internet ------
 
+def wait_from_headers(retry_after: str | None, reset: str | None) -> int:
+    """Quanto aspettare secondo la risposta (come pr::waitFromHeaders): 0 se non lo dice."""
+    for text in (retry_after, reset):
+        m = re.match(r"\s*(\d{1,10})\s*(?:[,;]|$)", text or "")
+        if m:
+            v = int(m.group(1))
+            if v >= 1_000_000_000:  # un istante in secondi Unix
+                v = max(0, v - int(time.time()))
+            if 0 < v <= 0xFFFFFFFF:
+                return v
+    return 0
+
+
 def http_json(url: str):
-    req = urllib.request.Request(url, headers={"User-Agent": "pocket-radar-fakephone/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "pocket-radar-fakephone/0.2"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.load(r)
-    except Exception as e:  # rete assente, 404, risposta non valida
-        return {"_error": str(e)}
+    except urllib.error.HTTPError as e:
+        return {"_error": str(e), "_status": e.code,
+                "_wait": wait_from_headers(e.headers.get("Retry-After"), e.headers.get("X-RateLimit-Reset"))}
+    except Exception as e:  # rete assente, risposta non valida
+        return {"_error": str(e), "_status": 0, "_wait": 0}
 
 
-# Gli stessi due servizi del firmware e dell'app, nello stesso ordine: quando
-# uno rifiuta (di solito 429, troppe richieste) si passa all'altro e ci si resta.
+# Gli stessi servizi del firmware e dell'app, nello stesso ordine e con le stesse
+# regole (firmware/components/core/include/pr/providers.h): si chiede al primo
+# che non è a riposo. Chi risponde 429 resta a riposo quanto chiede (un quarto
+# d'ora se non lo dice, al più un giorno); chi sbaglia tre volte di fila, un minuto.
 PROVIDERS = [
-    ("adsb.lol", "https://api.adsb.lol/v2/point/{lat:.4f}/{lon:.4f}/{nm}"),
     ("adsb.fi", "https://opendata.adsb.fi/api/v3/lat/{lat:.4f}/lon/{lon:.4f}/dist/{nm}"),
+    ("adsb.lol", "https://api.adsb.lol/v2/point/{lat:.4f}/{lon:.4f}/{nm}"),
 ]
-provider = 0
+rest_until = [0.0] * len(PROVIDERS)
+failures = [0] * len(PROVIDERS)
 
 
 def fetch_aircraft(lat: float, lon: float, radius_nm: int) -> list[dict] | None:
-    global provider
-    for _ in PROVIDERS:
-        name, url = PROVIDERS[provider]
-        data = http_json(url.format(lat=lat, lon=lon, nm=min(max(radius_nm, 1), 250)))
-        if "_error" not in data:
-            return data.get("ac") or data.get("aircraft") or []
-        log(f"aerei non scaricati da {name}:", data["_error"])
-        provider = (provider + 1) % len(PROVIDERS)
+    now = time.monotonic()
+    p = next((i for i in range(len(PROVIDERS)) if now >= rest_until[i]), None)
+    if p is None:
+        return None  # tutti chiedono di aspettare
+    name, url = PROVIDERS[p]
+    data = http_json(url.format(lat=lat, lon=lon, nm=min(max(radius_nm, 1), 250)))
+    if "_error" not in data and ("ac" in data or "aircraft" in data):
+        failures[p] = 0
+        return data.get("ac") or data.get("aircraft") or []
+    if data.get("_status") == 429:
+        wait = min(max(data.get("_wait") or 15 * 60, 10), 24 * 3600)
+        rest_until[p] = now + wait
+        failures[p] = 0
+        log(f"{name}: troppe richieste, lo lascio stare per {wait // 60} minuti")
+    else:
+        log(f"aerei non scaricati da {name}:", data.get("_error", "risposta senza elenco di aerei"))
+        failures[p] += 1
+        if failures[p] >= 3:
+            failures[p] = 0
+            rest_until[p] = now + 60
+            log(f"{name}: tre errori di fila, lo lascio stare per un minuto")
     return None
 
 

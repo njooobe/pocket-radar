@@ -2,6 +2,7 @@ package app.pocketradar
 
 import app.pocketradar.data.AdsbApi
 import app.pocketradar.data.PosixTimeZone
+import app.pocketradar.data.ProviderChoice
 import app.pocketradar.ui.parseCoordinate
 import app.pocketradar.ui.placeName
 import org.junit.Assert.assertEquals
@@ -14,6 +15,63 @@ import java.time.Instant
 import java.time.ZoneId
 
 class DataTest {
+    /** The same cases as testProviders() in the firmware's tests. */
+    @Test
+    fun providerChoice() {
+        val s = 1000L
+        val t0 = 5000 * s
+        val fi = 0
+        val lol = 1
+
+        val c = ProviderChoice(2)
+        assertEquals(fi, c.pick(t0))
+        c.report(fi, 0, false, 0, t0)
+        c.report(fi, 503, false, 0, t0 + 8 * s)
+        assertEquals(fi, c.pick(t0 + 16 * s))       // two failures are not enough
+        c.report(fi, 200, true, 0, t0 + 16 * s)     // a good answer starts the count again
+        c.report(fi, 0, false, 0, t0 + 24 * s)
+        c.report(fi, 200, false, 0, t0 + 32 * s)    // not a list of aircraft
+        c.report(fi, 404, false, 0, t0 + 40 * s)    // the third in a row: a minute of rest
+        assertEquals(lol, c.pick(t0 + 40 * s))
+        assertEquals(60, c.restingSec(fi, t0 + 40 * s))
+        assertEquals(lol, c.pick(t0 + 99 * s))
+        assertEquals(fi, c.pick(t0 + 100 * s))
+
+        val q = ProviderChoice(2)
+        q.report(fi, 429, false, 54412, t0)         // as long as it asks
+        assertEquals(lol, q.pick(t0))
+        assertEquals(54412, q.restingSec(fi, t0))
+        assertEquals(lol, q.pick(t0 + 54411 * s))
+        assertEquals(fi, q.pick(t0 + 54412 * s))
+        q.report(lol, 429, false, 0, t0)
+        assertEquals(15 * 60L, q.restingSec(lol, t0))
+        q.report(lol, 429, false, 2, t0)
+        assertEquals(10, q.restingSec(lol, t0))
+        q.report(lol, 429, false, 10 * 24 * 3600L, t0)
+        assertEquals(24 * 3600L, q.restingSec(lol, t0))
+        assertEquals(-1, q.pick(t0 + 1000 * s))     // both resting: nobody is asked
+        assertEquals(fi, q.pick(t0 + 54412 * s))
+        q.report(7, 429, false, 100, t0)            // out of range: ignored
+        assertEquals(0, q.restingSec(7, t0))
+        assertEquals(1, ProviderChoice(0).count)
+        assertEquals(ProviderChoice.MAX, ProviderChoice(9).count)
+
+        val w = ProviderChoice.Companion
+        assertEquals(120, w.waitFromHeaders("120", null, 0))
+        assertEquals(54412, w.waitFromHeaders(null, "54412", 0))
+        assertEquals(30, w.waitFromHeaders(" 30 ", null, 0))
+        assertEquals(300, w.waitFromHeaders(null, "300, 300;w=86400", 0))
+        assertEquals(300, w.waitFromHeaders("Wed, 21 Oct 2026 07:28:00 GMT", "300", 0))
+        assertEquals(90, w.waitFromHeaders("90", "300", 0))
+        assertEquals(600, w.waitFromHeaders(null, "1796540000", 1796539400))
+        assertEquals(0, w.waitFromHeaders(null, "1796540000", 0))
+        assertEquals(0, w.waitFromHeaders(null, "1796540000", 1796549999))
+        assertEquals(0, w.waitFromHeaders("12abc", "x", 0))
+        assertEquals(0, w.waitFromHeaders(null, "99999999999", 0))
+        assertEquals(0, w.waitFromHeaders(null, null, 0))
+        assertEquals(0, w.waitFromHeaders("", "", 0))
+    }
+
     private val winter = Instant.parse("2026-01-15T12:00:00Z")
 
     @Test

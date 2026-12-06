@@ -12,7 +12,7 @@
         └───────┬────────┘  posizione         └─────────────────────┘
                 │ Wi-Fi (quando c'è una rete conosciuta)
                 ▼
-     adsb.lol / adsb.fi (aerei), adsbdb.com (tratte)
+     adsb.fi / adsb.lol (aerei), adsbdb.com (tratte)
 ```
 
 Il dispositivo sa fare tutto da solo: scarica gli aerei, disegna la mappa che
