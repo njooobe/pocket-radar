@@ -28,6 +28,6 @@ menu "Pocket Radar: application"
             Only to try the return to the previous firmware: this firmware
             stops before declaring itself good, as a faulty one would.
             Installed from the SD card, the restart must bring back the one
-            before. See docs/scheda-sd.md.
+            before. See docs/sd-card.md.
 
 endmenu

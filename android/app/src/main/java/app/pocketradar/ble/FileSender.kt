@@ -1,5 +1,5 @@
 // Sends a file to the device's SD card: the phone's side of FileBegin,
-// FileData and FileState (protocol/ble-protocol.md, "File per la scheda").
+// FileData and FileState (protocol/ble-protocol.md, "Files for the card").
 //
 // Only the bookkeeping: the caller sends the messages this class gives and
 // passes on every FileState the device sends. The device writes what follows

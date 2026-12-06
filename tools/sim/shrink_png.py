@@ -9,7 +9,9 @@ The simulator writes uncompressed PNGs (it depends on no library): a screen
 weighs 250 KB, the sheet with every screen 14 MB. They have few colours: with a
 palette and compression they come down to a few KB.
 
-    tools/sim/shrink_png.py docs/img/lcd-*.png docs/img/schermate.png
+    tools/sim/shrink_png.py out/screens.png
+
+tools/dev/doc_images.py runs it on every picture it makes for docs/img.
 """
 import os
 import sys

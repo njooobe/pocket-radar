@@ -1,5 +1,7 @@
 # Consumi e batteria
 
+[English](power.md) · **Italiano**
+
 **Sono stime, non misure di corrente.** Il firmware misura per quanta parte del
 tempo il chip dorme, a che velocità lavora e per quanto restano sveglie le
 radio; i milliampere escono moltiplicando quelle quote per i valori tipici del
@@ -93,7 +95,7 @@ le ripetizioni costano qualcosa in più.
 
 Oggi il pin LED del display è collegato fisso a 3V3: **la luce resta accesa
 anche con il display a riposo e a dispositivo spento**. Con il transistor sul
-GPIO 7 (vedi [hardware/wiring.md](../hardware/wiring.md)) il riposo e lo
+GPIO 7 (vedi [hardware/wiring.it.md](../hardware/wiring.it.md)) il riposo e lo
 spegnimento la tolgono davvero, la luminosità al 70% dimezza il suo consumo
 e la luce abbassata lo porta a un quarto: è la modifica che conta di più.
 La corrente segue il quadrato della luminosità scelta, perché l'occhio non è

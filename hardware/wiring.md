@@ -1,188 +1,193 @@
-# Collegamenti
+# Wiring
 
-Scheda: ESP32-S3 con 16 MB di flash e 8 MB di PSRAM (modulo N16R8).
-Display: TFT SPI da 1,8" 128×160 «v1.1» (controller ST7735S), con lo slot SD sul retro.
+**English** · [Italiano](wiring.it.md)
 
-I numeri sono i GPIO dell'ESP32-S3. Si possono cambiare tutti senza toccare il
-codice: `idf.py menuconfig` → *Pocket Radar: scheda*.
+Board: ESP32-S3 with 16 MB of flash and 8 MB of PSRAM (N16R8 module).
+Display: 1.8" 128×160 SPI TFT "v1.1" (ST7735S controller), with the SD slot on
+the back.
+
+The numbers are the ESP32-S3's GPIOs. All of them can be changed without
+touching the code: `idf.py menuconfig` → *Pocket Radar: board*.
 
 ## Display
 
-| Pin del display | ESP32-S3 | Note |
+| Display pin | ESP32-S3 | Notes |
 |---|---|---|
-| VCC | 3V3 | vedi sotto |
+| VCC | 3V3 | see below |
 | GND | GND | |
 | CS | GPIO 10 | |
 | RESET | GPIO 8 | |
-| A0 (o DC) | GPIO 9 | |
+| A0 (or DC) | GPIO 9 | |
 | SDA | GPIO 11 | |
 | SCK | GPIO 12 | |
-| LED | 3V3 | retroilluminazione sempre accesa; per regolarla vedi sotto |
+| LED | 3V3 | backlight always on; to adjust it see below |
 
-**VCC e LED vanno tutti e due a 3V3.** Il modulo ha un proprio regolatore e
-accetterebbe anche 5 V su VCC, ma su molte schede ESP32-S3 il pin 5V non porta
-fuori la tensione della USB (serve un ponticello a saldare, spesso marcato
-IN-OUT): il controller resta alimentato a metà attraverso i fili dei segnali,
-risponde ai comandi e l'immagine esce **sbiadita, quasi bianca**. A 3V3 funziona
-sempre. Se sulla scheda un solo pin 3V3 dà tensione (è capitato), unisci i due
-fili in una fila della breadboard.
+**VCC and LED both go to 3V3.** The module has its own regulator and would
+also take 5 V on VCC, but on many ESP32-S3 boards the 5V pin does not bring out
+the USB voltage (it needs a solder bridge, often marked IN-OUT): the controller
+stays half powered through the signal wires, answers commands, and the picture
+comes out **washed out, almost white**. At 3V3 it always works. If only one
+3V3 pin of the board gives voltage (it happened), join the two wires in one row
+of the breadboard.
 
-Fili corti (meno di 15 cm). La frequenza SPI è 10 MHz, adatta ai fili volanti
-di una breadboard; si cambia nel menuconfig.
+Short wires (under 15 cm). The SPI clock is 10 MHz, suited to the flying wires
+of a breadboard; it is changed in menuconfig.
 
-### Luminosità regolabile (facoltativo)
+### Adjustable brightness (optional)
 
-Il firmware genera già il segnale PWM sul **GPIO 7**. La retroilluminazione
-assorbe più di quanto convenga chiedere a un pin, quindi serve un transistor
-tra 3V3 e il pin LED: un PNP (es. BC327) con l'emettitore a 3V3, il collettore
-al pin LED e la base al GPIO 7 attraverso 1 kΩ; in più 10 kΩ tra base e 3V3,
-così la luce resta spenta quando il pin non è comandato. Va bene anche un
-MOSFET a canale P collegato allo stesso modo.
+The firmware already makes the PWM signal on **GPIO 7**. The backlight draws
+more than a pin should be asked for, so a transistor is needed between 3V3 and
+the LED pin: a PNP (e.g. BC327) with the emitter on 3V3, the collector on the
+LED pin and the base on GPIO 7 through 1 kΩ; plus 10 kΩ between base and 3V3,
+so that the light stays off while the pin is not driven. A P-channel MOSFET
+wired the same way is fine too.
 
-Con questo schema il segnale è invertito: attiva *Retroilluminazione accesa
-con il pin basso* nel menuconfig. Finché il pin LED resta su 3V3, la voce
-*Schermo* del menu cambia solo il valore salvato, e lo stesso vale per
-*Attenua* (la luce che si abbassa da sola dopo un po' senza tasti) e per il
-riposo del display: il firmware li comanda, ma la luce resta accesa.
+With this circuit the signal is inverted: turn on *Backlight on when the pin is
+low* in menuconfig. While the LED pin stays on 3V3, the menu's *Screen* item
+only changes the saved value, and the same goes for *Dim* (the light that dims
+by itself after a while without keys) and for the display resting: the
+firmware drives them, but the light stays on.
 
-## Tasti
+## Keys
 
-Tre pulsanti normalmente aperti, ciascuno tra il GPIO e GND. Le resistenze di
-pull-up sono quelle interne: non serve altro.
+Three normally open push buttons, each between its GPIO and GND. The pull-up
+resistors are the internal ones: nothing else is needed.
 
-| Tasto | ESP32-S3 |
+| Key | ESP32-S3 |
 |---|---|
-| ◀ sinistra | GPIO 15 |
-| ● centrale | GPIO 5 |
-| ▶ destra | GPIO 6 |
+| ◀ left | GPIO 15 |
+| ● middle | GPIO 5 |
+| ▶ right | GPIO 6 |
 
-Il tasto centrale sveglia anche il dispositivo dallo spegnimento.
+The middle key also wakes the device when it is switched off.
 
-Per controllare i fili: `tools/dev/radarctl.py buttons 20` dice in che stato è
-ogni linea e conta i contatti che vede mentre premi. Il tasto sinistro stava
-sul GPIO 4, accanto agli altri: sulla scheda in uso quel pin del connettore non
-arriva al chip (come uno dei due pin 3V3), quindi è passato al 15.
+To check the wires: `tools/dev/radarctl.py buttons 20` gives the state of
+each line and counts the contacts it sees while you press. The left key used
+to be on GPIO 4, next to the others: on the board in use that pin of the header
+does not reach the chip (like one of the two 3V3 pins), so it moved to 15.
 
-## Scheda SD
+## SD card
 
-Lo slot è sul retro del display e ha i suoi quattro pin, sul lato corto opposto
-a quelli del display (vanno saldati). Due fili vanno sugli stessi GPIO del
-display, due sono suoi:
+The slot is on the back of the display and has its own four pins, on the short
+side opposite the display's (they have to be soldered). Two wires go to the
+same GPIOs as the display, two are its own:
 
-| Pin del display | ESP32-S3 | Note |
+| Display pin | ESP32-S3 | Notes |
 |---|---|---|
-| SD_SCK | GPIO 12 | insieme a SCK |
-| SD_MOSI | GPIO 11 | insieme a SDA |
+| SD_SCK | GPIO 12 | together with SCK |
+| SD_MOSI | GPIO 11 | together with SDA |
 | SD_MISO | GPIO 13 | |
 | SD_CS | GPIO 14 | |
 
-La scheda deve essere formattata **FAT32** (quelle fino a 32 GB lo sono già;
-exFAT non viene letto). Il dispositivo funziona uguale anche senza: sulla scheda
-stanno le cose in più, tutte nella cartella `pocket-radar/` (vedi
-[docs/scheda-sd.md](../docs/scheda-sd.md)).
+The card must be formatted **FAT32** (those up to 32 GB already are; exFAT is
+not read). The device works just as well without it: the card holds the
+extras, all in the `pocket-radar/` folder (see
+[docs/sd-card.md](../docs/sd-card.md)).
 
-Per controllare: `tools/dev/radarctl.py sd` dice se la scheda risponde, quanto è
-grande e da dove viene la mappa in uso. Se risponde `assente (… FF …)` nessuno
-parla sul filo SD_MISO: controlla i quattro fili. `01` vuol dire che la scheda
-c'è e ha risposto.
+To check: `tools/dev/radarctl.py sd` tells whether the card answers, how big it
+is and where the map in use comes from. If it says `none (… FF …)` nobody talks
+on the SD_MISO wire: check the four wires. `01` means the card is there and
+answered.
 
-## Altoparlante (facoltativo)
+## Speaker (optional)
 
-L'ESP32-S3 non ha un'uscita audio analogica: serve un piccolo amplificatore
-**digitale I2S**. Il più comune è il **MAX98357A** (una schedina da 3 W con
-sette pin), con un altoparlante da **4 o 8 Ω, 1–3 W** (va bene uno da 28 o
-40 mm). Non vanno bene gli amplificatori analogici come il PAM8403: vogliono un
-segnale che questa scheda non produce.
+The ESP32-S3 has no analog audio output: it needs a small **I2S digital**
+amplifier. The most common is the **MAX98357A** (a 3 W board with seven pins),
+with a **4 or 8 Ω, 1–3 W** speaker (a 28 or 40 mm one is fine). Analog
+amplifiers such as the PAM8403 will not do: they want a signal this board does
+not produce.
 
-| Pin del MAX98357A | ESP32-S3 | Note |
+| MAX98357A pin | ESP32-S3 | Notes |
 |---|---|---|
-| VIN | 3V3 | funziona da 2,5 a 5,5 V: a 5 V suona più forte, a 3,3 V basta per gli avvisi |
+| VIN | 3V3 | works from 2.5 to 5.5 V: at 5 V it is louder, at 3.3 V it is enough for the alerts |
 | GND | GND | |
 | BCLK | GPIO 16 | |
 | LRC | GPIO 17 | |
 | DIN | GPIO 18 | |
-| SD | GPIO 21 | spegne l'amplificatore tra un suono e l'altro; senza questo filo resta sempre acceso (2 mA) |
-| GAIN | libero | 9 dB; a GND 12 dB, a VIN 6 dB |
+| SD | GPIO 21 | switches the amplifier off between sounds; without this wire it stays always on (2 mA) |
+| GAIN | free | 9 dB; to GND 12 dB, to VIN 6 dB |
 
-I due morsetti dell'altoparlante vanno all'uscita della schedina, mai a GND.
-Il firmware è già pronto: suona all'accensione, quando un aereo passa entro
-5 km e quando un aereo dichiara un'emergenza (codici 7500, 7600, 7700). Il
-volume si regola dal menu (*Suono*) e dall'app; per provarlo:
+The speaker's two terminals go to the board's output, never to GND. The
+firmware is ready: it plays at power-on, when an aircraft passes within 5 km
+and when an aircraft declares an emergency (codes 7500, 7600, 7700). The volume
+is set from the menu (*Sound*) and from the app; to try it:
 `tools/dev/radarctl.py sound`.
 
-## Batteria
+## Battery
 
-| Funzione | ESP32-S3 | Note |
+| Function | ESP32-S3 | Notes |
 |---|---|---|
-| Misura della batteria | GPIO 1 | partitore con due resistenze uguali (es. 100 kΩ + 100 kΩ) tra il positivo della batteria e GND, il punto di mezzo al GPIO 1; si attiva nel menuconfig |
+| Battery measurement | GPIO 1 | a divider of two equal resistors (e.g. 100 kΩ + 100 kΩ) between the battery's positive and GND, the middle point to GPIO 1; turned on in menuconfig |
 
-Quale batteria, quanto dura e come collegarla: [docs/consumi.md](../docs/consumi.md).
+Which battery, how long it lasts and how to wire it:
+[docs/power.md](../docs/power.md).
 
-Non usare i GPIO 35–37 (sono della PSRAM), 19–20 (USB), 0, 3, 45 e 46 (avvio).
+Do not use GPIOs 35–37 (they belong to the PSRAM), 19–20 (USB), 0, 3, 45 and
+46 (boot).
 
-## Prima accensione
+## First power-on
 
 ```sh
 cd firmware
 idf.py -p /dev/ttyACM0 flash          # firmware
-idf.py -p /dev/ttyACM0 basemap-flash  # mappa (una volta sola, dopo tools/basemap/build_basemap.py)
+idf.py -p /dev/ttyACM0 basemap-flash  # the map (once, after tools/basemap/build_basemap.py)
 ```
 
-Poi, dal PC, con la scheda collegata via USB:
+Then, from the computer, with the board on USB:
 
 ```sh
-tools/dev/radarctl.py wifi add "nome rete" "password"   # oppure dall'app Android
-tools/dev/radarctl.py lcd test                           # immagine di prova
+tools/dev/radarctl.py wifi add "network name" "password"   # or from the Android app
+tools/dev/radarctl.py lcd test                              # test picture
 ```
 
-### Se il display resta spento
+### If the display stays dark
 
-Il display ha due circuiti indipendenti: il **controller**, che riceve
-l'immagine, e la **retroilluminazione**, che la rende visibile ed è alimentata
-solo dal pin LED. Il firmware sa interrogare il primo:
+The display has two independent circuits: the **controller**, which receives
+the picture, and the **backlight**, which makes it visible and is powered only
+by the LED pin. The firmware can question the first:
 
 ```sh
 tools/dev/radarctl.py lcd probe
 ```
 
-| Risposta | Significato | Cosa controllare |
+| Answer | Meaning | What to check |
 |---|---|---|
-| `risponde (id 7C 89 F0, stato 08 -> 98)` | il controller è alimentato, collegato e ubbidisce | se lo schermo è buio manca solo la luce: il filo **LED → 3V3** |
-| `risponde ma non esegue i comandi` | sente la linea dati ma non i comandi | CS, A0, RESET |
-| `NON risponde` | il controller non è raggiunto | VCC, GND, CS, SCK, SDA |
-| `linea A0  NON funziona` | i parametri dei comandi non passano | il filo A0 |
-| `via SPI  l'inizializzazione NON arriva` | a piena velocità i dati si rovinano | fili più corti, o frequenza SPI più bassa |
+| `answers (id 7C 89 F0, status 08 -> 98)` | the controller is powered, connected and obeys | if the screen is dark only the light is missing: the **LED → 3V3** wire |
+| `answers but does not obey` | it hears the data line but not the commands | CS, A0, RESET |
+| `does NOT answer` | the controller is not reached | VCC, GND, CS, SCK, SDA |
+| `A0 line     does NOT work` | the commands' parameters do not get through | the A0 wire |
+| `over SPI    the setup does NOT get through` | at full speed the data get spoiled | shorter wires, or a lower SPI clock |
 
-Se tutto risulta a posto ma l'immagine è sbagliata, `lcd peek` rilegge dalla
-memoria del pannello alcuni pixel dell'immagine di prova e li mette accanto a
-quelli inviati. Se coincidono (rosso `F8 00 00`, verde `00 FC 00`, blu
-`00 00 F8`; la risposta arriva spostata di un bit) i dati sono giusti e il
-difetto è elettrico: un'immagine **sbiadita, quasi bianca** è il segno di
-un'alimentazione insufficiente sul pin VCC (sposta VCC da 5V a 3V3).
+If everything looks fine but the picture is wrong, `lcd peek` reads back a few
+pixels of the test picture from the panel's memory and puts them next to the
+ones sent. If they match (red `F8 00 00`, green `00 FC 00`, blue `00 00 F8`;
+the answer comes shifted by one bit) the data are right and the fault is
+electrical: a **washed-out, almost white** picture is the sign of too little
+power on the VCC pin (move VCC from 5V to 3V3).
 
-Per la retroilluminazione: illumina lo schermo di lato con una torcia; se si
-intravede l'immagine, il pannello funziona e manca solo la tensione sul pin
-LED. Il pin è all'estremità del connettore, quella che più facilmente resta
-fuori da una fila della breadboard o fa cattivo contatto se il connettore del
-display non è saldato. Mai collegarlo a 5V.
+For the backlight: light the screen from the side with a torch; if the picture
+can be glimpsed, the panel works and only the voltage on the LED pin is
+missing. The pin is at the end of the header, the one that most easily ends up
+outside a row of the breadboard or makes poor contact when the display's
+header is not soldered. Never connect it to 5V.
 
-`lcd probe` ripete anche l'inizializzazione: usalo dopo aver spostato un filo,
-senza riavviare. Lo stesso esito compare nella riga `pannello` di `status`.
+`lcd probe` also repeats the setup: use it after moving a wire, without
+restarting. The same result shows on the `panel` line of `status`.
 
-### Regolare il pannello
+### Tuning the panel
 
-I display ST7735 «uguali» differiscono per piccoli dettagli. L'immagine di
-prova mostra, dall'alto, quattro fasce **rossa, verde, blu e bianca**, poi una
-sfumatura dal nero (a sinistra) al bianco; tutto intorno una cornice bianca
-larga un pixel e, nell'angolo in alto a sinistra, una piccola freccia nera.
+ST7735 displays that look "the same" differ in small details. From the top, the
+test picture shows four bands, **red, green, blue and white**, then a gradient
+from black (left) to white; all around, a one-pixel white frame and, in the top
+left corner, a small black arrow.
 
-| Cosa vedi | Comando |
+| What you see | Command |
 |---|---|
-| La prima fascia è blu invece che rossa | `lcd bgr` (per tornare indietro: `lcd rgb`) |
-| I colori sono in negativo | `lcd invert` |
-| L'immagine è capovolta | `lcd flip` |
-| La cornice manca su un lato, o c'è una riga di pixel casuali | `lcd offset 2 1` (prova anche `1 2`, `2 3`) |
+| The first band is blue instead of red | `lcd bgr` (to go back: `lcd rgb`) |
+| The colors are inverted | `lcd invert` |
+| The picture is upside down | `lcd flip` |
+| The frame is missing on one side, or there is a row of random pixels | `lcd offset 2 1` (try also `1 2`, `2 3`) |
 
-Quando è tutto giusto: `lcd save` (resta memorizzato) e di nuovo `lcd test`
-per tornare al radar. I comandi si danno con `tools/dev/radarctl.py`, per
-esempio `tools/dev/radarctl.py lcd offset 2 1`.
+When everything is right: `lcd save` (it is remembered) and `lcd test` again
+to go back to the radar. The commands are given with `tools/dev/radarctl.py`,
+for example `tools/dev/radarctl.py lcd offset 2 1`.

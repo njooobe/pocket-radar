@@ -371,7 +371,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     }
 
     // ------------------------------------------------------- card files ----
-    // The rules are in protocol/ble-protocol.md, "File per la scheda"; FileSender
+    // The rules are in protocol/ble-protocol.md, "Files for the card"; FileSender
     // keeps the accounts. A file survives a dropped link: on the next connection
     // it is announced again and goes on from where the device got.
 

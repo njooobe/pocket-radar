@@ -11,6 +11,9 @@
 //   --lat N --lon N  centre of the view (default: first place in the settings)
 //   --zoom N         0 (widest) .. 5
 //   --keys L,R,O,H   keys pressed before the shot (H = long press of OK)
+//   --scene ID       one of the contact sheet's scenes (zoom, keys and state):
+//                    zoom0..zoom5, select, detail, menu, info, card, pairing,
+//                    nolink, emergency... (an unknown ID lists them all)
 //   --link wifi|phone|none
 //   --lang en|it     language of the interface (default en)
 //   --advance SEC    dead-reckon the traffic forward before drawing
@@ -85,7 +88,7 @@ void blit(std::vector<uint8_t>& rgb, int imgW, const Frame& f, int ox, int oy, i
 }
 
 struct Options {
-    std::string map, traffic, out, sheet, keys, link = "wifi";
+    std::string map, traffic, out, sheet, keys, scene, link = "wifi";
     Language language = Language::English;
     double lat = 0, lon = 0;
     bool hasCenter = false;
@@ -151,7 +154,7 @@ struct World {
         status.mapOnCard = map.ok() && mapFile != nullptr;  // read the way the device reads the card
         status.cardMb = 3780;  // a 4 GB card, nearly empty
         status.cardFreeMb = 3758;
-        status.ssid = "CASA-2.4G";
+        status.ssid = "HOME-2.4G";
         status.ip = "192.168.1.57";
         status.version = "0.2.0";
     }
@@ -191,80 +194,94 @@ void fakeRoute(World& w, Ui& ui) {
     w.routes.put(r);
 }
 
+// The states the contact sheet shows, in its order. --scene takes one of them.
+struct Scene {
+    const char* id;
+    const char* keys;
+    int zoom;
+    const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency", "incoming"
+};
+const Scene kScenes[] = {
+    {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
+    {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
+    {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
+    {"detail-noroute", "ORO", 2, ""}, {"menu", "H", 2, ""},  {"menu-filter", "HRRO", 2, ""},
+    {"menu-down", "HRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
+    {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
+    {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
+    {"card", "HRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRORO", 2, ""},
+    {"card-incoming", "HRRRRRRRRRRRO", 2, "incoming"},
+};
+const int kSceneCount = int(sizeof(kScenes) / sizeof(kScenes[0]));
+
+const Scene* findScene(const std::string& id) {
+    for (const Scene& s : kScenes) {
+        if (id == s.id) return &s;
+    }
+    return nullptr;
+}
+
+// Draws one scene: the world of `o` at the scene's zoom, in the scene's state,
+// after its keys.
+Frame sceneFrame(const Options& o, const Scene& scene) {
+    Options so = o;
+    so.zoom = scene.zoom;
+    const std::string mode = scene.mode;
+    if (mode == "wificonn" || mode == "loading") so.traffic.clear();
+    World w(so);
+    Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
+    if (mode == "pair") w.status.passkey = 482913;
+    if (mode == "nolink") {
+        w.status.link = LinkKind::None;
+        w.status.dataAgeSec = 130;
+    }
+    if (mode == "wificonn") {
+        w.status.link = LinkKind::None;
+        w.status.wifiConnecting = true;
+    }
+    if (mode == "stale") w.status.dataAgeSec = 75;
+    if (mode == "update") w.status.updatePercent = 40;
+    if (mode == "incoming") w.status.cardIncomingPct = 45;
+    if (mode == "emergency" && w.traffic.count() > 0) {
+        // One of the aircraft in the sample declares an emergency.
+        std::vector<Aircraft> all;
+        for (int k = 0; k < w.traffic.count(); ++k) all.push_back(w.traffic.at(k));
+        size_t which = 0;  // the one nearest to the centre: it is in the picture
+        for (size_t k = 1; k < all.size(); ++k) {
+            if (distanceKm(ui.center(), all[k].pos) < distanceKm(ui.center(), all[which].pos)) which = k;
+        }
+        all[which].emergency = 3;
+        w.traffic.beginSnapshot();
+        for (const Aircraft& a : all) w.traffic.add(a, 0);
+        w.traffic.endSnapshot();
+    }
+    const std::string keys = scene.keys;
+    shoot(w, ui);  // as on the device, a frame comes before any key: the interface knows the status
+    // The route arrives after the first selection, before any further key.
+    if (mode == "route" && !keys.empty()) {
+        press(ui, keys.substr(0, 1), w.now);
+        fakeRoute(w, ui);
+        press(ui, keys.substr(1), w.now);
+    } else {
+        press(ui, keys, w.now);
+    }
+    return shoot(w, ui);
+}
+
 int runSheet(const Options& o) {
-    struct Scene {
-        const char* name;
-        const char* keys;
-        int zoom;
-        const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency", "incoming"
-    };
-    const Scene scenes[] = {
-        {"zoom 0", "", 0, ""},        {"zoom 1", "", 1, ""},     {"zoom 2", "", 2, ""},
-        {"zoom 3", "", 3, ""},        {"zoom 4", "", 4, ""},     {"zoom 5", "", 5, ""},
-        {"select", "O", 2, "route"},  {"select 2", "OR", 2, ""}, {"detail", "OO", 2, "route"},
-        {"detail no route", "ORO", 2, ""}, {"menu", "H", 2, ""}, {"menu filter", "HRRO", 2, ""},
-        {"menu, further down", "HRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
-        {"no link", "", 2, "nolink"}, {"wifi connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
-        {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
-        {"card", "HRRRRRRRRRRRO", 2, ""}, {"card, format?", "HRRRRRRRRRRRORO", 2, ""},
-        {"card, a file from the phone", "HRRRRRRRRRRRO", 2, "incoming"},
-    };
-    const int count = int(sizeof(scenes) / sizeof(scenes[0]));
-    const int cols = 6, rows = (count + cols - 1) / cols, gap = 6, scale = o.scale;
+    const int cols = 6, rows = (kSceneCount + cols - 1) / cols, gap = 6, scale = o.scale;
     const int imgW = cols * (kScreenW * scale + gap) + gap;
     const int imgH = rows * (kScreenH * scale + gap) + gap;
     std::vector<uint8_t> rgb(size_t(imgW) * imgH * 3, 40);
-
-    for (int i = 0; i < count; ++i) {
-        Options so = o;
-        so.zoom = scenes[i].zoom;
-        const std::string mode = scenes[i].mode;
-        if (mode == "wificonn" || mode == "loading") so.traffic.clear();
-        World w(so);
-        Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
-        if (mode == "pair") w.status.passkey = 482913;
-        if (mode == "nolink") {
-            w.status.link = LinkKind::None;
-            w.status.dataAgeSec = 130;
-        }
-        if (mode == "wificonn") {
-            w.status.link = LinkKind::None;
-            w.status.wifiConnecting = true;
-        }
-        if (mode == "stale") w.status.dataAgeSec = 75;
-        if (mode == "update") w.status.updatePercent = 40;
-        if (mode == "incoming") w.status.cardIncomingPct = 45;
-        if (mode == "emergency" && w.traffic.count() > 0) {
-            // One of the aircraft in the sample declares an emergency.
-            std::vector<Aircraft> all;
-            for (int k = 0; k < w.traffic.count(); ++k) all.push_back(w.traffic.at(k));
-            size_t which = 0;  // the one nearest to the centre: it is in the picture
-            for (size_t k = 1; k < all.size(); ++k) {
-                if (distanceKm(ui.center(), all[k].pos) < distanceKm(ui.center(), all[which].pos)) which = k;
-            }
-            all[which].emergency = 3;
-            w.traffic.beginSnapshot();
-            for (const Aircraft& a : all) w.traffic.add(a, 0);
-            w.traffic.endSnapshot();
-        }
-        const std::string keys = scenes[i].keys;
-        shoot(w, ui);  // as on the device, a frame comes before any key: the interface knows the status
-        // The route arrives after the first selection, before any further key.
-        if (mode == "route" && !keys.empty()) {
-            press(ui, keys.substr(0, 1), w.now);
-            fakeRoute(w, ui);
-            press(ui, keys.substr(1), w.now);
-        } else {
-            press(ui, keys, w.now);
-        }
-        const Frame f = shoot(w, ui);
+    for (int i = 0; i < kSceneCount; ++i) {
+        const Frame f = sceneFrame(o, kScenes[i]);
         blit(rgb, imgW, f, gap + (i % cols) * (kScreenW * scale + gap), gap + (i / cols) * (kScreenH * scale + gap), scale);
     }
     if (!writePng(o.sheet, imgW, imgH, rgb)) {
         std::fprintf(stderr, "cannot write %s\n", o.sheet.c_str());
         return 1;
     }
-    std::printf("%s: %d screens, %dx%d\n", o.sheet.c_str(), count, imgW, imgH);
+    std::printf("%s: %d screens, %dx%d\n", o.sheet.c_str(), kSceneCount, imgW, imgH);
     return 0;
 }
 
@@ -280,6 +297,7 @@ int main(int argc, char** argv) {
         else if (a == "--out") o.out = next();
         else if (a == "--sheet") o.sheet = next();
         else if (a == "--keys") o.keys = next();
+        else if (a == "--scene") o.scene = next();
         else if (a == "--link") o.link = next();
         else if (a == "--lat") { o.lat = std::atof(next()); o.hasCenter = true; }
         else if (a == "--lon") { o.lon = std::atof(next()); o.hasCenter = true; }
@@ -307,19 +325,31 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "nothing to do: give --out FILE or --sheet FILE\n");
         return 2;
     }
-    World w(o);
-    Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
-    std::string keys;
-    for (char ch : o.keys) {
-        if (ch != ',') keys += ch;
-    }
-    shoot(w, ui);  // as on the device, a frame comes before any key
-    press(ui, keys, w.now);
-    const uint32_t reads0 = w.mapFile ? w.mapFile->fileReads() : 0, bytes0 = w.mapFile ? w.mapFile->fileBytes() : 0;
-    const Frame f = shoot(w, ui);
-    if (w.mapFile) {
-        std::fprintf(stderr, "this view, cold: %u reads, %u KB\n", unsigned(w.mapFile->fileReads() - reads0),
-                     unsigned((w.mapFile->fileBytes() - bytes0) / 1024));
+    Frame f;
+    if (!o.scene.empty()) {
+        const Scene* scene = findScene(o.scene);
+        if (!scene) {
+            std::fprintf(stderr, "--scene: one of");
+            for (const Scene& s : kScenes) std::fprintf(stderr, " %s", s.id);
+            std::fprintf(stderr, "\n");
+            return 2;
+        }
+        f = sceneFrame(o, *scene);
+    } else {
+        World w(o);
+        Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
+        std::string keys;
+        for (char ch : o.keys) {
+            if (ch != ',') keys += ch;
+        }
+        shoot(w, ui);  // as on the device, a frame comes before any key
+        press(ui, keys, w.now);
+        const uint32_t reads0 = w.mapFile ? w.mapFile->fileReads() : 0, bytes0 = w.mapFile ? w.mapFile->fileBytes() : 0;
+        f = shoot(w, ui);
+        if (w.mapFile) {
+            std::fprintf(stderr, "this view, cold: %u reads, %u KB\n", unsigned(w.mapFile->fileReads() - reads0),
+                         unsigned((w.mapFile->fileBytes() - bytes0) / 1024));
+        }
     }
     const int imgW = kScreenW * o.scale, imgH = kScreenH * o.scale;
     std::vector<uint8_t> rgb(size_t(imgW) * imgH * 3);

@@ -1,294 +1,294 @@
-# Protocollo Bluetooth LE — versione 1
+# Bluetooth LE protocol — version 1
 
-Come si parlano il dispositivo e il telefono. Questa è la fonte di verità: il
-firmware lo implementa in `firmware/components/core/src/protocol.cpp`, l'app
-Android in `android/app/src/main/java/.../ble/Protocol.kt`, il telefono finto
-per le prove in `tools/fakephone/fakephone.py`. Chi cambia una delle tre parti
-aggiorna anche questo file.
+**English** · [Italiano](ble-protocol.it.md)
 
-## Ruoli
+How the device and the phone talk to each other. This is the source of truth:
+the firmware implements it in `firmware/components/core/src/protocol.cpp`, the
+Android app in `android/app/src/main/java/.../ble/Protocol.kt`, the fake phone
+for tests in `tools/fakephone/fakephone.py`. Whoever changes one of the three
+also updates this file.
 
-Il dispositivo è la periferica e si annuncia con il nome «Pocket Radar» e con
-l'UUID del servizio. Il telefono è la centrale: si collega, si abbina e apre le
-notifiche. Un solo telefono per volta.
+## Roles
 
-Al collegamento il dispositivo chiede di cifrare il canale. La prima volta
-mostra sul display un codice di sei cifre da scrivere sul telefono (abbinamento
-con codice, LE Secure Connections); dalle volte successive la cifratura parte da
-sola. Finché il canale non è cifrato e autenticato il dispositivo non accetta
-scritture e non invia nulla.
+The device is the peripheral and advertises the name "Pocket Radar" and the
+service UUID. The phone is the central: it connects, pairs and turns on the
+notifications. One phone at a time.
 
-## Servizio
+On connection the device asks for the channel to be encrypted. The first time
+it shows a six-digit code on the display, to be typed on the phone (passkey
+pairing, LE Secure Connections); from then on encryption starts by itself.
+Until the channel is encrypted and authenticated the device accepts no writes
+and sends nothing.
 
-| | UUID | Proprietà |
+## Service
+
+| | UUID | Properties |
 |---|---|---|
-| Servizio | `7a1e0001-5c1d-4e8a-9b6f-2d3c4b5a6978` | |
-| RX, dal telefono al dispositivo | `7a1e0002-5c1d-4e8a-9b6f-2d3c4b5a6978` | scrittura, scrittura senza risposta |
-| TX, dal dispositivo al telefono | `7a1e0003-5c1d-4e8a-9b6f-2d3c4b5a6978` | notifica |
+| Service | `7a1e0001-5c1d-4e8a-9b6f-2d3c4b5a6978` | |
+| RX, phone to device | `7a1e0002-5c1d-4e8a-9b6f-2d3c4b5a6978` | write, write without response |
+| TX, device to phone | `7a1e0003-5c1d-4e8a-9b6f-2d3c4b5a6978` | notify |
 
-## Pacchetti
+## Packets
 
-Un messaggio può essere più lungo di una scrittura, quindi viaggia a pezzi.
-Ogni scrittura o notifica è un pacchetto:
+A message can be longer than one write, so it travels in pieces. Every write
+or notification is a packet:
 
-| Byte | Contenuto |
+| Byte | Contents |
 |---|---|
-| 0 | bit 0 = primo pezzo del messaggio, bit 1 = ultimo pezzo |
-| 1… | pezzo del messaggio, al massimo MTU − 4 byte |
+| 0 | bit 0 = first piece of the message, bit 1 = last piece |
+| 1… | a piece of the message, at most MTU − 4 bytes |
 
-Un messaggio corto sta in un solo pacchetto con entrambi i bit. Un pacchetto con
-il bit «primo» fa sempre ricominciare il messaggio: se il collegamento cade a
-metà non resta nulla di sfasato. Un messaggio non supera 8192 byte.
+A short message fits in one packet with both bits. A packet with the "first"
+bit always starts the message over: if the link drops halfway nothing is left
+out of step. A message is at most 8192 bytes.
 
-## Messaggi
+## Messages
 
-Il primo byte è il tipo. I numeri sono little-endian. Le coordinate sono gradi
-moltiplicati per 100 000, in interi con segno a 32 bit. I testi stanno in campi
-di lunghezza fissa, in UTF-8, riempiti con zeri (un carattere non va mai spezzato). Chi riceve un tipo che non conosce
-lo ignora; chi riceve un messaggio più lungo del previsto ignora i byte in più:
-così le versioni future restano compatibili.
+The first byte is the type. Numbers are little-endian. Coordinates are degrees
+multiplied by 100 000, in signed 32-bit integers. Texts are in fixed-length
+fields, in UTF-8, padded with zeros (a character is never split). Whoever
+receives a type it does not know ignores it; whoever receives a message longer
+than expected ignores the extra bytes: this way future versions stay
+compatible.
 
-### Dal telefono al dispositivo
+### Phone to device
 
-**`0x01` Hello** — primo messaggio dopo il collegamento.
+**`0x01` Hello** — the first message after connecting.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | u8 | versione del protocollo (1) |
-| 2 | u32 | ora attuale, secondi Unix (0 = sconosciuta) |
-| 6 | i16 | scostamento del fuso in minuti (informativo) |
+| 1 | u8 | protocol version (1) |
+| 2 | u32 | current time, Unix seconds (0 = unknown) |
+| 6 | i16 | time zone offset in minutes (for information) |
 
-Il dispositivo risponde con Status, Config e View. Subito dopo il primo
-abbinamento il canale può non essere ancora cifrato e il messaggio va perso: il
-telefono ripete Hello ogni due secondi finché non riceve Status.
+The device answers with Status, Config and View. Right after the first pairing
+the channel may not be encrypted yet and the message is lost: the phone
+repeats Hello every two seconds until it receives Status.
 
-**`0x02` Traffic** — un pezzo della fotografia degli aerei.
+**`0x02` Traffic** — a piece of the snapshot of the aircraft.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | u8 | bit 0 = primo pezzo della fotografia, bit 1 = ultimo |
-| 2 | u8 | numero di aerei in questo messaggio |
-| 3 | 44 × n | aerei |
+| 1 | u8 | bit 0 = first piece of the snapshot, bit 1 = last |
+| 2 | u8 | number of aircraft in this message |
+| 3 | 44 × n | aircraft |
 
-Una fotografia sostituisce la precedente: gli aerei che non compaiono vengono
-tolti. Una fotografia vuota è un messaggio con entrambi i bit e zero aerei.
-Il dispositivo ne tiene al massimo 800: se sono di più il telefono manda gli 800
-più vicini al centro della vista.
+A snapshot replaces the previous one: aircraft that do not appear are removed.
+An empty snapshot is a message with both bits and zero aircraft. The device
+keeps at most 800: when there are more, the phone sends the 800 nearest to the
+center of the view.
 
-Aereo (44 byte):
+Aircraft (44 bytes):
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 0 | u32 | bit 0–23 indirizzo ICAO, bit 24 = indirizzo non ICAO, bit 30 = rotta valida, bit 31 = a terra |
-| 4 | i32 | latitudine |
-| 8 | i32 | longitudine |
-| 12 | i16 | quota in passi di 25 piedi |
-| 14 | u16 | velocità al suolo, decimi di nodo |
-| 16 | u16 | rotta, centesimi di grado (0–35999) |
-| 18 | i16 | velocità verticale, piedi al minuto |
-| 20 | u8 | categoria ADS-B (es. `0xA3`), 0 = sconosciuta |
-| 21 | u8 | età della posizione, decimi di secondo (255 = 25,5 s o più) |
-| 22 | 4 | tipo ICAO (es. `A320`) |
-| 26 | 8 | nominativo |
-| 34 | 9 | marche |
-| 43 | u8 | codice d'emergenza del transponder: 0 nessuno, 1 = 7500, 2 = 7600, 3 = 7700 |
+| 0 | u32 | bits 0–23 ICAO address, bit 24 = non-ICAO address, bit 30 = track valid, bit 31 = on the ground |
+| 4 | i32 | latitude |
+| 8 | i32 | longitude |
+| 12 | i16 | altitude in steps of 25 feet |
+| 14 | u16 | ground speed, tenths of a knot |
+| 16 | u16 | track, hundredths of a degree (0–35999) |
+| 18 | i16 | vertical speed, feet per minute |
+| 20 | u8 | ADS-B category (e.g. `0xA3`), 0 = unknown |
+| 21 | u8 | age of the position, tenths of a second (255 = 25.5 s or more) |
+| 22 | 4 | ICAO type (e.g. `A320`) |
+| 26 | 8 | callsign |
+| 34 | 9 | registration |
+| 43 | u8 | the transponder's emergency code: 0 none, 1 = 7500, 2 = 7600, 3 = 7700 |
 
-**`0x03` Route** — risposta a RouteReq.
+**`0x03` Route** — the answer to RouteReq.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | u8 | bit 0: tratta trovata; bit 1: le coordinate degli aeroporti sono valide |
-| 2 | 8 | nominativo |
-| 10 | 4 | aeroporto di partenza, codice IATA |
-| 14 | 4 | aeroporto di arrivo, codice IATA |
-| 18 | 16 | città di partenza |
-| 34 | 16 | città di arrivo |
-| 50 | 16 | compagnia |
-| 66 | i32 | latitudine dell'aeroporto di partenza |
-| 70 | i32 | longitudine dell'aeroporto di partenza |
-| 74 | i32 | latitudine dell'aeroporto di arrivo |
-| 78 | i32 | longitudine dell'aeroporto di arrivo |
+| 1 | u8 | bit 0: route found; bit 1: the airports' coordinates are valid |
+| 2 | 8 | callsign |
+| 10 | 4 | departure airport, IATA code |
+| 14 | 4 | arrival airport, IATA code |
+| 18 | 16 | departure city |
+| 34 | 16 | arrival city |
+| 50 | 16 | airline |
+| 66 | i32 | latitude of the departure airport |
+| 70 | i32 | longitude of the departure airport |
+| 74 | i32 | latitude of the arrival airport |
+| 78 | i32 | longitude of the arrival airport |
 
-Le coordinate servono al dispositivo per scartare le tratte impossibili: gli
-archivi sono indicizzati per nominativo e a volte riportano una tratta vecchia.
-Se l'aereo non può trovarsi tra i due aeroporti (deviazione oltre il 25 % più
-400 km) la tratta non viene mostrata. Un messaggio che si ferma al byte 65 è
-accettato come tratta senza coordinate.
+The device uses the coordinates to discard impossible routes: the databases
+are indexed by callsign and sometimes return an old route. When the aircraft
+cannot be between the two airports (a detour of more than 25 % plus 400 km)
+the route is not shown. A message that stops at byte 65 is accepted as a route
+without coordinates.
 
-**`0x04` ConfigSet** — dal byte 1 in poi, impostazioni in formato TLV (vedi sotto).
-Il dispositivo le applica, le salva e risponde con Config.
+**`0x04` ConfigSet** — from byte 1 on, settings in TLV form (see below). The
+device applies them, saves them and answers with Config.
 
-**`0x05` ConfigGet** — nessun contenuto. Il dispositivo risponde con Config.
+**`0x05` ConfigGet** — no contents. The device answers with Config.
 
-**`0x06` Location** — posizione del telefono.
+**`0x06` Location** — the phone's position.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | i32 | latitudine |
-| 5 | i32 | longitudine |
+| 1 | i32 | latitude |
+| 5 | i32 | longitude |
 
-Va inviata quando View chiede di seguire il telefono: subito, poi a ogni
-spostamento apprezzabile.
+To be sent when View asks to follow the phone: at once, then at every
+noticeable move.
 
-**`0x07` FileBegin** — annuncia un file per la scheda SD (vedi «File per la
-scheda» più avanti).
+**`0x07` FileBegin** — announces a file for the SD card (see "Files for the
+card" below).
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | 16 | nome del file nella cartella del dispositivo |
-| 17 | u32 | dimensione in byte |
-| 21 | u32 | CRC-32 di tutto il file, quello di zlib |
+| 1 | 16 | the file's name in the device's folder |
+| 17 | u32 | size in bytes |
+| 21 | u32 | CRC-32 of the whole file, zlib's |
 
-**`0x08` FileData** — un pezzo del file annunciato.
+**`0x08` FileData** — a piece of the announced file.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | u32 | posizione del primo byte nel file |
-| 5 | … | i byte del file, fino alla fine del messaggio |
+| 1 | u32 | position of the first byte in the file |
+| 5 | … | the file's bytes, up to the end of the message |
 
-**`0x09` CardAsk** — una richiesta sulla scheda.
+**`0x09` CardAsk** — a request about the card.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | u8 | 0 = com'è la scheda (risponde CardInfo), 1 = interrompi il file in arrivo e butta via quanto ricevuto, 2 = cancella il file `nome`, 3 = formatta la scheda, 4 = smettila di usare (si può togliere), 5 = cerca di nuovo la scheda, 6 = installa il firmware che è sulla scheda (il dispositivo poi si riavvia) |
-| 2 | 16 | nome del file, solo per 2 |
+| 1 | u8 | 0 = how is the card (answers CardInfo), 1 = stop the incoming file and throw away what arrived, 2 = delete the file `name`, 3 = format the card, 4 = stop using it (it can be taken out), 5 = look for the card again, 6 = install the firmware on the card (the device then restarts) |
+| 2 | 16 | the file's name, only for 2 |
 
-Dopo 2, 3, 4 e 5 il dispositivo manda CardInfo quando ha finito.
+After 2, 3, 4 and 5 the device sends CardInfo when it has finished.
 
-### Dal dispositivo al telefono
+### Device to phone
 
 **`0x81` Status**
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | u8 | versione del protocollo |
-| 2 | 3 × u8 | versione del firmware: maggiore, minore, correzione |
-| 5 | u8 | batteria in percentuale, 255 = sconosciuta |
-| 6 | u8 | bit 0 = Wi-Fi collegato, bit 1 = in carica, bit 2 = mappa presente, bit 3 = scheda SD leggibile, bit 4 = la mappa in uso è quella della scheda, bit 5 = sulla scheda c'è un firmware da installare, bit 6 = il firmware sa suonare, bit 7 = il dispositivo sta per spegnere il Bluetooth perché il telefono non serve (vedi sotto) |
+| 1 | u8 | protocol version |
+| 2 | 3 × u8 | firmware version: major, minor, patch |
+| 5 | u8 | battery in percent, 255 = unknown |
+| 6 | u8 | bit 0 = Wi-Fi connected, bit 1 = charging, bit 2 = map present, bit 3 = SD card readable, bit 4 = the map in use is the card's, bit 5 = the card holds a firmware to install, bit 6 = the firmware can play sounds, bit 7 = the device is about to switch Bluetooth off because the phone is not needed (see below) |
 
-**`0x82` View** — che cosa serve al dispositivo in questo momento. Inviato dopo
-Hello e a ogni cambiamento.
+**`0x82` View** — what the device needs right now. Sent after Hello and at
+every change.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | i32 | latitudine del centro |
-| 5 | i32 | longitudine del centro |
-| 9 | u16 | raggio da coprire, miglia nautiche |
-| 11 | u8 | intervallo tra le fotografie, secondi; 0 = non inviare nulla (display spento) |
-| 12 | u8 | bit 0 = servono gli aerei dal telefono, bit 1 = il centro segue il telefono |
+| 1 | i32 | latitude of the center |
+| 5 | i32 | longitude of the center |
+| 9 | u16 | radius to cover, nautical miles |
+| 11 | u8 | interval between snapshots, seconds; 0 = send nothing (display off) |
+| 12 | u8 | bit 0 = aircraft from the phone are needed, bit 1 = the center follows the phone |
 
-Se il bit 0 è spento il dispositivo sta scaricando gli aerei da solo con il
-Wi-Fi e il telefono non deve inviare Traffic.
+When bit 0 is off the device is downloading the aircraft by itself over Wi-Fi
+and the phone must not send Traffic.
 
-**`0x83` RouteReq** — byte 1–8: nominativo di cui serve la tratta.
+**`0x83` RouteReq** — bytes 1–8: the callsign whose route is needed.
 
-**`0x84` Config** — dal byte 1 in poi, tutte le impostazioni in formato TLV,
-seguite dai nomi delle reti Wi-Fi salvate (le password non escono mai).
+**`0x84` Config** — from byte 1 on, every setting in TLV form, followed by the
+names of the saved Wi-Fi networks (passwords never leave the device).
 
-**`0x85` FileState** — come sta andando il file annunciato con FileBegin.
+**`0x85` FileState** — how the file announced with FileBegin is going.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | 16 | nome del file |
-| 17 | u32 | dimensione |
-| 21 | u32 | il prossimo byte che il dispositivo aspetta |
-| 25 | u32 | byte già scritti sulla scheda |
-| 29 | u32 | finestra: il telefono può mandare fino a «scritti + finestra» |
-| 33 | u8 | 0 = ricevo, 1 = manca un pezzo: riprendi dal prossimo byte, 2 = fatto: il file è completo, controllato e al suo posto, 3 = il file arrivato non ha la somma annunciata (buttato), 4 = nessuna scheda, 5 = scheda piena, 6 = errore di scrittura, 7 = nome non valido, 8 = annullato, 9 = scheda occupata (un firmware in installazione, una formattazione), 10 = nessun file in arrivo |
+| 1 | 16 | the file's name |
+| 17 | u32 | size |
+| 21 | u32 | the next byte the device expects |
+| 25 | u32 | bytes already written to the card |
+| 29 | u32 | window: the phone may send up to "written + window" |
+| 33 | u8 | 0 = receiving, 1 = a piece is missing: resume from the next byte, 2 = done: the file is complete, checked and in place, 3 = the file that arrived does not have the announced checksum (thrown away), 4 = no card, 5 = card full, 6 = write error, 7 = invalid name, 8 = cancelled, 9 = card busy (a firmware being installed, a format), 10 = no file being received |
 
-**`0x86` CardInfo** — la scheda SD.
+**`0x86` CardInfo** — the SD card.
 
-| Offset | Tipo | Contenuto |
+| Offset | Type | Contents |
 |---|---|---|
-| 1 | u8 | 0 = assente, 1 = c'è ma non è FAT32 (si può formattare), 2 = pronta, 3 = smontata su richiesta |
-| 2 | u32 | dimensione in MB (0 se non pronta) |
-| 6 | u32 | spazio libero in MB, `0xFFFFFFFF` = non noto |
-| 10 | 16 | versione del firmware che aspetta sulla scheda, vuoto se nessuno |
-| 26 | u8 | quanti file seguono (al massimo 10) |
-| 27 | 20 × n | file della cartella: nome (16), dimensione (u32) |
+| 1 | u8 | 0 = none, 1 = there but not FAT32 (it can be formatted), 2 = ready, 3 = ejected on request |
+| 2 | u32 | size in MB (0 if not ready) |
+| 6 | u32 | free space in MB, `0xFFFFFFFF` = not known |
+| 10 | 16 | version of the firmware waiting on the card, empty if none |
+| 26 | u8 | how many files follow (at most 10) |
+| 27 | 20 × n | the folder's files: name (16), size (u32) |
 
-## Impostazioni (TLV)
+## Settings (TLV)
 
-Ogni voce è `etichetta (u8)`, `lunghezza (u8)`, `valore`. Le etichette
-sconosciute si saltano. Lo stesso formato è usato per salvare le impostazioni
-nella memoria del dispositivo.
+Every entry is `tag (u8)`, `length (u8)`, `value`. Unknown tags are skipped.
+The same form is used to save the settings in the device's memory.
 
-| Etichetta | Valore | Significato |
+| Tag | Value | Meaning |
 |---|---|---|
-| 1 | u8 | luminosità, 5–100 % |
-| 2 | u16 | spegnimento del display dopo n secondi senza tasti, 0 = mai |
-| 3 | u8 | intervallo di aggiornamento, 3–60 secondi |
-| 4 | u8 | unità: 0 aeronautiche (km, nodi, piedi), 1 metriche, 2 nautiche |
-| 5 | u8 | filtro: 0 tutti, 1 in volo, 2 sopra 20 000 piedi, 3 sotto 10 000 piedi o a terra |
+| 1 | u8 | brightness, 5–100 % |
+| 2 | u16 | display off after n seconds without keys, 0 = never |
+| 3 | u8 | refresh interval, 3–60 seconds |
+| 4 | u8 | units: 0 aviation (km, knots, feet), 1 metric, 2 nautical |
+| 5 | u8 | filter: 0 all, 1 airborne, 2 above 20 000 feet, 3 below 10 000 feet or on the ground |
 | 6 | u8 | zoom, 0 (600 km) – 5 (20 km) |
-| 7 | u8 | luogo attivo: indice nella lista, 255 = segui il telefono |
-| 8 | — | svuota la lista dei luoghi |
-| 9 | i32, i32, testo | aggiunge un luogo: latitudine, longitudine, nome (1–12 caratteri) |
-| 10 | testo | fuso orario come stringa POSIX, es. `CET-1CEST,M3.5.0,M10.5.0/3` |
-| 11 | u8 | volume degli avvisi sonori in percento; 0 = muto |
-| 12 | u8 | avvisi attivi, a bit: 1 = aereo che passa vicino, 2 = aereo in emergenza |
-| 13 | u8 | Bluetooth: 0 = acceso solo quando il telefono serve, 1 = sempre acceso |
-| 14 | u8 | dopo quanti secondi senza tasti la luce del display scende a metà; 0 = mai |
-| 15 | u8 | lingua del dispositivo: 0 inglese, 1 italiano |
-| 16 | — | svuota la lista delle reti Wi-Fi |
-| 17 | u8, testo, testo | aggiunge una rete: lunghezza del nome, nome, password |
-| 18 | testo | nome di una rete salvata (solo in Config) |
-| 19 | testo | dimentica la rete con questo nome |
+| 7 | u8 | active place: index in the list, 255 = follow the phone |
+| 8 | — | empties the list of places |
+| 9 | i32, i32, text | adds a place: latitude, longitude, name (1–12 characters) |
+| 10 | text | time zone as a POSIX string, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` |
+| 11 | u8 | volume of the sound alerts in percent; 0 = silent |
+| 12 | u8 | alerts on, as bits: 1 = an aircraft passing close by, 2 = an aircraft in an emergency |
+| 13 | u8 | Bluetooth: 0 = on only when the phone is needed, 1 = always on |
+| 14 | u8 | after how many seconds without keys the display light drops to half; 0 = never |
+| 15 | u8 | the device's language: 0 English, 1 Italian |
+| 16 | — | empties the list of Wi-Fi networks |
+| 17 | u8, text, text | adds a network: length of the name, name, password |
+| 18 | text | name of a saved network (only in Config) |
+| 19 | text | forgets the network with this name |
 
-L'ordine conta: per sostituire i luoghi si invia 8, poi un 9 per ogni luogo,
-poi 7. Si possono salvare al massimo 6 luoghi e 5 reti.
+Order matters: to replace the places, send 8, then a 9 for each place, then 7.
+At most 6 places and 5 networks can be saved.
 
-## File per la scheda
+## Files for the card
 
-Il telefono può scrivere un file nella cartella `pocket-radar/` della scheda:
-la mappa dettagliata, un firmware nuovo. I nomi hanno da 1 a 16 caratteri tra
-lettere, cifre, punto, trattino e trattino basso, e non cominciano con un punto:
-nessun nome porta fuori dalla cartella.
+The phone can write a file into the card's `pocket-radar/` folder: the
+detailed map, a new firmware. Names are 1 to 16 characters among letters,
+digits, dot, hyphen and underscore, and do not start with a dot: no name leads
+out of the folder.
 
-1. Il telefono manda **FileBegin** e aspetta la risposta.
-2. Il dispositivo prepara il file e risponde **FileState** «ricevo», con il
-   prossimo byte che aspetta (0 per un file nuovo) e la finestra.
-3. Il telefono manda **FileData** dal byte indicato in poi, senza mai superare
-   «scritti + finestra». Conviene un FileData per pacchetto: MTU − 9 byte di
-   file per pezzo.
-4. Ogni volta che scrive un blocco sulla scheda il dispositivo manda FileState
-   con i byte scritti: la finestra avanza.
-5. Se arriva un pezzo che non segue l'ultimo ricevuto (uno si è perso), il
-   dispositivo scarta quelli che seguono e manda **una volta** FileState
-   «riprendi»: il telefono torna al prossimo byte indicato. I pezzi già
-   ricevuti che arrivano di nuovo vengono ignorati.
-6. Quando ha tutto il file, il dispositivo controlla il CRC-32 e solo allora gli
-   dà il suo nome, sostituendo quello che c'era: FileState «fatto». Un file
-   interrotto o sbagliato non tocca quello vecchio.
+1. The phone sends **FileBegin** and waits for the answer.
+2. The device gets the file ready and answers **FileState** "receiving", with
+   the next byte it expects (0 for a new file) and the window.
+3. The phone sends **FileData** from the byte given on, never going past
+   "written + window". One FileData per packet is best: MTU − 9 bytes of file
+   per piece.
+4. Every time it writes a block to the card the device sends FileState with
+   the bytes written: the window moves on.
+5. When a piece arrives that does not follow the last one received (one got
+   lost), the device discards the ones that follow and sends FileState
+   "resume" **once**: the phone goes back to the next byte given. Pieces
+   already received that arrive again are ignored.
+6. When it has the whole file, the device checks the CRC-32 and only then gives
+   it its name, replacing the one that was there: FileState "done". An
+   interrupted or wrong file does not touch the old one.
 
-Se il collegamento cade, il telefono riannuncia lo stesso file (stesso nome,
-dimensione e somma) e riparte dal byte che il dispositivo indica. Un file
-diverso annunciato al suo posto lo sostituisce. Se il telefono non riceve
-FileState per qualche secondo, riannuncia il file: il dispositivo risponde
-dicendo dove è arrivato. Se il dispositivo si è riavviato risponde «nessun file
-in arrivo» e il file ricomincia da capo; i pezzi rimasti a metà sulla scheda
-vengono tolti all'accensione.
+If the link drops, the phone announces the same file again (same name, size
+and checksum) and starts from the byte the device gives. A different file
+announced in its place replaces it. If the phone receives no FileState for a
+few seconds, it announces the file again: the device answers saying how far it
+got. If the device restarted, it answers "no file being received" and the file
+starts over; pieces left half-written on the card are removed at power-on.
 
-## Quando il Bluetooth riposa
+## When Bluetooth rests
 
-Un collegamento aperto, anche fermo, raddoppia il consumo del dispositivo. Per
-questo, se l'impostazione 13 vale 0, il dispositivo tiene il Bluetooth acceso
-solo quando il telefono serve: quando il Wi-Fi non porta gli aerei, quando la
-mappa segue il telefono e la sua posizione non è ancora arrivata da quando il
-Wi-Fi si è collegato, mentre mostra un codice di abbinamento o ha il menu
-aperto, per tre minuti dopo l'ultimo messaggio ricevuto e per cinque dopo
-l'accensione.
+An open link, even an idle one, doubles what the device draws. For this
+reason, when setting 13 is 0, the device keeps Bluetooth on only when the phone
+is needed: when Wi-Fi brings no aircraft, when the map follows the phone and
+its position has not yet arrived since Wi-Fi connected, while it shows a
+pairing code or has the menu open, for three minutes after the last message
+received and for five after switching on.
 
-Prima di chiudere il collegamento manda uno *Status* con il bit 7 acceso. Il
-telefono non deve fare nulla: resta in attesa come quando il dispositivo è
-fuori portata e si ricollega appena lo sente di nuovo. L'avviso serve solo a
-dire all'utente «fa da solo» invece di «lo sto cercando».
+Before closing the link it sends a *Status* with bit 7 on. The phone has
+nothing to do: it waits as when the device is out of range and connects again
+as soon as it hears it. The notice only serves to tell the user "on its own"
+instead of "looking for it".
 
-## Chi scarica gli aerei
+## Who downloads the aircraft
 
-Il dispositivo usa il proprio Wi-Fi quando funziona, perché al telefono non
-costa nulla; altrimenti chiede gli aerei al telefono accendendo il bit 0 di
-View. Il telefono scarica i dati dagli stessi servizi del dispositivo, con le
-stesse regole (`opendata.adsb.fi`, con `api.adsb.lol` come riserva: vedi
-`firmware/components/core/include/pr/providers.h`) e le tratte da
-`api.adsbdb.com/v0/callsign/{nominativo}`.
+The device uses its own Wi-Fi when it works, because that costs the phone
+nothing; otherwise it asks the phone for the aircraft by turning on bit 0 of
+View. The phone downloads the data from the same services as the device, with
+the same rules (`opendata.adsb.fi`, with `api.adsb.lol` as the fallback: see
+`firmware/components/core/include/pr/providers.h`) and the routes from
+`api.adsbdb.com/v0/callsign/{callsign}`.

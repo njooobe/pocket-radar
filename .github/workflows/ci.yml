@@ -1,5 +1,6 @@
 # Builds and tests the three parts of the project. Each part runs only when
-# something it depends on changed; a manual run tests them all.
+# something it depends on changed; a manual run tests them all. The documents
+# take seconds: they are checked every time.
 name: CI
 
 on:
@@ -14,6 +15,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  docs:
+    name: Documents
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every document has its Italian twin, every link leads to a file
+        run: python3 tools/dev/check_docs.py
+
   changes:
     runs-on: ubuntu-latest
     outputs:

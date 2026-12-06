@@ -202,7 +202,7 @@ void describe(const Snapshot& from, const Snapshot& to, uint8_t brightness, bool
     const double radioMa = radio * (kRadioRxMa - kIdle80Ma) + radio * kTxShare * kRadioTxExtraMa;
     printf("chip estimate %.1f mA (processor %.1f + radio %.1f)\n", chip + radioMa, chip, radioMa);
     const double duty = displayOn ? double(brightness) * brightness / 10000.0 : 0;
-    printf("              plus the backlight (%d%% = on %.0f%% of the time) and the rest of the board: see docs/consumi.md\n",
+    printf("              plus the backlight (%d%% = on %.0f%% of the time) and the rest of the board: see docs/power.md\n",
            displayOn ? brightness : 0, duty * 100);
 }
 

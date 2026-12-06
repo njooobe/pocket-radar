@@ -1,101 +1,105 @@
 # Pocket Radar
 
-Un visore da tasca che mostra su una mappa gli aerei in volo, in tempo reale.
-ESP32-S3, display TFT 128×160, tre tasti. Funziona da solo con il Wi-Fi oppure
-appoggiandosi a un telefono Android via Bluetooth.
+**English** · [Italiano](README.it.md)
 
-![Le schermate del dispositivo](docs/img/schermate.png)
+A pocket viewer that shows the aircraft flying around you on a map, live.
+ESP32-S3, 128×160 TFT display, three keys. It works on its own over Wi-Fi, or
+through an Android phone over Bluetooth.
 
-L'immagine qui sopra è prodotta dal simulatore su PC, che esegue lo stesso
-codice del dispositivo.
+![The device's screens](docs/img/screens.png)
 
-## Cosa fa
+The picture above comes from the simulator on the computer, which runs the
+same code as the device.
 
-- Mappa del mondo già a bordo (coste, confini, fiumi, laghi, aree urbane,
-  città e aeroporti), sei livelli di zoom da 600 a 20 km di larghezza.
-- Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
-  aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
-  rotta, salita o discesa, distanza, modello e marche.
-- Due modi di ricevere i dati, scelti da solo: **Wi-Fi** quando c'è una rete
-  conosciuta, altrimenti il **telefono** via Bluetooth.
-- App Android per scegliere i luoghi da osservare, dargli le reti Wi-Fi e
-  regolare lo schermo. Con «Segui il telefono» la mappa si sposta con te.
-- Con una **scheda SD** una mappa molto più dettagliata (strade, ferrovie,
-  227 000 centri abitati), il registro degli avvisi e gli aggiornamenti del
-  firmware senza cavo. La scheda si gestisce dal menu e dall'app, che porta con
-  sé la mappa e il firmware e li rimette su una scheda nuova o formattata,
-  via Bluetooth: [docs/scheda-sd.md](docs/scheda-sd.md).
-- Avvisa quando un aereo passa entro 5 km e quando uno dichiara un'emergenza
-  (lo disegna in rosso); con un piccolo altoparlante lo fa anche sentire.
-- Pensato per la batteria: tra un disegno e l'altro il processore dorme, le
-  radio si svegliano solo quando serve, il Bluetooth resta spento finché il
-  telefono non serve (per collegare l'app a casa si apre il menu del
-  dispositivo) e la luce del display si abbassa quando nessuno tocca i
-  tasti. Conti e scelta della batteria in
-  [docs/consumi.md](docs/consumi.md).
+## What it does
 
-## Stato
+- A map of the world on board (coasts, borders, rivers, lakes, urban areas,
+  cities and airports), six zoom levels from 600 to 20 km across.
+- Aircraft updated every few seconds and moved smoothly in between; a card for
+  each flight with route, altitude, speed, track, climb or descent, distance,
+  model and registration.
+- Two ways to get the data, chosen by itself: **Wi-Fi** when a known network is
+  around, otherwise the **phone** over Bluetooth.
+- An Android app to choose the places to watch, give the device Wi-Fi networks
+  and set up its screen. With "Follow the phone" the map moves with you.
+- With an **SD card**, a much more detailed map (roads, railways, 227 000
+  towns), the log of warnings and firmware updates without a cable. The card
+  is managed from the menu and from the app, which carries the map and the
+  firmware and puts them back on a new or formatted card over Bluetooth:
+  [docs/sd-card.md](docs/sd-card.md).
+- Warns when an aircraft passes within 5 km and when one declares an emergency
+  (it draws it in red); with a small speaker it can be heard too.
+- Speaks English or Italian, chosen from the menu or the app; the names on the
+  map follow (MUNICH, MONACO DI BAVIERA).
+- Made for a battery: between one drawing and the next the processor sleeps,
+  the radios wake only when needed, Bluetooth stays off until the phone is
+  needed (to connect the app at home, open the device's menu) and the display
+  light dims when nobody touches the keys. The numbers and the choice of
+  battery are in [docs/power.md](docs/power.md).
 
-| Parte | Stato |
+## Status
+
+| Part | Status |
 |---|---|
-| Firmware (Wi-Fi, mappa, aerei, tratte, menu, avvisi) | provato sulla scheda vera |
-| Display, tre tasti, scheda SD | collegati e provati ([hardware/wiring.md](hardware/wiring.md)) |
-| Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato con un telefono Android e con il «telefono finto» sul PC |
-| App Android | compila, test automatici verdi (comprese le schermate, disegnate sul PC), usata con un telefono vero; le sezioni nuove (suono, batteria, scheda SD) **da provare** sul telefono |
-| Risparmio di energia | attivo; le quote di tempo sono misurate, i milliampere sono una stima da confermare con uno strumento |
-| Bluetooth acceso solo quando serve | sul dispositivo provato, anche con il telefono vero; nell'app l'avviso «fa da solo» e *Collega adesso* sono **da provare** sul telefono |
-| Luce del display che si abbassa da sola | il firmware la comanda (provato sulla scheda); l'effetto è **da provare** con il transistor sul GPIO 7: oggi il pin LED è fisso a 3V3 |
-| Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
-| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display. La sezione dell'app è **da provare** sul telefono |
-| Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
-| Batteria, contenitore | da fare: [docs/consumi.md](docs/consumi.md) dice quale batteria e come collegarla |
+| Firmware (Wi-Fi, map, aircraft, routes, menu, alerts) | tested on the real board |
+| Display, three keys, SD card | wired and tested ([hardware/wiring.md](hardware/wiring.md)) |
+| Bluetooth (pairing with a code, data from the phone, settings) | tested with an Android phone and with the "fake phone" on the computer |
+| Android app | builds, automatic tests pass (including its screens, drawn on the computer), used with a real phone; the newer sections (sound, battery, SD card) are **still to try** on the phone |
+| Power saving | on; the shares of time are measured, the milliamps are an estimate to confirm with a meter |
+| Bluetooth on only when needed | tested on the device, also with the real phone; in the app the "on its own" notice and *Connect now* are **still to try** on the phone |
+| Display light that dims by itself | the firmware drives it (tested on the board); the effect is **still to try** with the transistor on GPIO 7: today the LED pin is tied to 3V3 |
+| Firmware update from the SD card | tested on the board, including the automatic return to the previous firmware when the new one does not start |
+| SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display. The app's section is **still to try** on the phone |
+| English and Italian | device, app and map names. On the board: the menu switches language and the choice survives a restart; the map names are checked in the simulator and by the tests. The Italian app is **still to try** on the phone |
+| Speaker | firmware ready, **still to try** when the amplifier arrives |
+| Battery, case | to do: [docs/power.md](docs/power.md) says which battery and how to wire it |
 
-## Come si usa il dispositivo
+## Using the device
 
-| Dove | ◀ / ▶ | ● breve | ● tenuto |
+| Where | ◀ / ▶ | ● short | ● held |
 |---|---|---|---|
-| Mappa | zoom | seleziona l'aereo più vicino al centro | menu |
-| Mappa con un aereo selezionato | aereo precedente / successivo | scheda del volo | toglie la selezione |
-| Scheda del volo | altro aereo | torna alla mappa | torna alla mappa senza selezione |
-| Menu | voce precedente / successiva | cambia la voce | esce |
-| Scheda SD (dal menu) | azione precedente / successiva | la fa (*Formatta* chiede un secondo OK) | torna al menu |
+| Map | zoom | selects the aircraft nearest the center | menu |
+| Map with an aircraft selected | previous / next aircraft | flight card | clears the selection |
+| Flight card | another aircraft | back to the map | back to the map without a selection |
+| Menu | previous / next item | changes the item | leaves |
+| SD card (from the menu) | previous / next action | does it (*Format* asks for a second OK) | back to the menu |
 
-Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
-Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, solo in volo,
-sopra 6000 m, sotto 3000 m), dopo quanto la luce si abbassa (*Attenua*) e dopo
-quanto il display va a riposo, le unità di misura, ogni quanto chiedere gli
-aerei, il volume e quando tenere acceso il Bluetooth (*Telefono*: sempre, o
-solo se serve); *Info* mostra il collegamento, se il telefono è collegato, la
-mappa in uso e la scheda SD; *Scheda SD* mostra lo spazio e permette di
-smontarla, montarla (anche una inserita a dispositivo acceso) e formattarla.
-Se sulla scheda c'è un firmware nuovo compare anche *Aggiorna*.
+Holding ● for three seconds switches the device off; pressing ● switches it on
+again. The menu changes the place, the brightness, the filter (all, airborne
+only, above FL200, below FL100), after how long the light dims (*Dim*) and the
+display rests (*Sleep*), the units, how often to ask for aircraft, the volume,
+when to keep Bluetooth on (*Phone*: always, or when needed) and the language;
+*Info* shows the link, whether the phone is connected, the map in use and the
+SD card; *SD card* shows the space and lets you eject the card, mount it (also
+one put in while the device is on) and format it. When the card holds a new
+firmware, *Update* appears too.
 
-Il puntino in alto a sinistra dice da dove arrivano i dati: verde Wi-Fi,
-azzurro telefono, arancione nessun collegamento.
+The dot at the top left says where the data come from: green Wi-Fi, blue the
+phone, orange no link.
 
-## Mettere tutto in funzione
+## Getting it running
 
-Serve una volta sola. I comandi partono dalla cartella della repo.
+Once only. The commands run from the repo's folder.
 
-**1. La mappa** (scarica i dati pubblici e crea `out/basemap.prmap`, 6 MB):
+**1. The map** (downloads the public data and makes `out/basemap.prmap`, 6 MB):
 
 ```sh
 uv run tools/basemap/build_basemap.py
 ```
 
-**2. Il firmware** ([ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 5.5):
+**2. The firmware** ([ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 5.5):
 
 ```sh
 cd firmware
 idf.py build
 idf.py -p /dev/ttyACM0 flash
-idf.py -p /dev/ttyACM0 basemap-flash     # la mappa: solo la prima volta o quando cambia
+idf.py -p /dev/ttyACM0 basemap-flash     # the map: only the first time, or when it changes
 ```
 
-**3. I collegamenti** di display e tasti: [hardware/wiring.md](hardware/wiring.md),
-che spiega anche come correggere colori e margini del pannello.
+**3. The wiring** of display and keys: [hardware/wiring.md](hardware/wiring.md),
+which also explains how to correct the panel's colors and margins.
 
-**4. L'app Android** (Android 12 o successivo):
+**4. The Android app** (Android 12 or later):
 
 ```sh
 cd android
@@ -103,87 +107,94 @@ cd android
 adb install app/build/outputs/apk/release/app-release.apk
 ```
 
-Serve un JDK 17 o successivo (quello di Android Studio va bene:
-`export JAVA_HOME=/opt/android-studio/jbr`). L'APK è firmato con la chiave di
-sviluppo del computer che lo compila.
+It needs JDK 17 or later (Android Studio's is fine:
+`export JAVA_HOME=/opt/android-studio/jbr`). The APK is signed with the
+development key of the computer that builds it.
 
-Apri l'app, tocca *Cerca il dispositivo* e scrivi il codice di sei cifre che
-compare sul display. Poi aggiungi una rete Wi-Fi e i luoghi che ti interessano.
+Open the app, tap *Find the device* and type the six-digit code shown on the
+display. Then add a Wi-Fi network and the places you care about.
 
-In alternativa la rete si può dare via USB, senza telefono:
+The network can also be given over USB, without a phone:
 
 ```sh
-tools/dev/radarctl.py wifi add "nome della rete" "password"
+tools/dev/radarctl.py wifi add "network name" "password"
 ```
 
-## Com'è organizzata la repo
+## How the repo is organized
 
-| Cartella | Contenuto |
+| Folder | Contents |
 |---|---|
-| `firmware/` | Firmware ESP-IDF. `components/core` è la parte portabile (grafica, mappa, aerei, schermate, protocollo): non dipende dall'hardware e gira identica sul PC. |
-| `android/` | App Android (Kotlin, Jetpack Compose): impostazioni e ponte dati via Bluetooth. |
-| `protocol/` | Il protocollo Bluetooth, unico per firmware e app, con i vettori di prova condivisi. |
-| `tools/` | `basemap` costruisce la mappa, `fontgen` il font, `sim` è il simulatore, `dev/radarctl.py` parla con la scheda via USB, `fakephone` fa la parte del telefono dal PC. |
-| `hardware/` | Collegamenti. |
-| `docs/` | [Architettura](docs/architettura.md), [scheda SD](docs/scheda-sd.md), [consumi e batteria](docs/consumi.md), pagina di progetto. |
+| `firmware/` | ESP-IDF firmware. `components/core` is the portable part (graphics, map, aircraft, screens, protocol): it does not depend on the hardware and runs the same on the computer. |
+| `android/` | Android app (Kotlin, Jetpack Compose): settings, and a data bridge over Bluetooth. |
+| `protocol/` | The Bluetooth protocol, one for firmware and app, with shared test vectors. |
+| `tools/` | `basemap` builds the map, `fontgen` the font, `sim` is the simulator, `dev/radarctl.py` talks to the board over USB, `fakephone` plays the phone from the computer. |
+| `hardware/` | Wiring. |
+| `docs/` | [Architecture](docs/architecture.md), [SD card](docs/sd-card.md), [power and battery](docs/power.md), the project page (`docs/index.html`). |
 
-## Sviluppare
+Every document is in English, with its Italian twin next to it (`.it.md`).
 
-Prima di ogni commit `tools/dev/check.sh` fa tutte le prove della CI in
-locale: parte portabile, vettori del protocollo, telefono finto, app (test,
-controlli, APK) e firmware.
+## Developing
 
-Senza hardware:
+Before each commit `tools/dev/check.sh` runs every CI check locally: the
+documents (each has its Italian twin, and every link leads to a file), the
+portable part, the protocol vectors, the fake phone, the firmware and the app
+(tests, lint, APK).
+
+Without hardware:
 
 ```sh
 cmake -S tools/sim -B build -G Ninja && cmake --build build
-ctest --test-dir build                          # test della parte portabile e del protocollo
-./build/pr_sim --map out/basemap.prmap --traffic tools/sim/samples/rome.json --sheet out/schermate.png
-tools/sim/shrink_png.py out/schermate.png       # le immagini del simulatore non sono compresse: da 14 MB a 50 KB
-cd android && ./gradlew testDebugUnitTest       # test dell'app; disegna anche le sue schermate in app/build/screens
+ctest --test-dir build                          # tests of the portable part and the protocol
+./build/pr_sim --map out/basemap.prmap --traffic tools/sim/samples/rome.json --sheet out/screens.png
+./build/pr_sim --map out/basemap.prmap --traffic tools/sim/samples/rome.json --scene detail --lang it --out detail.png
+cd android && ./gradlew testDebugUnitTest       # the app's tests; they also draw its screens in app/build/screens
+tools/dev/doc_images.py                         # every picture in docs/img, in English and in Italian
 ```
 
-Con la scheda collegata via USB:
+With the board on USB:
 
 ```sh
-tools/dev/radarctl.py status                    # stato del dispositivo
-tools/dev/radarctl.py shot schermo.png          # fotografia dello schermo
-tools/dev/radarctl.py key r r o                 # preme i tasti: l, r, o (●), h (● tenuto)
-tools/dev/radarctl.py warnings                  # gli ultimi avvisi del firmware, con l'ora
-tools/dev/radarctl.py lcd probe                 # il display risponde? (vedi hardware/wiring.md)
-tools/dev/radarctl.py power                     # quanto dorme il processore, quanto stanno sveglie le radio
-tools/dev/radarctl.py sd put file nome          # manda un file alla scheda SD via Wi-Fi
-tools/dev/radarctl.py update                    # quale firmware gira, e se sulla scheda ce n'è uno da installare
-tools/dev/radarctl.py try away on               # come fuori casa: cerca le reti Wi-Fi e non le trova (off per tornare)
-tools/dev/radarctl.py help                      # tutti i comandi
-tools/fakephone/fakephone.py --serial /dev/ttyACM0   # il PC fa da telefono via Bluetooth
+tools/dev/radarctl.py status                    # the device's state
+tools/dev/radarctl.py shot screen.png           # a picture of the screen
+tools/dev/radarctl.py key r r o                 # presses keys: l, r, o (●), h (● held)
+tools/dev/radarctl.py warnings                  # the firmware's latest warnings, with their time
+tools/dev/radarctl.py lcd probe                 # does the display answer? (see hardware/wiring.md)
+tools/dev/radarctl.py power                     # how much the processor sleeps, how long the radios stay awake
+tools/dev/radarctl.py sd put file name          # sends a file to the SD card over Wi-Fi
+tools/dev/radarctl.py update                    # which firmware runs, and whether the card has one to install
+tools/dev/radarctl.py try away on               # as away from home: looks for Wi-Fi networks and finds none (off to go back)
+tools/dev/radarctl.py help                      # every command
+tools/fakephone/fakephone.py --serial /dev/ttyACM0   # the computer plays the phone over Bluetooth
 ```
 
-Se il dispositivo non riceve gli aerei via Wi-Fi: la riga `wifi` di `status`
-dice segnale, canale e sonno della radio, la riga `servizi` quale servizio
-risponde; un `ping` dal PC all'indirizzo del dispositivo mostra se la rete perde
-pacchetti. `try wifisleep none` (la radio non dorme mai) e `try wifiwide off`
-(niente canale doppio) dicono se c'entrano il risparmio o la larghezza del
-canale. Attenzione: il dispositivo usa solo la banda a 2,4 GHz, un computer
-collegato alla stessa rete spesso usa quella a 5 GHz e non si accorge dei
-disturbi.
+If the device gets no aircraft over Wi-Fi: the `wifi` line of `status` gives
+the signal, the channel and the radio's sleep, the `services` line which
+service answers; a `ping` from the computer to the device's address shows
+whether the network loses packets. `try wifisleep none` (the radio never
+sleeps) and `try wifiwide off` (no double-width channel) tell whether power
+saving or the channel width is to blame. Note: the device uses only the
+2.4 GHz band; a computer on the same network often uses the 5 GHz one and does
+not notice the disturbances.
 
-Chi cambia il protocollo aggiorna `protocol/ble-protocol.md` e rigenera i
-vettori con `./build/pr_vectors > protocol/test-vectors.json`: i test di
-firmware, app e telefono finto li confrontano tutti con quel file.
+Whoever changes the protocol updates `protocol/ble-protocol.md` (and its
+Italian twin) and regenerates the vectors with
+`./build/pr_vectors > protocol/test-vectors.json`: the tests of the firmware,
+the app and the fake phone all compare against that file.
 
-Ogni modifica passa dalla CI (`.github/workflows/ci.yml`): parte portabile,
-firmware e app.
+Every change goes through CI (`.github/workflows/ci.yml`): documents, portable
+part, firmware and app.
 
-## Dati e licenze di terzi
+## Third-party data and licenses
 
-- Mappa: [Natural Earth](https://www.naturalearthdata.com/) e [OurAirports](https://ourairports.com/), pubblico dominio.
-  La mappa dettagliata della scheda SD contiene anche i nomi dei centri abitati di
-  [GeoNames](https://www.geonames.org/), con licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Map: [Natural Earth](https://www.naturalearthdata.com/) and [OurAirports](https://ourairports.com/), public domain.
+  The SD card's detailed map also holds the names of towns from
+  [GeoNames](https://www.geonames.org/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Font: Silkscreen, SIL Open Font License 1.1 (`tools/fontgen/OFL.txt`).
-- Posizioni degli aerei: [adsb.fi](https://adsb.fi) (solo per uso personale e non commerciale,
-  al più una richiesta al secondo), con [adsb.lol](https://adsb.lol) (dati ODbL) come riserva:
-  senza chiave adsb.lol concede 500 richieste al giorno, cioè un'ora con una richiesta ogni 8
-  secondi. Chi risponde «troppe richieste» (429) viene lasciato stare per il tempo che chiede
-  (`firmware/components/core/include/pr/providers.h`). Tratte da [adsbdb.com](https://www.adsbdb.com).
-  Sono servizi gratuiti gestiti da volontari: il dispositivo chiede i dati solo a schermo acceso.
+- Aircraft positions: [adsb.fi](https://adsb.fi) (personal, non-commercial use
+  only, at most one request a second), with [adsb.lol](https://adsb.lol) (ODbL
+  data) as the fallback: without a key adsb.lol grants 500 requests a day, that
+  is one hour at one request every 8 seconds. A service that answers "too many
+  requests" (429) is left alone for as long as it asks
+  (`firmware/components/core/include/pr/providers.h`). Routes from
+  [adsbdb.com](https://www.adsbdb.com). These are free services run by
+  volunteers: the device asks for data only while its screen is on.

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket Radar</title>
+<link rel="alternate" hreflang="it" href="index.it.html">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: a 68ch reading column; screens, tables and the diagram widen up to 1040px */
+  --bg:#f2f5f7; --surface:#ffffff; --ink:#14222b; --muted:#566772; --line:#d3dbe1;
+  --accent:#0a6a8c; --signal:#b97f00; --ok:#1b8356; --warn:#b05f00;
+  --font-display:'Barlow Condensed','Arial Narrow',sans-serif;
+  --font-body:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0e1920; --surface:#16242d; --ink:#e2ebf0; --muted:#93a6b1; --line:#2a3c47;
+    --accent:#5cc6e2; --signal:#ffc233; --ok:#5fd09a; --warn:#f0a94a;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0e1920; --surface:#16242d; --ink:#e2ebf0; --muted:#93a6b1; --line:#2a3c47;
+  --accent:#5cc6e2; --signal:#ffc233; --ok:#5fd09a; --warn:#f0a94a;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--font-body)}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 80px;display:flex;flex-direction:column;gap:56px}
+section,header{display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--font-display);font-weight:600;line-height:1.1;margin:0;text-wrap:balance;letter-spacing:.01em}
+h1{font-size:52px}
+h2{font-size:32px}
+h3{font-size:21px;font-weight:500;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+p,ul,ol{margin:0;max-width:68ch}
+ul,ol{padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+a{color:var(--accent)}
+img{max-width:100%}
+code,.mono{font-family:var(--font-mono);font-size:.9em}
+.lead{font-size:19px;color:var(--muted);max-width:60ch}
+.note{font-size:14px;color:var(--muted)}
+.lang{font-size:14px;color:var(--muted)}
+.lang b{color:var(--ink);font-weight:600}
+
+/* status box */
+.verdict{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:6px;padding:22px 24px;gap:14px}
+.pill{display:inline-flex;align-items:center;gap:8px;font:600 14px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--ok)}
+.pill::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.verdict h2{font-size:28px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 28px;margin-top:4px}
+.facts div{font-size:15px;border-top:1px solid var(--line);padding-top:10px}
+.facts b{display:block;font-weight:600}
+
+/* the device's screens: real pixels, doubled */
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:26px 20px}
+@media (max-width:520px){.shots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shots figure{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.bezel{background:#05090c;border-radius:8px;padding:6px;align-self:flex-start;max-width:268px;width:100%}
+.bezel img{display:block;width:100%;height:auto;aspect-ratio:128/160;image-rendering:pixelated}
+.shots figcaption{font-size:14px;color:var(--muted)}
+.shots figcaption b{color:var(--ink);font-weight:600;display:block}
+
+/* tables */
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font:500 13px var(--font-body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+td:first-child{font-weight:500}
+.pins td:first-child,.pins td.mono{white-space:nowrap}
+.state{display:inline-flex;align-items:center;gap:7px;font-weight:600;white-space:nowrap}
+.state::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+.state.done{color:var(--ok)}
+.state.todo{color:var(--warn)}
+.state.later{color:var(--muted)}
+
+/* diagram */
+figure.diagram{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:10px}
+figure.diagram .scroll{overflow-x:auto}
+figure.diagram svg{display:block;min-width:720px;width:100%;height:auto;color:var(--ink);font-family:var(--font-body)}
+figure.diagram figcaption{font-size:14px;color:var(--muted);max-width:75ch}
+
+/* Android app */
+.phones{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.phones figure{margin:0;display:flex;flex-direction:column;gap:8px;width:270px}
+.phones img{display:block;width:100%;height:auto;border:7px solid #10171c;border-radius:26px;background:#fff}
+.phones figcaption{font-size:14px;color:var(--muted)}
+.appnotes{flex:1 1 280px;display:flex;flex-direction:column;gap:14px;min-width:0}
+
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
+.cols>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+ol.steps{list-style:none;padding:0;gap:0;max-width:none;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+ol.steps li{display:grid;grid-template-columns:170px 1fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line)}
+ol.steps li:last-child{border-bottom:0}
+ol.steps b{font-weight:600}
+@media (max-width:560px){ol.steps li{grid-template-columns:1fr;gap:2px}h1{font-size:40px}}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="lang"><b>English</b> · <a href="index.it.html" hreflang="it" lang="it">Italiano</a></p>
+  <h1>Pocket Radar</h1>
+  <p class="lead">A pocket viewer that shows the aircraft flying around you on a map, live. ESP32-S3, 128×160 display, three keys, and an Android app to set it up.</p>
+</header>
+
+<section class="verdict" aria-label="Status">
+  <span class="pill">Works on the bench</span>
+  <h2>Display, keys and SD card are wired and working, and the phone connects. The battery, the speaker and the case are still missing.</h2>
+  <p>The device is built on a breadboard and powered over USB. What it draws has been halved twice, but the milliamps are still an estimate: they need confirming with a meter. The code is on GitHub: <a href="https://github.com/njooobe/pocket-radar"><code>njooobe/pocket-radar</code></a>.</p>
+  <div class="facts">
+    <div><b>On its own with Wi-Fi</b>With a known network it downloads the aircraft directly. No phone needed.</div>
+    <div><b>With the phone where there is no network</b>The app acts as a bridge over Bluetooth, and the device switches from one way to the other by itself.</div>
+    <div><b>Map on board</b>The whole world in 6 MB: coasts, borders, rivers, lakes, cities, airports. With an SD card also roads, railways and 227 000 towns.</div>
+    <div><b>Aircraft only, anywhere</b>Position, route, altitude, speed, model and registration of every flight. It warns when one passes close by or declares an emergency.</div>
+    <div><b>English and Italian</b>The device, the app and the names on the map, in either language.</div>
+  </div>
+</section>
+
+<section>
+  <h2>What you see</h2>
+  <p>These pictures come from the same code that runs on the device, at the display's real resolution and enlarged twice. The traffic is a real snapshot of the sky over Rome.</p>
+  <div class="shots">
+    <figure><div class="bezel"><img src="img/lcd-map.png" width="256" height="320" alt="Map of Rome 150 km across with six aircraft and their callsigns"></div><figcaption><b>Map</b>The aircraft move smoothly between one update and the next. The blue circle is the chosen place.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-map-wide.png" width="256" height="320" alt="Map of central Italy 600 km across with about twenty aircraft"></div><figcaption><b>Zoom</b>Six levels, from 600 to 20 km across. With many aircraft the shapes get smaller and the callsigns disappear.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-selection.png" width="256" height="320" alt="An aircraft circled on the map, with a strip at the bottom giving its callsign, route, altitude, speed and distance"></div><figcaption><b>Selection</b>The chosen aircraft is circled; the summary is at the bottom.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-detail.png" width="256" height="320" alt="Card of flight ITY894 from Rome Fiumicino to Paris with altitude, speed, track, climb, distance and registration"></div><figcaption><b>Flight card</b>The route arrives a moment later, the first time a flight is opened.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-menu.png" width="256" height="320" alt="Menu with the items place, screen, filter, dim, sleep and units, and a bar showing more items further down"></div><figcaption><b>Menu</b>Place, brightness, filter, light that dims by itself, display sleep, units, how often the data come, volume, Bluetooth, language, information, SD card, power off.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-info.png" width="256" height="320" alt="Information screen: link, network, address, phone waiting, battery, map, SD card, number of aircraft, version"></div><figcaption><b>Info</b>Where the data come from, whether the phone is in, and how the device is doing.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-sd-card.png" width="256" height="320" alt="SD card screen: ready, 4.0 GB in all and 3.9 free, map from the card; at the bottom the actions Eject and Format"></div><figcaption><b>SD card</b>Space, the map in use and a file coming from the phone. From here the card is ejected and formatted: <em>Format</em> asks for a second OK.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-map-card.png" width="256" height="320" alt="Map of Rome 40 km across with the ring road, the main roads and the names of the towns around"></div><figcaption><b>Map from the SD card</b>From the 75 km view down, roads, railways, towns and minor airfields appear.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-emergency.png" width="256" height="320" alt="Map with an aircraft drawn in red and the note ITY894 emergency"></div><figcaption><b>Emergency</b>An aircraft squawking 7500, 7600 or 7700 turns red and is announced. (Here the code was added by hand to a sample flight.)</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-code.png" width="256" height="320" alt="New phone screen with a six-digit code"></div><figcaption><b>New phone</b>The code to type on the phone the first time it connects.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-no-link.png" width="256" height="320" alt="Dimmed map with the notice No connection, data from 2 minutes ago"></div><figcaption><b>No connection</b>The map stays, dimmed, with the age of the last data.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>How to use it</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Where</th><th>◀ ▶</th><th>● short</th><th>● held</th></tr></thead>
+      <tbody>
+        <tr><td>Map</td><td>Zoom</td><td>Selects the aircraft nearest the center</td><td>Menu</td></tr>
+        <tr><td>Map with an aircraft selected</td><td>Previous or next aircraft</td><td>Opens the flight card</td><td>Clears the selection</td></tr>
+        <tr><td>Flight card</td><td>Another aircraft</td><td>Back to the map</td><td>Back to the map without a selection</td></tr>
+        <tr><td>Menu</td><td>Previous or next item</td><td>Changes the item</td><td>Leaves</td></tr>
+        <tr><td>SD card (from the menu)</td><td>Previous or next action</td><td>Does it (<em>Format</em> asks for a second OK)</td><td>Back to the menu</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>There is one rule: <strong>◀ ▶ change</strong>, <strong>● goes in</strong>, <strong>● held comes out</strong>. Holding ● for three seconds switches the device off; pressing ● switches it on again. Opening the menu is also how the app gets in: while it is open, Bluetooth is on. The map does not move with the keys: its center is one of the saved places, or the phone's position.</p>
+</section>
+
+<section>
+  <h2>Who does what</h2>
+  <figure class="diagram">
+    <div class="scroll">
+    <svg viewBox="0 0 980 310" role="img" aria-label="The device downloads the aircraft from the public services directly over Wi-Fi. When Wi-Fi is missing it asks the phone for the aircraft over Bluetooth, and the phone downloads them with its own network.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+        <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--accent)"/></marker>
+      </defs>
+      <!-- services -->
+      <rect x="330" y="20" width="320" height="70" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <text x="490" y="49" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Public aircraft services</text>
+      <text x="490" y="71" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".75">adsb.fi · adsb.lol · adsbdb.com</text>
+      <!-- device -->
+      <rect x="40" y="200" width="280" height="90" rx="6" fill="none" style="stroke:var(--accent)" stroke-width="2.5"/>
+      <text x="180" y="236" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Pocket Radar</text>
+      <text x="180" y="258" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".75">map on board, draws everything itself</text>
+      <!-- phone -->
+      <rect x="660" y="200" width="280" height="90" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <text x="800" y="236" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Android phone</text>
+      <text x="800" y="258" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".75">app and background service</text>
+      <!-- direct Wi-Fi -->
+      <polyline points="180,200 180,55 330,55" fill="none" style="stroke:var(--accent)" stroke-width="2.5" marker-end="url(#arA)"/>
+      <text x="194" y="122" font-size="13" font-weight="600" style="fill:var(--accent)">Wi-Fi: the usual way</text>
+      <text x="194" y="141" font-size="12.5" fill="currentColor" opacity=".75">asks for the aircraft around the center</text>
+      <text x="194" y="158" font-size="12.5" fill="currentColor" opacity=".75">every 8 seconds, with the screen on</text>
+      <!-- phone to services -->
+      <polyline points="800,200 800,55 650,55" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+      <text x="786" y="122" text-anchor="end" font-size="13" font-weight="600" fill="currentColor">The phone's network: the fallback</text>
+      <text x="786" y="141" text-anchor="end" font-size="12.5" fill="currentColor" opacity=".75">only when the device asks for it</text>
+      <!-- Bluetooth -->
+      <line x1="660" y1="226" x2="322" y2="226" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="490" y="218" text-anchor="middle" font-size="12.5" fill="currentColor">settings, aircraft, routes, position</text>
+      <line x1="320" y1="262" x2="658" y2="262" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="490" y="280" text-anchor="middle" font-size="12.5" fill="currentColor">status, "I need the aircraft for this area"</text>
+      <text x="490" y="246" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" opacity=".75">BLUETOOTH LE, ENCRYPTED</text>
+    </svg>
+    </div>
+    <figcaption>The device uses Wi-Fi when it is connected and answering. When it is missing, or fails twice in a row, the device switches Bluetooth on and asks the phone for the aircraft; as soon as Wi-Fi is back it says so and the phone stops downloading. The settings go over Bluetooth or through the device's menu.</figcaption>
+  </figure>
+  <div class="cols">
+    <div>
+      <h3>Why Wi-Fi first</h3>
+      <p>At home or in the office the device stays on the desk without using the phone's battery and data. And while Wi-Fi is enough, Bluetooth stays off: an open link, even an idle one, doubles what the chip draws. The phone already paired waits in the background and comes back by itself when the device calls it.</p>
+    </div>
+    <div>
+      <h3>Security</h3>
+      <p>The first connection asks for the six-digit code shown on the display, then the phone is remembered. Without pairing nobody can read or change anything. Wi-Fi passwords go into the device and never come out: the app sees only the names of the saved networks.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Hardware</h2>
+  <div class="cols">
+    <div>
+      <h3>Board</h3>
+      <p>ESP32-S3 with 16 MB of flash and 8 MB of PSRAM (N16R8 module), native USB. The flash holds two 3 MB copies of the firmware and 8 MB for the map. A new firmware is installed from the SD card, from the menu or from the app, which copies it there: if it does not start, the previous one comes back at the next restart.</p>
+      <h3>Display</h3>
+      <p>1.8" 128×160 SPI TFT (ST7735S). Panels that look "the same" differ in color order and margins: the <code>lcd test</code> command shows a test picture, and <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correct it without rebuilding.</p>
+      <h3>Battery</h3>
+      <p>The suggestion is a 3.7 V 2000 mAh LiPo cell (103450 size) with a TP4056 charger and a low-dropout 3.3 V regulator. <strong>An estimate, not a measurement:</strong> about 35 hours on Wi-Fi with the display always on at full brightness, 33 away from home with the phone, about a hundred with the display resting. The chip went from 49 down to 11 mA; the rest is the backlight (assumed 30 mA) and the board. To really adjust or switch off the light a transistor on GPIO 7 is needed: today the LED pin is tied to 3V3. With the transistor the light dims by itself after half a minute without keys, and the 35 hours become about 64.</p>
+      <h3>Speaker</h3>
+      <p>Planned: a MAX98357A digital amplifier with a 4–8 Ω speaker. The firmware already plays at power-on and for the alerts; never tried, the part is not there yet.</p>
+    </div>
+    <div>
+      <h3>Wiring</h3>
+      <div class="tablewrap">
+        <table class="pins">
+          <thead><tr><th>What</th><th>GPIO</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Display SCK</td><td class="mono">12</td><td></td></tr>
+            <tr><td>Display SDA</td><td class="mono">11</td><td></td></tr>
+            <tr><td>Display CS</td><td class="mono">10</td><td></td></tr>
+            <tr><td>Display A0</td><td class="mono">9</td><td></td></tr>
+            <tr><td>Display RESET</td><td class="mono">8</td><td></td></tr>
+            <tr><td>Display LED</td><td class="mono">3V3</td><td>or GPIO 7 through a transistor, to adjust the brightness</td></tr>
+            <tr><td>Keys ◀ ● ▶</td><td class="mono">15 · 5 · 6</td><td>each to GND, no resistors</td></tr>
+            <tr><td>SD card</td><td class="mono">13 · 14</td><td>MISO and CS; clock and data shared with the display (12 and 11)</td></tr>
+            <tr><td>Speaker</td><td class="mono">16 · 17 · 18 · 21</td><td>BCLK, LRC, DIN and the amplifier's shutdown</td></tr>
+            <tr><td>Battery</td><td class="mono">1</td><td>reads the voltage, with two 100 kΩ resistors</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The details, with how to tune the panel, are in <a href="https://github.com/njooobe/pocket-radar/blob/main/hardware/wiring.md"><code>hardware/wiring.md</code></a>. Every pin can be changed in menuconfig.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Android app</h2>
+  <div class="phones">
+    <figure><img src="img/app-first-start.png" width="360" height="780" alt="The app's first screen: Let's connect your Pocket Radar, with the Find the device button"><figcaption>First start</figcaption></figure>
+    <figure><img src="img/app-home.png" width="360" height="780" alt="Main screen: connected, battery 78%, SD card with the detailed map in use; the list of places with Rome and Milan; the device's Wi-Fi networks"><figcaption>Status, places and Wi-Fi networks</figcaption></figure>
+    <figure><img src="img/app-card.png" width="360" height="836" alt="The app's SD card section in three cases: the card with its files and the Copy firmware button; the detailed map being copied, at 45% with about five minutes to go; a card the device cannot read, with the Format button"><figcaption>SD card: the files, a copy under way, a card to format</figcaption></figure>
+    <figure><img src="img/app-display.png" width="360" height="584" alt="Screen settings: brightness, light that dims, screen off, map width, aircraft shown, units, device language, refresh"><figcaption>Screen and data</figcaption></figure>
+    <figure><img src="img/app-sound.png" width="360" height="588" alt="Sound settings: volume, alert when an aircraft passes close by, alert when an aircraft is in an emergency. Below, the battery: Bluetooth always on, off"><figcaption>Sound and battery</figcaption></figure>
+    <figure><img src="img/app-resting.png" width="360" height="460" alt="The app when the device has switched Bluetooth off: The device is on its own, it is using Wi-Fi; to connect, open its menu"><figcaption>At home: the device has switched Bluetooth off</figcaption></figure>
+    <div class="appnotes">
+      <p>The app does two things: it <strong>sets up</strong> the device and, when needed, acts as its <strong>bridge</strong> to the Internet.</p>
+      <ul>
+        <li>Up to six places, found by name or taken from the current position. With <em>Follow the phone</em> the map moves with you.</li>
+        <li>Up to five Wi-Fi networks: the device picks the strongest of those it sees.</li>
+        <li>Brightness, screen off, zoom, filter, units, refresh rate, the device's language, volume and alerts, Bluetooth always on or only when needed. The time zone comes from the phone.</li>
+        <li>It shows the device's SD card, with its space and files, and copies onto it the detailed map and the firmware it carries: even after a format the card goes back to how it was, without a computer. From here the firmware is installed and the card is ejected and formatted.</li>
+        <li>A background service keeps the link, with a notification and a <em>Stop</em> button.</li>
+      </ul>
+      <p class="note">Android 12 or later, in English or Italian as the phone is set. It asks for the permission for nearby devices and for notifications; for the location only if you use <em>Follow the phone</em> or <em>I'm here</em>. No account, no outside library beyond AndroidX. The pictures in this section are drawn by an automatic test on the computer, with a sample device.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Where the data come from</h2>
+  <div class="cols">
+    <div>
+      <h3>Aircraft</h3>
+      <p><a href="https://adsb.fi">adsb.fi</a> (for personal, non-commercial use), with <a href="https://adsb.lol">adsb.lol</a> as the fallback: without a key adsb.lol grants 500 requests a day, an hour of use. A service that answers "too many requests" is left alone for as long as it asks, one that fails three times in a row for a minute. They are networks of volunteers who receive the ADS-B signals the aircraft themselves transmit: free and worldwide. The request holds only the center of the map and the radius.</p>
+    </div>
+    <div>
+      <h3>Routes</h3>
+      <p><a href="https://www.adsbdb.com">adsbdb.com</a>, asked once per flight when you open its card. For some flights the route is not known, and the card says so.</p>
+    </div>
+    <div>
+      <h3>Map</h3>
+      <p><a href="https://www.naturalearthdata.com/">Natural Earth</a> and <a href="https://ourairports.com/">OurAirports</a>, in the public domain, turned by a script into a format the device reads straight from flash. The detailed map for the SD card adds Natural Earth's roads and railways and the town names of <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>State of the work</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Part</th><th>Status</th><th>How it was checked</th></tr></thead>
+      <tbody>
+        <tr><td>Firmware: Wi-Fi, map, aircraft, routes, menu</td><td><span class="state done">Works</span></td><td>On the real board, with display and keys wired</td></tr>
+        <tr><td>Display, keys, SD card</td><td><span class="state done">Works</span></td><td>Wired on a breadboard; the 22 MB map was sent to the card over Wi-Fi and is in use</td></tr>
+        <tr><td>Bluetooth: pairing, data from the phone, settings</td><td><span class="state done">Works</span></td><td>With an Android phone and with a program on the computer in place of the phone</td></tr>
+        <tr><td>Protocol between device and app</td><td><span class="state done">In step</span></td><td>Firmware, app and fake phone produce the same bytes in the automatic tests</td></tr>
+        <tr><td>Android app</td><td><span class="state done">Works</span></td><td>42 automatic tests, which also draw every screen on the computer in both languages; connected to the real device. The newer sections (sound, battery, SD card) have not been tried on a phone yet</td></tr>
+        <tr><td>English and Italian</td><td><span class="state done">Works</span></td><td>On the board the menu switches language and the choice survives a restart; a test draws every screen in both languages and fails when a text does not fit. The Italian app has not been tried on a phone yet</td></tr>
+        <tr><td>Power saving</td><td><span class="state done">On</span></td><td>Shares of sleep measured on the board; the milliamps are an estimate to confirm with a meter</td></tr>
+        <tr><td>Bluetooth on only when needed</td><td><span class="state todo">To try on the phone</span></td><td>It works on the device, also with the real phone and with <em>Follow the phone</em>. In the app, the "on its own" notice and the <em>Connect now</em> button are new and never tried on a phone</td></tr>
+        <tr><td>Display light that dims by itself</td><td><span class="state todo">To try with the transistor</span></td><td>The firmware drives it (tried on the board); while the LED pin is tied to 3V3 the light does not change</td></tr>
+        <tr><td>Alerts, longer menu</td><td><span class="state done">Works</span></td><td>Automatic tests and the simulator</td></tr>
+        <tr><td>Firmware update from the SD card</td><td><span class="state done">Works</span></td><td>Tried on the board, also with a firmware broken on purpose: at the restart the previous one came back by itself</td></tr>
+        <tr><td>SD card from the menu and the app</td><td><span class="state todo">To try on the phone</span></td><td>It works on the device. With a program on the computer in place of the phone, the card was formatted and the 22 MB map sent back over Bluetooth (47 KB/s), also losing pieces on purpose and breaking the link halfway; the firmware was sent and installed the same way (34 seconds plus 20). The menu was tried on the display. In the app the section is new and never tried on a phone</td></tr>
+        <tr><td>Speaker</td><td><span class="state todo">To try</span></td><td>Firmware ready, the amplifier is missing</td></tr>
+        <tr><td>Battery</td><td><span class="state later">To buy</span></td><td>Choice and wiring in <a href="https://github.com/njooobe/pocket-radar/blob/main/docs/power.md"><code>docs/power.md</code></a></td></tr>
+        <tr><td>Case</td><td><span class="state later">Later</span></td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Next steps</h2>
+  <ol class="steps">
+    <li><b>Transistor on the backlight</b><span>A PNP between 3V3 and the LED pin, driven by GPIO 7. It is the change that stretches the battery the most: today the light stays on at full, even with the display off. With the transistor it dims by itself when nobody touches the keys.</span></li>
+    <li><b>Buy battery, charger and regulator</b><span>A 2000 mAh 103450 LiPo, a TP4056 USB-C with protection, a 600 mA low-dropout 3.3 V regulator, a switch.</span></li>
+    <li><b>Measure the real current</b><span>With a USB meter or a multimeter, to replace the estimates.</span></li>
+    <li><b>Try the new app on the phone</b><span>The SD card, sound and battery sections, in English and in Italian: putting the map back on a freshly formatted card, installing a firmware, the "on its own" notice.</span></li>
+    <li><b>Speaker</b><span>A MAX98357A and a 4–8 Ω speaker on GPIOs 16, 17, 18 and 21; then <code>radarctl.py sound</code>.</span></li>
+    <li><b>Try it away from home</b><span>Without Wi-Fi the device must switch Bluetooth on and move to the phone by itself: the dot at the top left turns blue.</span></li>
+    <li><b>Case</b><span>With room for the battery, the speaker and the SD card's opening.</span></li>
+  </ol>
+</section>
+
+</main>
+</body>
+</html>

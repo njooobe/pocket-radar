@@ -1,0 +1,154 @@
+# Power and battery
+
+**English** · [Italiano](power.it.md)
+
+**These are estimates, not current measurements.** The firmware measures for
+how much of the time the chip sleeps, at what speed it works and how long the
+radios stay awake; the milliamps come from multiplying those shares by the
+typical values in the ESP32-S3 datasheet. The backlight and the rest of the
+board are not measured: they are assumptions. A USB meter, or a multimeter in
+series on the 3V3 wire, turns the estimate into a measurement.
+
+## The chip
+
+Shares of time measured on the board with runs of 60–240 seconds
+(`tools/dev/radarctl.py power test 90`, then `power`), aircraft updated every
+8 seconds:
+
+| Situation | Asleep | Estimate |
+|---|---|---|
+| As it was before power saving (never resting) | 0% | 49 mA |
+| Wi-Fi, Bluetooth resting, display on | 86% | **11 mA** |
+| Wi-Fi, Bluetooth resting, display resting | 90% | **9 mA** |
+| Wi-Fi and a phone connected and waiting, display on | 70–72% | 22–23 mA |
+| Wi-Fi and a phone connected and waiting, display resting | 73–75% | 21 mA |
+| Away from home: the phone brings the aircraft, Wi-Fi looks for known networks | 75% | **15 mA** in the first minutes, 13 after |
+| Switched off from the menu | — | microamps |
+
+### Why Bluetooth weighs so much
+
+With a phone connected the chip wakes 31 times a second instead of 10: the
+Bluetooth link wakes the radio at every appointment with the phone (and it
+stays awake 20–60 ms each time), and while a link is open Wi-Fi has to wake at
+every beacon of the router instead of one in three. Stretching the interval
+between appointments (from 270 ms to 1 s) changes almost nothing.
+
+This is why Bluetooth is on **only when the phone is needed**:
+
+- when Wi-Fi brings no aircraft (away from home: the phone brings them);
+- when the map follows the phone and its position is not known for where the
+  device is: just after switching on, or after Wi-Fi has connected again
+  (while it stays on the same Wi-Fi network the device has not moved, and the
+  position it received is still good);
+- while a pairing code is on the display;
+- while the device's menu is open: that is how the app gets in;
+- for three minutes after the last of these, or after the phone's last
+  message;
+- for five minutes after switching on.
+
+The phone already paired waits in the background and connects again by itself
+when the device calls again; in the background this can take a minute (with
+the real phone, far away, it took 45 seconds). For this reason the app, when it
+is opened or *Connect now* is tapped, makes a direct attempt, which takes a
+couple of seconds: this step is written but **not yet tried on a phone**.
+
+Whoever prefers a link that is always ready sets *Phone* to **Always** in the
+menu (or *Bluetooth always on* in the app): it costs about 11 mA more. Before
+switching Bluetooth off the device tells the app, which shows "The device is on
+its own" instead of looking for it.
+
+### Away from home
+
+Without Wi-Fi the sums are different, because the Wi-Fi radio is connected to
+nothing: the phone brings the aircraft with an appointment every 100 ms (at
+50 ms the chip drew 2 mA more without the data arriving any sooner), and Wi-Fi
+switches on only to look for known networks: often in the first minutes, then
+once every three minutes, for two and a half seconds. These tests were done
+with the computer in place of the phone, one meter away: with a phone far away
+the repeats cost a little more.
+
+### The other things that count
+
+- **How often aircraft are asked for** (*Data every* in the menu): each
+  request keeps Wi-Fi awake for a few tenths of a second.
+- **The zoom**: in narrow views the aircraft move more on the screen and the
+  display is redrawn up to five times a second; in wide views, or with an
+  empty sky, once a second.
+- **The display resting** (*Sleep* in the menu): with the display off, no
+  aircraft are asked for.
+- **The dimmed light** (*Dim* in the menu, 30 seconds unless changed): after a
+  while without touching the keys the backlight drops to half brightness,
+  which to the eye is half but for the battery is a quarter of the current.
+  Any key brings it back up (and still does its job); so does a pairing code or
+  an aircraft in an emergency. It needs the transistor described below:
+  without it, the light cannot be adjusted.
+
+## The rest (assumptions)
+
+| Part | Current |
+|---|---|
+| Display backlight at 100% | 20–40 mA (30 in the sums) |
+| Display controller, SD card idle | 1–2 mA |
+| The board's regulator and LED | 3–10 mA (6 in the sums) |
+| Speaker amplifier | almost nothing when off; 2 mA without the SD wire |
+
+Today the display's LED pin is tied to 3V3: **the light stays on even with the
+display resting and the device switched off**. With the transistor on GPIO 7
+(see [hardware/wiring.md](../hardware/wiring.md)) resting and switching off
+really take it away, 70% brightness halves what it draws and the dimmed light
+brings it to a quarter: it is the change that matters most. The current
+follows the square of the chosen brightness, because the eye is not linear:
+at 50% the light draws a quarter, at 70% half.
+
+## How long it lasts
+
+About 85% of a lithium cell's capacity is usable (below 3.4 V the regulator no
+longer holds 3.3 V).
+
+| Use | Estimated total | 1100 mAh | 2000 mAh | 3000 mAh |
+|---|---|---|---|---|
+| At home on Wi-Fi, display always on at 100% | 49 mA | 19 hours | 35 hours | 52 hours |
+| The same at 70% (needs the transistor) | 33 mA | 28 hours | 51 hours | 77 hours |
+| At home, light dimmed most of the time (needs the transistor) | 27 mA | 35 hours | **64 hours** | 96 hours |
+| Away from home with the phone, display on at 100% | 51 mA | 18 hours | 33 hours | 50 hours |
+| Away from home, light dimmed most of the time (needs the transistor) | 29 mA | 33 hours | 60 hours | 89 hours |
+| Display resting, Wi-Fi (needs the transistor) | 17 mA | 55 hours | 100 hours | 150 hours |
+| Display resting without the transistor (light on) | 46 mA | 20 hours | 37 hours | 55 hours |
+
+"Light dimmed most of the time" is the device set down and watched without
+touching it: the light comes back to full for half a minute at every key. The
+uncertainty is 30% either way, almost all of it in the backlight and the
+board.
+
+## What to buy
+
+- **A 1S 3.7 V LiPo cell with a protection circuit**, size **103450**
+  (10 × 34 × 50 mm, 1800–2000 mAh): it fits behind the display. The 603450
+  (6 mm, 1000–1200 mAh) if it must be thinner; an 18650 of 3000 mAh if
+  thickness does not matter.
+- **A TP4056 USB-C charger with protection** (the version with DW01 and two
+  chips, `OUT+`/`OUT-` outputs).
+- **A low-dropout 3.3 V regulator, at least 600 mA**: Wi-Fi has peaks of
+  340 mA. A small board with an AP2112K-3.3, ME6211 or RT9080 is fine; an
+  AMS1117 is not (it needs 4.4 V in). Its output goes to the 3V3 pin, which
+  works; this board's 5V pin is not reliable.
+- No "power bank" boards (IP5306 and the like): below 50 mA they switch
+  themselves off, and this device draws less.
+- A switch on the battery's positive wire, between the charger and the
+  regulator.
+- Two 100 kΩ resistors to measure the charge on GPIO 1.
+
+With the battery on the 3V3 pin, when USB is plugged in too the two regulators
+work in parallel: to program the board, switch the battery off first.
+
+## Running the tests again
+
+```sh
+tools/dev/radarctl.py try away on     # as away from home: Wi-Fi looks for networks and finds none (off to go back)
+tools/dev/radarctl.py power test 90   # USB stays quiet for 90 seconds: the chip sleeps as on a battery
+tools/dev/radarctl.py power           # shares of time, wake-ups a second, estimate, who worked
+tools/dev/radarctl.py power tasks 10  # who keeps the processor awake (with USB connected)
+```
+
+With a computer on the USB port the chip does not sleep (the port would stop
+answering): this is why `power test` exists.

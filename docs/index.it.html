@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radar tascabile ESP32</title>
+<title>Pocket Radar</title>
+<link rel="alternate" hreflang="en" href="index.html">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* layout: una colonna di lettura da 68ch; schermate, tabelle e schema si allargano fino a 1040px */
+  /* layout: a 68ch reading column; screens, tables and the diagram widen up to 1040px */
   --bg:#f2f5f7; --surface:#ffffff; --ink:#14222b; --muted:#566772; --line:#d3dbe1;
   --accent:#0a6a8c; --signal:#b97f00; --ok:#1b8356; --warn:#b05f00;
   --font-display:'Barlow Condensed','Arial Narrow',sans-serif;
@@ -44,8 +45,10 @@ img{max-width:100%}
 code,.mono{font-family:var(--font-mono);font-size:.9em}
 .lead{font-size:19px;color:var(--muted);max-width:60ch}
 .note{font-size:14px;color:var(--muted)}
+.lang{font-size:14px;color:var(--muted)}
+.lang b{color:var(--ink);font-weight:600}
 
-/* riquadro di stato */
+/* status box */
 .verdict{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:6px;padding:22px 24px;gap:14px}
 .pill{display:inline-flex;align-items:center;gap:8px;font:600 14px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--ok)}
 .pill::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok)}
@@ -54,7 +57,7 @@ code,.mono{font-family:var(--font-mono);font-size:.9em}
 .facts div{font-size:15px;border-top:1px solid var(--line);padding-top:10px}
 .facts b{display:block;font-weight:600}
 
-/* schermate del dispositivo: pixel veri, raddoppiati */
+/* the device's screens: real pixels, doubled */
 .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:26px 20px}
 @media (max-width:520px){.shots{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .shots figure{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -63,7 +66,7 @@ code,.mono{font-family:var(--font-mono);font-size:.9em}
 .shots figcaption{font-size:14px;color:var(--muted)}
 .shots figcaption b{color:var(--ink);font-weight:600;display:block}
 
-/* tabelle */
+/* tables */
 .tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
 table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -77,13 +80,13 @@ td:first-child{font-weight:500}
 .state.todo{color:var(--warn)}
 .state.later{color:var(--muted)}
 
-/* schema */
+/* diagram */
 figure.diagram{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:10px}
 figure.diagram .scroll{overflow-x:auto}
 figure.diagram svg{display:block;min-width:720px;width:100%;height:auto;color:var(--ink);font-family:var(--font-body)}
 figure.diagram figcaption{font-size:14px;color:var(--muted);max-width:75ch}
 
-/* app android */
+/* Android app */
 .phones{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .phones figure{margin:0;display:flex;flex-direction:column;gap:8px;width:270px}
 .phones img{display:block;width:100%;height:auto;border:7px solid #10171c;border-radius:26px;background:#fff}
@@ -103,6 +106,7 @@ ol.steps b{font-weight:600}
 <main>
 
 <header>
+  <p class="lang"><a href="index.html" hreflang="en" lang="en">English</a> · <b>Italiano</b></p>
   <h1>Pocket Radar</h1>
   <p class="lead">Un visore da tasca che mostra su una mappa gli aerei in volo, in tempo reale. ESP32-S3, display 128×160, tre tasti, un'app Android per configurarlo.</p>
 </header>
@@ -110,12 +114,13 @@ ol.steps b{font-weight:600}
 <section class="verdict" aria-label="Stato">
   <span class="pill">Funziona sul banco</span>
   <h2>Display, tasti e scheda SD sono collegati e funzionano, il telefono si collega. Mancano la batteria, l'altoparlante e il contenitore.</h2>
-  <p>Il dispositivo è montato su breadboard e alimentato dalla USB. Il consumo è stato dimezzato due volte, ma i milliampere sono ancora una stima: vanno confermati con uno strumento. Il codice è su GitHub, nella repo privata <code>njooobe/pocket-radar</code>.</p>
+  <p>Il dispositivo è montato su breadboard e alimentato dalla USB. Il consumo è stato dimezzato due volte, ma i milliampere sono ancora una stima: vanno confermati con uno strumento. Il codice è su GitHub: <a href="https://github.com/njooobe/pocket-radar"><code>njooobe/pocket-radar</code></a>.</p>
   <div class="facts">
     <div><b>Da solo con il Wi-Fi</b>Con una rete conosciuta scarica gli aerei direttamente. Il telefono non serve.</div>
     <div><b>Con il telefono dove non c'è rete</b>L'app fa da ponte via Bluetooth e il dispositivo passa da un modo all'altro da solo.</div>
     <div><b>Mappa a bordo</b>Tutto il mondo in 6 MB: coste, confini, fiumi, laghi, città, aeroporti. Con una scheda SD anche strade, ferrovie e 227 000 centri abitati.</div>
     <div><b>Solo aerei, ovunque</b>Posizione, tratta, quota, velocità, modello e marche di ogni volo. Avvisa quando uno passa vicino o dichiara un'emergenza.</div>
+    <div><b>Inglese e italiano</b>Il dispositivo, l'app e i nomi sulla mappa, nell'una o nell'altra lingua.</div>
   </div>
 </section>
 
@@ -123,17 +128,17 @@ ol.steps b{font-weight:600}
   <h2>Cosa si vede</h2>
   <p>Queste immagini escono dallo stesso codice che gira sul dispositivo, alla risoluzione vera del display e ingrandite due volte. Il traffico è una fotografia reale del cielo sopra Roma.</p>
   <div class="shots">
-    <figure><div class="bezel"><img src="img/lcd-mappa.png" width="256" height="320" alt="Mappa di Roma larga 150 km con sei aerei e le loro sigle"></div><figcaption><b>Mappa</b>Gli aerei si muovono in modo continuo tra un aggiornamento e l'altro. Il cerchio azzurro è il luogo scelto.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-mappa-larga.png" width="256" height="320" alt="Mappa del centro Italia larga 600 km con una ventina di aerei"></div><figcaption><b>Zoom</b>Sei livelli, da 600 a 20 km di larghezza. Con molti aerei le sagome si rimpiccioliscono e le sigle spariscono.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-selezione.png" width="256" height="320" alt="Un aereo cerchiato sulla mappa, con una fascia in basso che ne riporta sigla, tratta, quota, velocità e distanza"></div><figcaption><b>Selezione</b>L'aereo scelto è cerchiato; in basso il riassunto.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-scheda.png" width="256" height="320" alt="Scheda del volo ITY894 da Roma Fiumicino a Parigi con quota, velocità, rotta, salita, distanza e marche"></div><figcaption><b>Scheda del volo</b>La tratta arriva qualche istante dopo, la prima volta che si apre un volo.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-menu.png" width="256" height="320" alt="Menu con le voci luogo, schermo, filtro, attenua, riposo e unità, e una barra che indica altre voci più in basso"></div><figcaption><b>Menu</b>Luogo, luminosità, filtro, luce che si abbassa da sola, riposo del display, unità, frequenza dei dati, volume, Bluetooth, informazioni, scheda SD, spegnimento.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-info.png" width="256" height="320" alt="Schermata di informazioni: collegamento, rete, indirizzo, telefono in attesa, batteria, mappa, scheda SD, numero di aerei, versione"></div><figcaption><b>Info</b>Da dove arrivano i dati, se il telefono è entrato e come sta il dispositivo.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-scheda-sd.png" width="256" height="320" alt="Schermata Scheda SD: pronta, 4,0 GB in tutto e 3,9 liberi, mappa dalla scheda; in basso le azioni Smonta e Formatta"></div><figcaption><b>Scheda SD</b>Spazio, mappa in uso e un file in arrivo dal telefono. Da qui si smonta e si formatta: <em>Formatta</em> chiede un secondo OK.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-mappa-scheda.png" width="256" height="320" alt="Mappa di Roma larga 40 km con il raccordo anulare, le strade principali e i nomi dei centri abitati intorno"></div><figcaption><b>Mappa dalla scheda SD</b>Dalla vista da 75 km in giù compaiono strade, ferrovie, paesi e campi di volo minori.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-emergenza.png" width="256" height="320" alt="Mappa con un aereo disegnato in rosso e la nota ITY894 emergenza"></div><figcaption><b>Emergenza</b>Un aereo con il codice 7500, 7600 o 7700 diventa rosso e viene annunciato. (Qui il codice è stato aggiunto a mano a un volo di esempio.)</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-codice.png" width="256" height="320" alt="Schermata Nuovo telefono con un codice di sei cifre"></div><figcaption><b>Nuovo telefono</b>Il codice da scrivere sul telefono al primo collegamento.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-senza-rete.png" width="256" height="320" alt="Mappa attenuata con l'avviso Nessun collegamento, dati di due minuti fa"></div><figcaption><b>Senza collegamento</b>La mappa resta, attenuata, con l'età degli ultimi dati.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-map.it.png" width="256" height="320" alt="Mappa di Roma larga 150 km con sei aerei e le loro sigle"></div><figcaption><b>Mappa</b>Gli aerei si muovono in modo continuo tra un aggiornamento e l'altro. Il cerchio azzurro è il luogo scelto.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-map-wide.it.png" width="256" height="320" alt="Mappa del centro Italia larga 600 km con una ventina di aerei"></div><figcaption><b>Zoom</b>Sei livelli, da 600 a 20 km di larghezza. Con molti aerei le sagome si rimpiccioliscono e le sigle spariscono.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-selection.it.png" width="256" height="320" alt="Un aereo cerchiato sulla mappa, con una fascia in basso che ne riporta sigla, tratta, quota, velocità e distanza"></div><figcaption><b>Selezione</b>L'aereo scelto è cerchiato; in basso il riassunto.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-detail.it.png" width="256" height="320" alt="Scheda del volo ITY894 da Roma Fiumicino a Parigi con quota, velocità, rotta, salita, distanza e marche"></div><figcaption><b>Scheda del volo</b>La tratta arriva qualche istante dopo, la prima volta che si apre un volo.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-menu.it.png" width="256" height="320" alt="Menu con le voci luogo, schermo, filtro, attenua, riposo e unità, e una barra che indica altre voci più in basso"></div><figcaption><b>Menu</b>Luogo, luminosità, filtro, luce che si abbassa da sola, riposo del display, unità, frequenza dei dati, volume, Bluetooth, lingua, informazioni, scheda SD, spegnimento.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-info.it.png" width="256" height="320" alt="Schermata di informazioni: collegamento, rete, indirizzo, telefono in attesa, batteria, mappa, scheda SD, numero di aerei, versione"></div><figcaption><b>Info</b>Da dove arrivano i dati, se il telefono è entrato e come sta il dispositivo.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-sd-card.it.png" width="256" height="320" alt="Schermata Scheda SD: pronta, 4,0 GB in tutto e 3,9 liberi, mappa dalla scheda; in basso le azioni Smonta e Formatta"></div><figcaption><b>Scheda SD</b>Spazio, mappa in uso e un file in arrivo dal telefono. Da qui si smonta e si formatta: <em>Formatta</em> chiede un secondo OK.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-map-card.it.png" width="256" height="320" alt="Mappa di Roma larga 40 km con il raccordo anulare, le strade principali e i nomi dei centri abitati intorno"></div><figcaption><b>Mappa dalla scheda SD</b>Dalla vista da 75 km in giù compaiono strade, ferrovie, paesi e campi di volo minori.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-emergency.it.png" width="256" height="320" alt="Mappa con un aereo disegnato in rosso e la nota ITY894 emergenza"></div><figcaption><b>Emergenza</b>Un aereo con il codice 7500, 7600 o 7700 diventa rosso e viene annunciato. (Qui il codice è stato aggiunto a mano a un volo di esempio.)</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-code.it.png" width="256" height="320" alt="Schermata Nuovo telefono con un codice di sei cifre"></div><figcaption><b>Nuovo telefono</b>Il codice da scrivere sul telefono al primo collegamento.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-no-link.it.png" width="256" height="320" alt="Mappa attenuata con l'avviso Nessun collegamento, dati di due minuti fa"></div><figcaption><b>Senza collegamento</b>La mappa resta, attenuata, con l'età degli ultimi dati.</figcaption></figure>
   </div>
 </section>
 
@@ -163,28 +168,28 @@ ol.steps b{font-weight:600}
         <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
         <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--accent)"/></marker>
       </defs>
-      <!-- servizi -->
+      <!-- services -->
       <rect x="330" y="20" width="320" height="70" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
       <text x="490" y="49" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Servizi pubblici degli aerei</text>
       <text x="490" y="71" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".75">adsb.fi · adsb.lol · adsbdb.com</text>
-      <!-- dispositivo -->
+      <!-- device -->
       <rect x="40" y="200" width="280" height="90" rx="6" fill="none" style="stroke:var(--accent)" stroke-width="2.5"/>
       <text x="180" y="236" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Pocket Radar</text>
       <text x="180" y="258" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".75">mappa a bordo, disegna tutto da solo</text>
-      <!-- telefono -->
+      <!-- phone -->
       <rect x="660" y="200" width="280" height="90" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
       <text x="800" y="236" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Telefono Android</text>
       <text x="800" y="258" text-anchor="middle" font-size="12.5" fill="currentColor" opacity=".75">app e servizio in sottofondo</text>
-      <!-- wifi diretto -->
+      <!-- direct Wi-Fi -->
       <polyline points="180,200 180,55 330,55" fill="none" style="stroke:var(--accent)" stroke-width="2.5" marker-end="url(#arA)"/>
       <text x="194" y="122" font-size="13" font-weight="600" style="fill:var(--accent)">Wi-Fi: la via normale</text>
       <text x="194" y="141" font-size="12.5" fill="currentColor" opacity=".75">chiede gli aerei intorno al centro</text>
       <text x="194" y="158" font-size="12.5" fill="currentColor" opacity=".75">ogni 8 secondi, a schermo acceso</text>
-      <!-- telefono verso servizi -->
+      <!-- phone to services -->
       <polyline points="800,200 800,55 650,55" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#ar)"/>
       <text x="786" y="122" text-anchor="end" font-size="13" font-weight="600" fill="currentColor">Rete del telefono: la riserva</text>
       <text x="786" y="141" text-anchor="end" font-size="12.5" fill="currentColor" opacity=".75">solo quando il dispositivo lo chiede</text>
-      <!-- bluetooth -->
+      <!-- Bluetooth -->
       <line x1="660" y1="226" x2="322" y2="226" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
       <text x="490" y="218" text-anchor="middle" font-size="12.5" fill="currentColor">impostazioni, aerei, tratte, posizione</text>
       <line x1="320" y1="262" x2="658" y2="262" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
@@ -238,7 +243,7 @@ ol.steps b{font-weight:600}
           </tbody>
         </table>
       </div>
-      <p class="note">I dettagli, con la calibrazione del pannello, sono in <code>hardware/wiring.md</code>. Tutti i pin si cambiano dal menuconfig.</p>
+      <p class="note">I dettagli, con la calibrazione del pannello, sono in <a href="https://github.com/njooobe/pocket-radar/blob/main/hardware/wiring.it.md"><code>hardware/wiring.it.md</code></a>. Tutti i pin si cambiano dal menuconfig.</p>
     </div>
   </div>
 </section>
@@ -246,22 +251,22 @@ ol.steps b{font-weight:600}
 <section>
   <h2>App Android</h2>
   <div class="phones">
-    <figure><img src="img/app-primo-avvio.png" width="360" height="780" alt="Prima schermata dell'app: Colleghiamo il tuo Pocket Radar, con il pulsante Cerca il dispositivo"><figcaption>Primo avvio</figcaption></figure>
-    <figure><img src="img/app-casa.png" width="360" height="780" alt="Schermata principale: collegato, batteria 78%, scheda SD con mappa dettagliata in uso; elenco dei luoghi con Roma e Milano; reti Wi-Fi del dispositivo"><figcaption>Stato, luoghi e reti Wi-Fi</figcaption></figure>
-    <figure><img src="img/app-scheda.png" width="360" height="836" alt="La sezione Scheda SD dell'app in tre casi: la scheda con i suoi file e il tasto Copia il firmware; la mappa dettagliata in copia, al 45% con circa cinque minuti alla fine; una scheda che il dispositivo non sa leggere, con il tasto Formatta"><figcaption>Scheda SD: i file, una copia in corso, una scheda da formattare</figcaption></figure>
-    <figure><img src="img/app-schermo.png" width="360" height="528" alt="Impostazioni dello schermo: luminosità, luce che si abbassa, spegnimento, larghezza della mappa, aerei mostrati, unità di misura, aggiornamento"><figcaption>Schermo e dati</figcaption></figure>
-    <figure><img src="img/app-suono.png" width="360" height="604" alt="Impostazioni del suono: volume, avviso quando un aereo passa vicino, avviso quando un aereo è in emergenza. Sotto, la batteria: Bluetooth sempre acceso, spento"><figcaption>Suono e batteria</figcaption></figure>
-    <figure><img src="img/app-riposo.png" width="360" height="460" alt="L'app quando il dispositivo ha spento il Bluetooth: Il dispositivo fa da solo, sta usando il Wi-Fi; per collegarti apri il suo menu"><figcaption>A casa: il dispositivo ha spento il Bluetooth</figcaption></figure>
+    <figure><img src="img/app-first-start.it.png" width="360" height="780" alt="Prima schermata dell'app: Colleghiamo il tuo Pocket Radar, con il pulsante Cerca il dispositivo"><figcaption>Primo avvio</figcaption></figure>
+    <figure><img src="img/app-home.it.png" width="360" height="780" alt="Schermata principale: collegato, batteria 78%, scheda SD con mappa dettagliata in uso; elenco dei luoghi con Roma e Milano; reti Wi-Fi del dispositivo"><figcaption>Stato, luoghi e reti Wi-Fi</figcaption></figure>
+    <figure><img src="img/app-card.it.png" width="360" height="836" alt="La sezione Scheda SD dell'app in tre casi: la scheda con i suoi file e il tasto Copia il firmware; la mappa dettagliata in copia, al 45% con circa cinque minuti alla fine; una scheda che il dispositivo non sa leggere, con il tasto Formatta"><figcaption>Scheda SD: i file, una copia in corso, una scheda da formattare</figcaption></figure>
+    <figure><img src="img/app-display.it.png" width="360" height="584" alt="Impostazioni dello schermo: luminosità, luce che si abbassa, spegnimento, larghezza della mappa, aerei mostrati, unità di misura, lingua del dispositivo, aggiornamento"><figcaption>Schermo e dati</figcaption></figure>
+    <figure><img src="img/app-sound.it.png" width="360" height="604" alt="Impostazioni del suono: volume, avviso quando un aereo passa vicino, avviso quando un aereo è in emergenza. Sotto, la batteria: Bluetooth sempre acceso, spento"><figcaption>Suono e batteria</figcaption></figure>
+    <figure><img src="img/app-resting.it.png" width="360" height="460" alt="L'app quando il dispositivo ha spento il Bluetooth: Il dispositivo fa da solo, sta usando il Wi-Fi; per collegarti apri il suo menu"><figcaption>A casa: il dispositivo ha spento il Bluetooth</figcaption></figure>
     <div class="appnotes">
       <p>L'app fa due cose: <strong>imposta</strong> il dispositivo e, quando serve, gli fa da <strong>ponte</strong> verso Internet.</p>
       <ul>
         <li>Fino a sei luoghi, cercati per nome o presi dalla posizione attuale. Con <em>Segui il telefono</em> la mappa si sposta con te.</li>
         <li>Fino a cinque reti Wi-Fi: il dispositivo sceglie la più forte tra quelle che vede.</li>
-        <li>Luminosità, spegnimento dello schermo, zoom, filtro, unità di misura, frequenza di aggiornamento, volume e avvisi, Bluetooth sempre acceso o solo quando serve. Il fuso orario lo prende dal telefono.</li>
+        <li>Luminosità, spegnimento dello schermo, zoom, filtro, unità di misura, frequenza di aggiornamento, lingua del dispositivo, volume e avvisi, Bluetooth sempre acceso o solo quando serve. Il fuso orario lo prende dal telefono.</li>
         <li>Mostra la scheda SD del dispositivo, con lo spazio e i file, e ci copia la mappa dettagliata e il firmware che porta con sé: anche dopo una formattazione la scheda torna com'era, senza computer. Da qui si installa il firmware, si smonta e si formatta la scheda.</li>
         <li>Un servizio in sottofondo tiene il collegamento, con una notifica e il tasto <em>Ferma</em>.</li>
       </ul>
-      <p class="note">Android 12 o successivo. Chiede il permesso per i dispositivi vicini e per le notifiche; la posizione solo se usi <em>Segui il telefono</em> o <em>Sono qui</em>. Nessun account, nessuna libreria esterna oltre ad AndroidX. Le immagini di questa sezione le disegna un test automatico sul PC, con un dispositivo di esempio.</p>
+      <p class="note">Android 12 o successivo, in inglese o in italiano secondo la lingua del telefono. Chiede il permesso per i dispositivi vicini e per le notifiche; la posizione solo se usi <em>Segui il telefono</em> o <em>Sono qui</em>. Nessun account, nessuna libreria esterna oltre ad AndroidX. Le immagini di questa sezione le disegna un test automatico sul PC, con un dispositivo di esempio.</p>
     </div>
   </div>
 </section>
@@ -294,7 +299,8 @@ ol.steps b{font-weight:600}
         <tr><td>Display, tasti, scheda SD</td><td><span class="state done">Funziona</span></td><td>Collegati su breadboard; la mappa da 22 MB è stata mandata alla scheda via Wi-Fi e viene usata</td></tr>
         <tr><td>Bluetooth: abbinamento, dati dal telefono, impostazioni</td><td><span class="state done">Funziona</span></td><td>Con un telefono Android e con un programma sul PC al posto del telefono</td></tr>
         <tr><td>Protocollo tra dispositivo e app</td><td><span class="state done">Allineato</span></td><td>Firmware, app e telefono finto producono gli stessi byte nei test automatici</td></tr>
-        <tr><td>App Android</td><td><span class="state done">Funziona</span></td><td>35 test automatici, che disegnano anche ogni schermata sul PC; collegata al dispositivo vero. Le sezioni nuove (suono, batteria, scheda SD) non sono ancora state provate su un telefono</td></tr>
+        <tr><td>App Android</td><td><span class="state done">Funziona</span></td><td>42 test automatici, che disegnano anche ogni schermata sul PC nelle due lingue; collegata al dispositivo vero. Le sezioni nuove (suono, batteria, scheda SD) non sono ancora state provate su un telefono</td></tr>
+        <tr><td>Inglese e italiano</td><td><span class="state done">Funziona</span></td><td>Sulla scheda il menu cambia lingua e la scelta resta dopo un riavvio; un test disegna ogni schermata nelle due lingue e fallisce quando un testo non ci sta. L'app in italiano non è ancora stata provata su un telefono</td></tr>
         <tr><td>Risparmio di energia</td><td><span class="state done">Attivo</span></td><td>Quote di sonno misurate sulla scheda; i milliampere sono una stima da confermare con uno strumento</td></tr>
         <tr><td>Bluetooth acceso solo quando serve</td><td><span class="state todo">Da provare sul telefono</span></td><td>Sul dispositivo funziona, anche con il telefono vero e in <em>Segui il telefono</em>. Nell'app sono nuovi, e mai provati su un telefono, l'avviso «fa da solo» e il tasto <em>Collega adesso</em></td></tr>
         <tr><td>Luce del display che si abbassa da sola</td><td><span class="state todo">Da provare con il transistor</span></td><td>Il firmware la comanda (provato sulla scheda); finché il pin LED è fisso a 3V3 la luce non cambia</td></tr>
@@ -302,7 +308,7 @@ ol.steps b{font-weight:600}
         <tr><td>Aggiornamento del firmware dalla scheda SD</td><td><span class="state done">Funziona</span></td><td>Provato sulla scheda, anche con un firmware difettoso apposta: al riavvio è tornato da solo quello di prima</td></tr>
         <tr><td>Scheda SD dal menu e dall'app</td><td><span class="state todo">Da provare sul telefono</span></td><td>Sul dispositivo funziona. Con un programma sul PC al posto del telefono la scheda è stata formattata e la mappa da 22 MB rimandata via Bluetooth (47 KB/s), anche perdendo pezzi apposta e interrompendo il collegamento a metà; il firmware è stato mandato e installato allo stesso modo (34 secondi più 20). Il menu è stato provato sul display. Nell'app la sezione è nuova e mai provata su un telefono</td></tr>
         <tr><td>Altoparlante</td><td><span class="state todo">Da provare</span></td><td>Firmware pronto, manca l'amplificatore</td></tr>
-        <tr><td>Batteria</td><td><span class="state later">Da comprare</span></td><td>Scelta e collegamenti in <code>docs/consumi.md</code></td></tr>
+        <tr><td>Batteria</td><td><span class="state later">Da comprare</span></td><td>Scelta e collegamenti in <a href="https://github.com/njooobe/pocket-radar/blob/main/docs/power.it.md"><code>docs/power.it.md</code></a></td></tr>
         <tr><td>Contenitore</td><td><span class="state later">Più avanti</span></td><td></td></tr>
       </tbody>
     </table>
@@ -315,7 +321,7 @@ ol.steps b{font-weight:600}
     <li><b>Transistor sulla retroilluminazione</b><span>Un PNP tra 3V3 e il pin LED, comandato dal GPIO 7. È la modifica che allunga di più la batteria: oggi la luce resta accesa al massimo, anche a display spento. Con il transistor si abbassa da sola quando nessuno tocca i tasti.</span></li>
     <li><b>Comprare batteria, caricatore e regolatore</b><span>LiPo 103450 da 2000 mAh, TP4056 USB-C con protezione, regolatore a 3,3 V a bassa caduta da 600 mA, un interruttore.</span></li>
     <li><b>Misurare la corrente vera</b><span>Con un misuratore USB o un multimetro, per sostituire le stime.</span></li>
-    <li><b>Provare l'app nuova sul telefono</b><span>Le sezioni Scheda SD, suono e batteria: rimettere la mappa su una scheda appena formattata, installare un firmware, l'avviso «fa da solo».</span></li>
+    <li><b>Provare l'app nuova sul telefono</b><span>Le sezioni Scheda SD, suono e batteria, in inglese e in italiano: rimettere la mappa su una scheda appena formattata, installare un firmware, l'avviso «fa da solo».</span></li>
     <li><b>Altoparlante</b><span>MAX98357A e un altoparlante da 4–8 Ω sui GPIO 16, 17, 18 e 21; poi <code>radarctl.py sound</code>.</span></li>
     <li><b>Provare fuori casa</b><span>Senza Wi-Fi il dispositivo deve accendere il Bluetooth e passare al telefono da solo: il puntino in alto a sinistra diventa azzurro.</span></li>
     <li><b>Contenitore</b><span>Con lo spazio per batteria, altoparlante e l'apertura della scheda SD.</span></li>

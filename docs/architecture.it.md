@@ -1,5 +1,7 @@
 # Architettura
 
+[English](architecture.md) · **Italiano**
+
 ## In una figura
 
 ```
@@ -36,7 +38,7 @@ spento finché il telefono non serve, perché un collegamento aperto raddoppia
 il consumo del chip. Si riaccende quando il Wi-Fi non porta gli aerei, quando
 la mappa segue il telefono e non sa ancora dov'è, mentre il menu è aperto e
 per cinque minuti dopo l'accensione; dal menu si può tenerlo sempre acceso. I conti sono in
-[consumi.md](consumi.md).
+[power.it.md](power.it.md).
 
 Tra un aggiornamento e l'altro gli aerei vengono spostati lungo la loro rotta
 alla loro velocità, così il movimento è continuo anche con dati ogni 8 secondi.
@@ -47,7 +49,7 @@ alla loro velocità, così il movimento è continuo anche con dati ogni 8 second
 firmware/
   components/
     core/      parte portabile: nessuna dipendenza da ESP-IDF
-    board/     display, tasti, retroilluminazione, batteria, spegnimento
+    board/     display, tasti, retroilluminazione, batteria, scheda SD, altoparlante, spegnimento
     storage/   impostazioni e reti Wi-Fi (NVS), mappa (partizione mappata in memoria)
     net/       Wi-Fi, HTTPS, servizi degli aerei, orologio
   main/        mette insieme i pezzi: interfaccia, sorgenti dati, Bluetooth, console USB
@@ -62,14 +64,14 @@ tutto ciò che decide *cosa si vede*:
 |---|---|
 | `canvas`, `font`, `sprites`, `theme` | disegno su un'immagine RGB565 in memoria, testo, sagome degli aerei, colori |
 | `geo` | proiezione, distanze, spostamento lungo una rotta |
-| `basemap` | lettura e disegno della mappa ([formato](../tools/basemap/FORMAT.md)) |
+| `basemap` | lettura e disegno della mappa ([formato](../tools/basemap/FORMAT.it.md)) |
 | `traffic` | tabella degli aerei e delle tratte già chieste |
 | `adsb_json` | lettura della risposta dei servizi scorrendo il testo, senza costruirne una copia in memoria |
-| `protocol`, `settings` | messaggi Bluetooth e impostazioni ([protocollo](../protocol/ble-protocol.md)) |
+| `protocol`, `settings` | messaggi Bluetooth e impostazioni ([protocollo](../protocol/ble-protocol.it.md)) |
 | `phone_link` | quando il Bluetooth deve restare acceso e quando può riposare |
 | `map_file` | la mappa letta da un file (la scheda SD) attraverso una piccola memoria |
 | `file_receiver` | un file che arriva dal telefono per la scheda: pezzi in ordine, riprese, scrittura a blocchi e somma di controllo, senza sapere né di Bluetooth né di schede (le prove usano una scheda finta in memoria) |
-| `ui`, `ui_screens`, `strings`, `format` | schermate, tasti, testi, unità di misura |
+| `ui`, `ui_screens`, `strings`, `format` | schermate, tasti, testi in ogni lingua, unità di misura |
 
 L'interfaccia parla con il resto attraverso `pr::Host` (in `ui.h`): poche
 funzioni come «la vista è cambiata», «mi serve la tratta di questo volo»,
@@ -86,7 +88,7 @@ secondo.
 | sorgenti | `sources.cpp` | scarica gli aerei e le tratte via Wi-Fi, decide quando chiedere al telefono |
 | Bluetooth | `ble.cpp` | abbinamento, ricezione dei messaggi; un'attività separata spedisce le risposte |
 | console | `console.cpp` | comandi di servizio sulla porta USB (`tools/dev/radarctl.py`) |
-| scheda SD | `card.cpp`, `card_files.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi o dal telefono (un'attività li scrive sulla scheda), firmware nuovo da installare. Montare, smontare e formattare tocca all'attività dell'interfaccia, perché il display usa gli stessi fili |
+| scheda SD | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi o dal telefono (un'attività li scrive sulla scheda), firmware nuovo da installare. Montare, smontare e formattare tocca all'attività dell'interfaccia, perché il display usa gli stessi fili |
 | energia | `power.cpp` | lascia dormire il chip quando nessun computer ascolta sulla USB, misura quanto dorme |
 | suono | `sound.cpp` | i pochi suoni del dispositivo, calcolati mentre suonano |
 
@@ -101,7 +103,7 @@ La flash da 16 MB è divisa così (`partitions.csv`):
 | Partizione | Dimensione | Contenuto |
 |---|---|---|
 | `nvs` | 24 KB | impostazioni, reti Wi-Fi, abbinamenti Bluetooth |
-| `ota_0`, `ota_1` | 3 MB ciascuna | firmware (1,3 MB oggi); la seconda è pronta per gli aggiornamenti senza cavo |
+| `ota_0`, `ota_1` | 3 MB ciascuna | il firmware (1,5 MB oggi); un firmware nuovo dalla scheda SD va in quella che non è in uso, e il bootloader torna al vecchio se il nuovo non parte |
 | `basemap` | 8 MB | la mappa (6 MB oggi), letta direttamente dalla flash |
 | `storage` | 1,9 MB | libera |
 
@@ -126,7 +128,8 @@ notifica con il tasto *Ferma*. Le schermate non parlano mai direttamente con
 il Bluetooth: leggono `Radar.state` e chiedono modifiche con
 `Radar.configure { … }`, che il servizio spedisce.
 
-L'app non usa librerie esterne oltre ad AndroidX e non raccoglie dati: le
+L'app parla inglese, e italiano su un telefono in italiano (`res/values-it`).
+Non usa librerie esterne oltre ad AndroidX e non raccoglie dati: le
 richieste vanno dal telefono ai servizi pubblici degli aerei, con la sola
 posizione del centro della mappa.
 
@@ -137,7 +140,7 @@ Un servizio Bluetooth con due caratteristiche (una per verso). Ogni messaggio
 solo. Le impostazioni viaggiano come elenco di «etichetta, lunghezza, valore»,
 così se ne possono aggiungere senza rompere le versioni vecchie. Il
 collegamento è cifrato e richiede il codice mostrato sul display. I dettagli
-sono in [protocol/ble-protocol.md](../protocol/ble-protocol.md).
+sono in [protocol/ble-protocol.it.md](../protocol/ble-protocol.it.md).
 
 Perché le due parti non possano divergere, `protocol/test-vectors.json`
 contiene messaggi d'esempio generati dal codice C++ del firmware; i test
@@ -148,9 +151,9 @@ dell'app e del telefono finto verificano di produrre gli stessi byte.
 | Voglio… | Tocco… |
 |---|---|
 | una nuova impostazione | `settings.h/.cpp` (nuova etichetta), `Protocol.kt`, la schermata dell'app; poi rigenero i vettori |
-| una nuova schermata | `ui.h` (`Screen`), `ui.cpp` (tasti), `ui_screens.cpp` (disegno); la provo con `pr_sim` |
+| una nuova schermata | `ui.h` (`Screen`), `ui.cpp` (tasti), `ui_screens.cpp` (disegno), i suoi testi in `strings.h/.cpp`; la provo con `pr_sim` |
+| una nuova lingua | `Language` in `strings.h` e una tabella in `strings.cpp` (un test controlla che ogni testo ci stia), `res/values-xx` nell'app; la mappa porta due nomi, inglese e italiano (`build_basemap.py`) |
 | un altro servizio per gli aerei | `net/adsb_client.cpp` sul dispositivo, `AdsbApi.kt` nell'app |
-| mappe più ricche o su scheda SD | `tools/basemap/build_basemap.py`; per la SD una nuova `MapSource` in `storage` (i pin sono già riservati) |
+| mappe più ricche | `tools/basemap/build_basemap.py`: il formato lascia spazio a più dettagli ([formato](../tools/basemap/FORMAT.it.md)) |
 | un'altra scheda o un altro display | solo `components/board` |
 | la batteria | `board/battery.cpp` c'è già: basta indicare il pin nel menuconfig |
-| aggiornamenti senza cavo | le due partizioni `ota` ci sono già; manca chi scarica e scrive |

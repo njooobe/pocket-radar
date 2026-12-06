@@ -1,8 +1,10 @@
 # La scheda SD
 
+[English](sd-card.md) · **Italiano**
+
 Lo slot sul retro del display è facoltativo: senza scheda il dispositivo
 funziona uguale. Con una scheda **FAT32** inserita (collegamenti in
-[hardware/wiring.md](../hardware/wiring.md)) usa quello che trova nella cartella
+[hardware/wiring.it.md](../hardware/wiring.it.md)) usa quello che trova nella cartella
 `pocket-radar/`:
 
 | File | A cosa serve |
@@ -37,7 +39,7 @@ la somma di controllo coincide: un file interrotto non tocca quello vecchio. Se
 il collegamento cade a metà (il telefono si allontana, il dispositivo si spegne
 un momento), alla volta dopo il file riparte da dove era arrivato; se nel
 frattempo il dispositivo si è riavviato, ricomincia da capo. Le regole sono in
-[protocol/ble-protocol.md](../protocol/ble-protocol.md), «File per la scheda».
+[protocol/ble-protocol.it.md](../protocol/ble-protocol.it.md), «File per la scheda».
 
 L'app porta la mappa e il firmware solo se c'erano quando è stata costruita
 (`out/basemap-card.prmap`, vedi sotto, e `firmware/build/pocket_radar.bin`);
@@ -63,7 +65,7 @@ Alla voce *Info* si legge se la scheda è vista e quale mappa è in uso.
 
 La mappa interna (6 MB) si ferma a coste, confini, fiumi, città principali e
 aeroporti con voli di linea. Quella per la scheda (22 MB) aggiunge, dalla vista
-da 75 km in giù, **strade principali, ferrovie, 227 000 centri abitati e 6 000
+da 75 km in giù, **strade principali, ferrovie, 227 000 centri abitati e 6 300
 campi di volo minori**:
 
 ```sh
@@ -106,7 +108,7 @@ uso, se l'ultima installata non è partita e se sulla scheda ce n'è una da
 installare; `update install` la installa.
 
 Il ritorno al firmware di prima si può provare: compilando con l'opzione
-`PR_TEST_BAD_FIRMWARE` (`idf.py menuconfig`, menu *Pocket Radar: applicazione*) esce un
+`PR_TEST_BAD_FIRMWARE` (`idf.py menuconfig`, menu *Pocket Radar: application*) esce un
 firmware che si ferma apposta prima di dichiararsi funzionante. Mandato alla
 scheda e installato, deve sparire al primo riavvio e lasciare nel registro la
 riga `test firmware: stopping before the confirmation`. L'opzione va poi
@@ -131,7 +133,7 @@ E senza app, con il telefono finto sul computer (via Bluetooth, vedi
 ```sh
 uv run tools/fakephone/fakephone.py --card                     # com'è la scheda
 uv run tools/fakephone/fakephone.py --send-file out/basemap-card.prmap basemap.prmap
-uv run tools/fakephone/fakephone.py --card-do format           # anche eject, mount, install, delete NOME
+uv run tools/fakephone/fakephone.py --card-do format           # anche eject, mount, install, cancel, delete NOME
 ```
 
 Se la scheda viene tolta mentre il dispositivo è acceso, la mappa torna quella
