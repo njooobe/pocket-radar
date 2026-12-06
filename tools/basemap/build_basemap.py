@@ -311,10 +311,16 @@ def build_lod(cfg: dict) -> Tiler:
 # ---------------------------------------------------------- places, airports ---
 
 
+# Typographic apostrophes and dashes, written as the plain ones the font has
+# (Natural Earth spells L’Aquila with a curly one).
+PLAIN_MARKS = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "ʻ": "'", "`": "'", "´": "'",
+                             "–": "-", "—": "-", "‐": "-", "‑": "-"})
+
+
 def device_text(s: str, max_bytes: int) -> bytes:
     """Capitals, without the marks the font lacks, at most max_bytes in UTF-8."""
     out = []
-    for ch in s.upper():
+    for ch in s.upper().translate(PLAIN_MARKS):
         if ch in KEPT_ACCENTS or (ch.isascii() and (ch.isalnum() or ch in " .'-")):
             out.append(ch)
             continue
