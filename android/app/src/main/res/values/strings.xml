@@ -1,190 +1,195 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="it">
-    <string name="app_name">Pocket Radar</string>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="app_name" translatable="false">Pocket Radar</string>
 
-    <!-- Notifica del servizio -->
-    <string name="notification_channel">Collegamento al dispositivo</string>
-    <string name="notification_connected">Collegato al dispositivo</string>
-    <string name="notification_pairing">Scrivi il codice mostrato sul display</string>
-    <string name="notification_bluetooth_off">Bluetooth spento</string>
-    <string name="notification_searching">In cerca del dispositivo…</string>
-    <string name="notification_resting">Il dispositivo fa da solo con il Wi-Fi</string>
-    <string name="notification_stop">Ferma</string>
-    <string name="notification_card">Copio %1$s sulla scheda: %2$d%%</string>
+    <!-- The service's notification -->
+    <string name="notification_channel">Link to the device</string>
+    <string name="notification_connected">Connected to the device</string>
+    <string name="notification_pairing">Type the code shown on the display</string>
+    <string name="notification_bluetooth_off">Bluetooth is off</string>
+    <string name="notification_searching">Looking for the device…</string>
+    <string name="notification_resting">The device is on its own, with Wi-Fi</string>
+    <string name="notification_stop">Stop</string>
+    <string name="notification_card">Copying %1$s to the card: %2$d%%</string>
 
-    <!-- Primo avvio -->
-    <string name="setup_title">Colleghiamo il tuo Pocket Radar</string>
-    <string name="setup_intro">Accendi il dispositivo e tienilo vicino al telefono. Da qui potrai scegliere i luoghi da osservare, dargli una rete Wi-Fi e regolare lo schermo.</string>
-    <string name="setup_search">Cerca il dispositivo</string>
-    <string name="setup_searching">Sto cercando…</string>
-    <string name="setup_choose">Tocca il tuo dispositivo</string>
-    <string name="setup_signal">Segnale %1$s</string>
-    <string name="setup_hint">Non compare? Controlla che sia acceso e che nessun altro telefono sia già collegato.</string>
-    <string name="setup_not_found">Nessun Pocket Radar trovato.</string>
-    <string name="setup_failed">La ricerca non è partita. Aspetta qualche secondo e riprova.</string>
-    <string name="setup_denied">Senza il permesso per i dispositivi vicini l\'app non può trovare il Pocket Radar.</string>
-    <string name="setup_bluetooth_off">Il Bluetooth è spento. Accendilo e riprova.</string>
-    <string name="setup_code_note">La prima volta il dispositivo mostra un codice di sei cifre: il telefono ti chiederà di scriverlo.</string>
-    <string name="signal_strong">forte</string>
-    <string name="signal_good">buono</string>
-    <string name="signal_weak">debole</string>
+    <!-- First start -->
+    <string name="setup_title">Let\'s connect your Pocket Radar</string>
+    <string name="setup_intro">Switch the device on and keep it close to the phone. From here you can choose the places to watch, give it a Wi-Fi network and set up its screen.</string>
+    <string name="setup_search">Find the device</string>
+    <string name="setup_searching">Looking…</string>
+    <string name="setup_choose">Tap your device</string>
+    <string name="setup_signal">Signal %1$s</string>
+    <string name="setup_hint">Not there? Check that it is on and that no other phone is already connected to it.</string>
+    <string name="setup_not_found">No Pocket Radar found.</string>
+    <string name="setup_failed">The search did not start. Wait a few seconds and try again.</string>
+    <string name="setup_denied">Without the permission for nearby devices the app cannot find the Pocket Radar.</string>
+    <string name="setup_bluetooth_off">Bluetooth is off. Switch it on and try again.</string>
+    <string name="setup_code_note">The first time, the device shows a six-digit code: the phone will ask you to type it.</string>
+    <string name="signal_strong">strong</string>
+    <string name="signal_good">good</string>
+    <string name="signal_weak">weak</string>
 
-    <!-- Comuni -->
-    <string name="retry">Riprova</string>
-    <string name="cancel">Annulla</string>
-    <string name="add">Aggiungi</string>
-    <string name="delete">Elimina</string>
-    <string name="show">Mostra</string>
-    <string name="hide">Nascondi</string>
-    <string name="permission_grant">Consenti</string>
+    <!-- Common -->
+    <string name="retry">Try again</string>
+    <string name="cancel">Cancel</string>
+    <string name="add">Add</string>
+    <string name="delete">Delete</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="permission_grant">Allow</string>
 
-    <!-- Stato -->
-    <string name="link_connected">Collegato</string>
-    <string name="link_searching">In cerca del dispositivo…</string>
-    <string name="link_resting">Il dispositivo fa da solo</string>
-    <string name="connect_now">Collega adesso</string>
-    <string name="resting_explain">Sta usando il Wi-Fi e ha spento il Bluetooth per risparmiare batteria. Si ricollega da solo quando gli serve il telefono. Per collegarti adesso apri il suo menu tenendo premuto ●, poi tocca qui sotto.</string>
-    <string name="link_pairing">Abbinamento in corso…</string>
-    <string name="link_pairing_failed">Abbinamento non riuscito</string>
-    <string name="link_unrecognised">Il dispositivo non riconosce più questo telefono</string>
-    <string name="link_bluetooth_off">Bluetooth spento</string>
-    <string name="link_no_permission">Manca il permesso Bluetooth</string>
-    <string name="link_stopped">Collegamento fermo</string>
-    <string name="status_battery">Batteria %1$d%%</string>
-    <string name="status_battery_unknown">Batteria non rilevata</string>
-    <string name="status_line">%1$s · versione %2$s</string>
-    <string name="source_wifi">Il dispositivo scarica gli aerei da solo con il Wi-Fi.</string>
-    <string name="source_phone">Gli aerei arrivano dal telefono.</string>
-    <string name="source_phone_count">Gli aerei arrivano dal telefono: %1$d nell\'ultimo invio.</string>
-    <string name="card_map_detailed">Scheda SD inserita: mappa dettagliata in uso.</string>
-    <string name="card_no_map">Scheda SD inserita, senza mappa dettagliata: in uso quella interna.</string>
-    <string name="update_waiting">Sulla scheda SD c\'è un firmware nuovo: per installarlo, nel menu del dispositivo scegli «Aggiorna».</string>
-    <string name="source_screen_off">Il display è spento: nessun dato inviato.</string>
-    <string name="warn_no_internet">Il telefono non riesce a scaricare gli aerei. Controlla la connessione a internet.</string>
-    <string name="warn_no_map">Sul dispositivo manca la mappa: va caricata dal computer.</string>
-    <string name="pairing_explain">Scrivi sul telefono il codice di sei cifre che vedi sul display del dispositivo.</string>
-    <string name="pairing_failed_explain">Il codice era sbagliato oppure la richiesta è stata annullata.</string>
-    <string name="unrecognised_explain">Succede se il dispositivo è stato riportato alle impostazioni iniziali. Serve abbinarlo di nuovo.</string>
-    <string name="pair_again">Abbina di nuovo</string>
-    <string name="unpair_title">Serve un passaggio a mano</string>
-    <string name="unpair_explain">Il telefono non lascia cancellare il vecchio abbinamento all\'app. Apri le impostazioni Bluetooth, tocca l\'ingranaggio accanto a «%1$s» e scegli Dissocia. Poi torna qui: il dispositivo mostrerà un nuovo codice.</string>
-    <string name="unpair_open_settings">Apri le impostazioni</string>
-    <string name="bluetooth_enable">Accendi il Bluetooth</string>
-    <string name="searching_explain">Il collegamento parte da solo quando il dispositivo è acceso e vicino. Se sta usando il Wi-Fi può avere il Bluetooth a riposo per risparmiare batteria: per collegarti apri il suo menu tenendo premuto ●.</string>
-    <string name="settings_when_connected">Le impostazioni compaiono quando il dispositivo è collegato.</string>
-    <string name="bridge_start">Collega</string>
-    <string name="bridge_stop">Scollega</string>
-    <string name="forget_device">Dimentica dispositivo</string>
-    <string name="forget_explain">Il telefono smette di collegarsi a questo Pocket Radar. Le impostazioni salvate sul dispositivo restano.</string>
-    <string name="forget_confirm">Dimentica</string>
+    <!-- Status -->
+    <string name="link_connected">Connected</string>
+    <string name="link_searching">Looking for the device…</string>
+    <string name="link_resting">The device is on its own</string>
+    <string name="connect_now">Connect now</string>
+    <string name="resting_explain">It is using Wi-Fi and has switched Bluetooth off to save battery. It connects again by itself when it needs the phone. To connect now, open its menu by holding ●, then tap below.</string>
+    <string name="link_pairing">Pairing…</string>
+    <string name="link_pairing_failed">Pairing failed</string>
+    <string name="link_unrecognised">The device no longer recognizes this phone</string>
+    <string name="link_bluetooth_off">Bluetooth is off</string>
+    <string name="link_no_permission">The Bluetooth permission is missing</string>
+    <string name="link_stopped">Link stopped</string>
+    <string name="status_battery">Battery %1$d%%</string>
+    <string name="status_battery_unknown">Battery not measured</string>
+    <string name="status_line">%1$s · version %2$s</string>
+    <string name="source_wifi">The device downloads the aircraft by itself, with Wi-Fi.</string>
+    <string name="source_phone">The aircraft come from the phone.</string>
+    <string name="source_phone_count">The aircraft come from the phone: %1$d in the last update.</string>
+    <string name="card_map_detailed">SD card inserted: the detailed map is in use.</string>
+    <string name="card_no_map">SD card inserted, without the detailed map: the built-in one is in use.</string>
+    <string name="update_waiting">There is a new firmware on the SD card: to install it, choose “Update” in the device\'s menu.</string>
+    <string name="source_screen_off">The display is off: no data sent.</string>
+    <string name="warn_no_internet">The phone cannot download the aircraft. Check its internet connection.</string>
+    <string name="warn_no_map">The device has no map: it must be loaded from a computer.</string>
+    <string name="pairing_explain">Type on the phone the six-digit code you see on the device\'s display.</string>
+    <string name="pairing_failed_explain">The code was wrong, or the request was cancelled.</string>
+    <string name="unrecognised_explain">This happens when the device was reset to its first settings. It needs to be paired again.</string>
+    <string name="pair_again">Pair again</string>
+    <string name="unpair_title">One step by hand</string>
+    <string name="unpair_explain">The phone does not let the app delete the old pairing. Open the Bluetooth settings, tap the gear next to “%1$s” and choose Unpair. Then come back here: the device will show a new code.</string>
+    <string name="unpair_open_settings">Open the settings</string>
+    <string name="bluetooth_enable">Switch Bluetooth on</string>
+    <string name="searching_explain">The link starts by itself when the device is on and close by. While it uses Wi-Fi it may rest its Bluetooth to save battery: to connect, open its menu by holding ●.</string>
+    <string name="settings_when_connected">The settings appear when the device is connected.</string>
+    <string name="bridge_start">Connect</string>
+    <string name="bridge_stop">Disconnect</string>
+    <string name="forget_device">Forget device</string>
+    <string name="forget_explain">The phone stops connecting to this Pocket Radar. The settings saved on the device stay.</string>
+    <string name="forget_confirm">Forget</string>
 
-    <!-- Luoghi -->
-    <string name="places_title">Luoghi</string>
-    <string name="places_explain">Il dispositivo mostra gli aerei intorno al luogo scelto. Puoi cambiarlo anche dal suo menu.</string>
-    <string name="places_follow">Segui il telefono</string>
-    <string name="places_follow_explain">La mappa si sposta con te, finché il telefono è collegato.</string>
-    <string name="places_location_needed">Per seguirti l\'app deve poter leggere la posizione del telefono.</string>
-    <string name="places_add">Aggiungi luogo</string>
-    <string name="place_name">Nome</string>
-    <string name="place_name_hint">Fino a 12 lettere, come comparirà sul display</string>
-    <string name="place_search">Cerca la città</string>
-    <string name="place_use_mine">Sono qui</string>
-    <string name="place_lat">Latitudine</string>
-    <string name="place_lon">Longitudine</string>
-    <string name="place_not_found">Città non trovata. Controlla il nome o scrivi le coordinate.</string>
-    <string name="place_no_position">Posizione non disponibile.</string>
-    <string name="place_here">QUI</string>
+    <!-- Places -->
+    <string name="places_title">Places</string>
+    <string name="places_explain">The device shows the aircraft around the chosen place. You can also change it from its menu.</string>
+    <string name="places_follow">Follow the phone</string>
+    <string name="places_follow_explain">The map moves with you, while the phone is connected.</string>
+    <string name="places_location_needed">To follow you, the app needs to read the phone\'s location.</string>
+    <string name="places_add">Add place</string>
+    <string name="place_name">Name</string>
+    <string name="place_name_hint">Up to 12 letters, as it will appear on the display</string>
+    <string name="place_search">Find the city</string>
+    <string name="place_use_mine">I\'m here</string>
+    <string name="place_lat">Latitude</string>
+    <string name="place_lon">Longitude</string>
+    <string name="place_not_found">City not found. Check the name or type the coordinates.</string>
+    <string name="place_no_position">Location not available.</string>
+    <string name="place_here">HERE</string>
 
     <!-- Wi-Fi -->
-    <string name="wifi_title">Wi-Fi del dispositivo</string>
-    <string name="wifi_explain">Con una rete Wi-Fi il dispositivo funziona da solo, senza telefono. Usa reti a 2,4 GHz.</string>
-    <string name="wifi_none">Nessuna rete salvata.</string>
-    <string name="wifi_up">In questo momento il dispositivo è collegato al Wi-Fi.</string>
-    <string name="wifi_down">In questo momento il dispositivo non è collegato al Wi-Fi.</string>
-    <string name="wifi_add">Aggiungi rete</string>
-    <string name="wifi_name">Nome della rete</string>
-    <string name="wifi_name_hint">Scritto esattamente com\'è, maiuscole comprese</string>
+    <string name="wifi_title">Device Wi-Fi</string>
+    <string name="wifi_explain">With a Wi-Fi network the device works on its own, without the phone. Use 2.4 GHz networks.</string>
+    <string name="wifi_none">No saved networks.</string>
+    <string name="wifi_up">The device is on Wi-Fi right now.</string>
+    <string name="wifi_down">The device is not on Wi-Fi right now.</string>
+    <string name="wifi_add">Add network</string>
+    <string name="wifi_name">Network name</string>
+    <string name="wifi_name_hint">Written exactly as it is, capitals included</string>
     <string name="wifi_password">Password</string>
 
-    <!-- Schermo e dati -->
-    <string name="display_title">Schermo e dati</string>
-    <string name="display_brightness">Luminosità</string>
-    <string name="display_dim">Abbassa la luce dopo</string>
-    <string name="display_timeout">Spegni lo schermo dopo</string>
-    <string name="display_zoom">Larghezza della mappa</string>
-    <string name="display_filter">Aerei mostrati</string>
-    <string name="display_units">Unità</string>
-    <string name="display_language">Lingua del dispositivo</string>
-    <string name="display_refresh">Aggiornamento</string>
-    <string name="display_refresh_value">ogni %1$d secondi</string>
+    <!-- Screen and data -->
+    <string name="display_title">Screen and data</string>
+    <string name="display_brightness">Brightness</string>
+    <string name="display_dim">Dim the light after</string>
+    <string name="display_timeout">Switch the screen off after</string>
+    <string name="display_zoom">Map width</string>
+    <string name="display_filter">Aircraft shown</string>
+    <string name="display_units">Units</string>
+    <string name="display_language">Device language</string>
+    <string name="display_refresh">Refresh</string>
+    <plurals name="display_refresh_value">
+        <item quantity="one">every second</item>
+        <item quantity="other">every %1$d seconds</item>
+    </plurals>
 
-    <string name="saving_title">Batteria</string>
-    <string name="saving_explain">Il Bluetooth è metà del consumo del dispositivo. Se non lo tieni sempre acceso, il dispositivo lo accende quando gli serve il telefono (fuori casa, o per sapere dove si trova quando segue il telefono) e per cinque minuti dopo l\'accensione. Per collegarti in un altro momento apri il menu del dispositivo tenendo premuto ●.</string>
-    <string name="saving_phone_always">Bluetooth sempre acceso</string>
+    <string name="saving_title">Battery</string>
+    <string name="saving_explain">Bluetooth is half of what the device draws. Unless you keep it always on, the device switches it on when it needs the phone (away from home, or to know where it is while it follows the phone) and for five minutes after switching on. To connect at another time, open the device\'s menu by holding ●.</string>
+    <string name="saving_phone_always">Bluetooth always on</string>
 
-    <string name="sound_title">Suono</string>
-    <string name="sound_explain">Serve l\'altoparlante collegato al dispositivo. Senza, queste impostazioni non hanno effetto.</string>
+    <string name="sound_title">Sound</string>
+    <string name="sound_explain">This needs the speaker wired to the device. Without it these settings do nothing.</string>
     <string name="sound_volume">Volume</string>
-    <string name="sound_muted">muto</string>
-    <string name="sound_overhead">Avvisa quando un aereo passa vicino</string>
-    <string name="sound_emergency">Avvisa quando un aereo è in emergenza</string>
+    <string name="sound_muted">muted</string>
+    <string name="sound_overhead">Alert when an aircraft passes close by</string>
+    <string name="sound_emergency">Alert when an aircraft is in an emergency</string>
 
-    <!-- Scheda SD -->
-    <string name="card_title">Scheda SD</string>
-    <string name="card_none">Nessuna scheda nel dispositivo. Se l\'hai appena inserita, tocca Monta.</string>
-    <string name="card_unreadable">C\'è una scheda, ma il dispositivo non la sa leggere: va formattata.</string>
-    <string name="card_ejected">Scheda smontata: puoi toglierla.</string>
-    <string name="card_space">%1$s, liberi %2$s</string>
-    <string name="card_empty">Nessun file nella cartella del dispositivo.</string>
-    <string name="card_asset_map">la mappa dettagliata</string>
-    <string name="card_asset_firmware">il firmware</string>
-    <string name="card_map_present">La mappa dettagliata è sulla scheda.</string>
-    <string name="card_map_copy">Copia la mappa dettagliata (%1$s)</string>
-    <string name="card_firmware_copy">Copia il firmware %1$s</string>
-    <string name="card_firmware_ready">Il firmware %1$s aspetta sulla scheda.</string>
-    <string name="card_install">Installa</string>
-    <string name="card_install_title">Installare il firmware %1$s?</string>
-    <string name="card_install_explain">Il dispositivo lo copia, si riavvia e torna come prima, con le stesse impostazioni. Ci vuole meno di un minuto.</string>
-    <string name="card_sending">Copio %1$s: %2$d%%</string>
-    <string name="card_sending_left">%1$s di %2$s, ancora %3$s circa</string>
-    <string name="card_sending_start">%1$s di %2$s</string>
-    <string name="card_stop">Interrompi</string>
-    <string name="card_minutes">%1$d minuti</string>
-    <string name="card_minute">un minuto</string>
-    <string name="card_done">Fatto: %1$s è sulla scheda.</string>
-    <string name="card_failed_checksum">Il file è arrivato rovinato e non è stato tenuto: riprova.</string>
-    <string name="card_failed_no_card">Il dispositivo non ha una scheda pronta.</string>
-    <string name="card_failed_full">Non c\'è abbastanza spazio sulla scheda.</string>
-    <string name="card_failed_write">La scheda non si lascia scrivere: prova a formattarla.</string>
-    <string name="card_failed_busy">Il dispositivo è occupato con la scheda (un firmware da installare, una formattazione): riprova tra poco.</string>
-    <string name="card_cancelled">Copia interrotta.</string>
-    <string name="card_eject">Smonta</string>
-    <string name="card_mount">Monta</string>
-    <string name="card_format">Formatta</string>
-    <string name="card_format_title">Formattare la scheda?</string>
-    <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata e il firmware li rimette questa app.</string>
-    <string name="card_delete_title">Eliminare %1$s dalla scheda?</string>
-    <string name="card_delete_map">Senza questo file il dispositivo usa la mappa interna, meno dettagliata. L\'app la può ricopiare.</string>
+    <!-- SD card -->
+    <string name="card_title">SD card</string>
+    <string name="card_none">No card in the device. If you have just put one in, tap Mount.</string>
+    <string name="card_unreadable">There is a card, but the device cannot read it: it needs to be formatted.</string>
+    <string name="card_ejected">Card ejected: you can take it out.</string>
+    <string name="card_space">%1$s, %2$s free</string>
+    <string name="card_empty">No files in the device\'s folder.</string>
+    <string name="card_asset_map">the detailed map</string>
+    <string name="card_asset_firmware">the firmware</string>
+    <string name="card_map_present">The detailed map is on the card.</string>
+    <string name="card_map_copy">Copy the detailed map (%1$s)</string>
+    <string name="card_firmware_copy">Copy firmware %1$s</string>
+    <string name="card_firmware_ready">Firmware %1$s is waiting on the card.</string>
+    <string name="card_install">Install</string>
+    <string name="card_install_title">Install firmware %1$s?</string>
+    <string name="card_install_explain">The device copies it, restarts and comes back as before, with the same settings. It takes less than a minute.</string>
+    <string name="card_sending">Copying %1$s: %2$d%%</string>
+    <string name="card_sending_left">%1$s of %2$s, about %3$s to go</string>
+    <string name="card_sending_start">%1$s of %2$s</string>
+    <string name="card_stop">Stop</string>
+    <plurals name="card_minutes">
+        <item quantity="one">a minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="card_done">Done: %1$s is on the card.</string>
+    <string name="card_failed_checksum">The file arrived damaged and was not kept: try again.</string>
+    <string name="card_failed_no_card">The device has no card ready.</string>
+    <string name="card_failed_full">There is not enough space on the card.</string>
+    <string name="card_failed_write">The card cannot be written to: try formatting it.</string>
+    <string name="card_failed_busy">The device is busy with the card (installing a firmware, formatting): try again shortly.</string>
+    <string name="card_cancelled">Copy stopped.</string>
+    <string name="card_eject">Eject</string>
+    <string name="card_mount">Mount</string>
+    <string name="card_format">Format</string>
+    <string name="card_format_title">Format the card?</string>
+    <string name="card_format_explain">Everything on the card is erased. This app puts the detailed map and the firmware back.</string>
+    <string name="card_delete_title">Delete %1$s from the card?</string>
+    <string name="card_delete_map">Without this file the device uses the built-in map, with less detail. The app can copy it again.</string>
     <!-- Each language in its own words, as the device shows them: whoever cannot read the current one still finds theirs. -->
     <string-array name="language_options" translatable="false">
         <item>English</item>
         <item>Italiano</item>
     </string-array>
     <string-array name="dim_options">
-        <item>Mai</item>
-        <item>15 secondi</item>
-        <item>30 secondi</item>
-        <item>1 minuto</item>
+        <item>Never</item>
+        <item>15 seconds</item>
+        <item>30 seconds</item>
+        <item>1 minute</item>
     </string-array>
     <string-array name="timeout_options">
-        <item>Mai</item>
-        <item>30 secondi</item>
-        <item>1 minuto</item>
-        <item>2 minuti</item>
-        <item>5 minuti</item>
-        <item>10 minuti</item>
+        <item>Never</item>
+        <item>30 seconds</item>
+        <item>1 minute</item>
+        <item>2 minutes</item>
+        <item>5 minutes</item>
+        <item>10 minutes</item>
     </string-array>
-    <string-array name="zoom_options">
+    <string-array name="zoom_options" translatable="false">
         <item>600 km</item>
         <item>300 km</item>
         <item>150 km</item>
@@ -192,15 +197,16 @@
         <item>40 km</item>
         <item>20 km</item>
     </string-array>
+    <!-- As the device names them: FL200 and FL100 are 20 000 and 10 000 feet. -->
     <string-array name="filter_options">
-        <item>Tutti</item>
-        <item>Solo in volo</item>
-        <item>Sopra 6000 m</item>
-        <item>Sotto 3000 m</item>
+        <item>All</item>
+        <item>Airborne only</item>
+        <item>Above FL200 (6000 m)</item>
+        <item>Below FL100 (3000 m)</item>
     </string-array>
     <string-array name="units_options">
-        <item>Aeronautiche (km, nodi, piedi)</item>
-        <item>Metriche (km, km/h, metri)</item>
-        <item>Nautiche (miglia, nodi, piedi)</item>
+        <item>Aviation (km, knots, feet)</item>
+        <item>Metric (km, km/h, meters)</item>
+        <item>Nautical (nautical miles, knots, feet)</item>
     </string-array>
 </resources>

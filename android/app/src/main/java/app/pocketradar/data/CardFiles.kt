@@ -14,7 +14,7 @@ import java.nio.ByteOrder
 
 /**
  * [fileName] is the name both in the app and in the device's folder on the card;
- * [label] what the sentences about it call it ("la mappa dettagliata").
+ * [label] what the sentences about it call it ("the detailed map").
  */
 enum class CardAsset(val fileName: String, @StringRes val label: Int) {
     MAP("basemap.prmap", R.string.card_asset_map),

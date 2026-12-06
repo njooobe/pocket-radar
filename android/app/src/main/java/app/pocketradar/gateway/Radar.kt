@@ -164,8 +164,8 @@ object Radar {
                     card = true, mapOnCard = true,
                 ),
                 config = DeviceConfig(
-                    places = listOf(Place("ROMA", 41.9028, 12.4964), Place("MILANO", 45.4642, 9.19)),
-                    wifiNetworks = listOf("Casa"),
+                    places = listOf(Place("ROME", 41.9028, 12.4964), Place("MILAN", 45.4642, 9.19)),
+                    wifiNetworks = listOf("Home"),
                     timezone = "CET-1CEST,M3.5.0,M10.5.0/3",
                 ),
                 view = ViewRequest(41.9028, 12.4964, 66, 8, wantTraffic = false, followPhone = false),

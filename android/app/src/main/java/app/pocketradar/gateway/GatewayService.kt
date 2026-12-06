@@ -130,7 +130,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_STOP) {
-            Radar.setBridgeEnabled(this, false)  // "Ferma" on the notification: stays stopped
+            Radar.setBridgeEnabled(this, false)  // "Stop" on the notification: stays stopped
             stopSelf()
             return START_NOT_STICKY
         }

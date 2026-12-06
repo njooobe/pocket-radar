@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -474,7 +475,7 @@ internal fun DisplayCard(config: DeviceConfig) {
             label = stringResource(R.string.display_refresh),
             value = config.refreshSec,
             range = 3..30,
-            valueText = { stringResource(R.string.display_refresh_value, it) },
+            valueText = { pluralStringResource(R.plurals.display_refresh_value, it, it) },
             onChange = { Radar.configure { refresh(it) } },
         )
     }
@@ -639,8 +640,8 @@ private fun TransferRow(transfer: CardTransfer) {
         val size = Formatter.formatShortFileSize(context, transfer.size)
         Explain(
             if (transfer.bytesPerSec > 0) {
-                val minutes = ((transfer.size - transfer.written) / transfer.bytesPerSec + 59) / 60
-                val left = if (minutes <= 1) stringResource(R.string.card_minute) else stringResource(R.string.card_minutes, minutes.toInt())
+                val minutes = maxOf(1, (((transfer.size - transfer.written) / transfer.bytesPerSec + 59) / 60).toInt())
+                val left = pluralStringResource(R.plurals.card_minutes, minutes, minutes)
                 stringResource(R.string.card_sending_left, written, size, left)
             } else {
                 stringResource(R.string.card_sending_start, written, size)
