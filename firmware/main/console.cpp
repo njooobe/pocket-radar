@@ -223,7 +223,13 @@ void printStatus() {
     st.drawMaxUs = 0;
     printProbe();
     printCard(st.mapOnCard, st.basemap.ok());
-    printf("battery       %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
+    if (const int mv = board::batteryMillivolts(); mv < 0) {
+        printf("battery       not measured (no pin set: PR_BATTERY_PIN)\n");
+    } else if (const int pct = board::batteryPercent(); pct < 0) {
+        printf("battery       none found (%d mV on the divider)\n", mv);
+    } else {
+        printf("battery       %d%% (%d mV)\n", pct, mv);
+    }
     printf("clock         %s\n", net::clockValid() ? "set" : "not set");
     printf("memory        %u internal, %u external, lowest %u\n",
            unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
