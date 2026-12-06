@@ -193,12 +193,27 @@ the app and the fake phone all compare against that file.
 Every change goes through CI (`.github/workflows/ci.yml`): documents, portable
 part, firmware and app.
 
+## License
+
+Pocket Radar (firmware, app and tools) is free software: you can redistribute
+it and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation, either version 2 of the License or
+(at your option) any later version. It comes with no warranty. The full text
+is in [LICENSE](LICENSE).
+
+"Any later version" is what lets the firmware and the app be shared together
+with the libraries they are built on, which are under the Apache 2.0 license
+(ESP-IDF, NimBLE, AndroidX): the Free Software Foundation considers that
+license incompatible with version 2 alone. The font and the map data keep
+their own licenses, below.
+
 ## Third-party data and licenses
 
 - Map: [Natural Earth](https://www.naturalearthdata.com/) and [OurAirports](https://ourairports.com/), public domain.
   The SD card's detailed map also holds the names of towns from
   [GeoNames](https://www.geonames.org/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Font: Silkscreen, SIL Open Font License 1.1 (`tools/fontgen/OFL.txt`).
+- Font: Silkscreen, SIL Open Font License 1.1 (`tools/fontgen/OFL.txt`); the
+  bitmaps made from it (`firmware/components/core/src/font_data.cpp`) keep that license.
 - Aircraft positions: [adsb.fi](https://adsb.fi) (personal, non-commercial use
   only, at most one request a second), with [adsb.lol](https://adsb.lol) (ODbL
   data) as the fallback: without a key adsb.lol grants 500 requests a day, that
