@@ -19,14 +19,24 @@ struct WifiState {
     char ssid[33] = {};
     char ip[16] = {};
     int8_t rssi = 0;
+    uint8_t channel = 0;      // while connected: the router's channel (2.4 GHz, 1-14)
+    bool wide = false;        // ... and whether it uses two channels at once (HT40)
     uint32_t joins = 0;       // how many times a network was joined since the start
 };
 
 // Starts the station. It keeps looking for the strongest known network and
 // reconnects by itself.
 void wifiInit();
-// For tests: true = listen to one beacon in three (the default), false = to every one.
-void wifiPowerSave(bool deep);
+// How deeply the receiver sleeps while connected. Deep (the default): it
+// listens to one beacon in three. Light: to the beacons that announce traffic
+// for sleeping devices (DTIM). None: it never sleeps, and draws several times
+// as much.
+enum class WifiSleep : uint8_t { Deep, Light, None };
+void wifiSetSleep(WifiSleep sleep);
+WifiSleep wifiSleep();
+// Whether the station may use a double-width channel (HT40) when the router
+// offers one. Changing it rejoins the network.
+void wifiSetWide(bool wide);
 // For tests: the Wi-Fi radio off, as where there is no known network (the saved ones stay).
 void wifiPause(bool paused);
 // For tests: the radio scans as usual but finds no known network, as away from home.

@@ -150,6 +150,15 @@ tools/dev/radarctl.py help                      # tutti i comandi
 tools/fakephone/fakephone.py --serial /dev/ttyACM0   # il PC fa da telefono via Bluetooth
 ```
 
+Se il dispositivo non riceve gli aerei via Wi-Fi: la riga `wifi` di `status`
+dice segnale, canale e sonno della radio, la riga `servizi` quale servizio
+risponde; un `ping` dal PC all'indirizzo del dispositivo mostra se la rete perde
+pacchetti. `try wifisleep none` (la radio non dorme mai) e `try wifiwide off`
+(niente canale doppio) dicono se c'entrano il risparmio o la larghezza del
+canale. Attenzione: il dispositivo usa solo la banda a 2,4 GHz, un computer
+collegato alla stessa rete spesso usa quella a 5 GHz e non si accorge dei
+disturbi.
+
 Chi cambia il protocollo aggiorna `protocol/ble-protocol.md` e rigenera i
 vettori con `./build/pr_vectors > protocol/test-vectors.json`: i test di
 firmware, app e telefono finto li confrontano tutti con quel file.

@@ -25,6 +25,20 @@ int s_knownCount = 0;
 WifiState s_state;
 volatile bool s_paused = false;  // radio switched off from the console, for tests
 volatile bool s_away = false;    // for tests: scan as usual, but find no known network (as away from home)
+volatile WifiSleep s_sleep = WifiSleep::Deep;
+volatile bool s_wide = true;  // a double-width channel is allowed, when the router offers one
+
+// The receiver sleeps between beacons; deep sleep listens to one in three (about
+// three times a second): what comes from outside waits a third of a second at
+// most, and we only ever ask.
+void applySleep() {
+    esp_wifi_set_ps(s_sleep == WifiSleep::Deep    ? WIFI_PS_MAX_MODEM
+                    : s_sleep == WifiSleep::Light ? WIFI_PS_MIN_MODEM
+                                                  : WIFI_PS_NONE);
+}
+
+// Agreed with the router when joining: set before connecting.
+void applyWidth() { esp_wifi_set_bandwidth(WIFI_IF_STA, s_wide ? WIFI_BW_HT40 : WIFI_BW_HT20); }
 
 // How often to look for a known network when none is around. Every scan keeps
 // the radio on for a couple of seconds and takes it away from Bluetooth, which
@@ -258,11 +272,9 @@ void wifiInit() {
     ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, onEvent, nullptr, nullptr));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));  // credentials live in our own NVS record
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    applyWidth();
     ESP_ERROR_CHECK(esp_wifi_start());
-    // The receiver sleeps between beacons, and listens to one in three (about
-    // three times a second): what comes from outside waits a third of a second
-    // at most, and we only ever ask.
-    esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
+    applySleep();
     xTaskCreate(task, "wifi", 6144, nullptr, 5, nullptr);  // room for the NVS write of the hint
 }
 
@@ -273,8 +285,9 @@ void wifiPause(bool paused) {
         esp_wifi_disconnect();
         esp_wifi_stop();
     } else {
+        applyWidth();
         esp_wifi_start();
-        esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
+        applySleep();
     }
     xEventGroupSetBits(s_events, kReload);
 }
@@ -286,8 +299,17 @@ void wifiPretendAway(bool away) {
     xEventGroupSetBits(s_events, kReload);  // look again now
 }
 
-void wifiPowerSave(bool deep) {
-    esp_wifi_set_ps(deep ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
+void wifiSetSleep(WifiSleep sleep) {
+    s_sleep = sleep;
+    applySleep();
+}
+
+WifiSleep wifiSleep() { return s_sleep; }
+
+void wifiSetWide(bool wide) {
+    s_wide = wide;
+    applyWidth();
+    if (wifiState().connected) esp_wifi_disconnect();  // rejoin, to agree on the new width
 }
 
 void wifiSetNetworks(const storage::WifiEntry* list, int count) {
@@ -306,8 +328,14 @@ WifiState wifiState() {
         state = s_state;
     }
     // The strength noted when joining gets old, and a join without a scan has none.
-    int rssi;
-    if (state.connected && esp_wifi_sta_get_rssi(&rssi) == ESP_OK) state.rssi = int8_t(rssi);
+    wifi_ap_record_t ap;
+    if (state.connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+        state.rssi = ap.rssi;
+        state.channel = ap.primary;
+        wifi_bandwidth_t bw;
+        state.wide = ap.second != WIFI_SECOND_CHAN_NONE && esp_wifi_get_bandwidth(WIFI_IF_STA, &bw) == ESP_OK &&
+                     bw == WIFI_BW_HT40;
+    }
     return state;
 }
 

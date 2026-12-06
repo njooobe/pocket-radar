@@ -37,8 +37,10 @@ const char kHelp[] =
     "  update [install]            firmware nuovo sulla scheda (pocket-radar/firmware.bin): c'è? installalo\n"
     "  sound [start|overhead|emergency|preview]   fa sentire un suono\n"
     "  ble pace <ms>               ogni quanto si sente il telefono quando non porta dati (prova)\n"
-    "  try fast|wifisleep|wifi|away on|off   prove: processore sempre veloce, Wi-Fi che dorme di più,\n"
-    "                              Wi-Fi spento (wifi off), come fuori casa (away on: cerca le reti e non le trova)\n"
+    "  try fast|wifi|away on|off   prove: processore sempre veloce, Wi-Fi spento (wifi off),\n"
+    "                              come fuori casa (away on: cerca le reti e non le trova)\n"
+    "  try wifisleep deep|light|none  sonno della radio Wi-Fi: un segnale su tre, ogni DTIM, mai\n"
+    "  try wifiwide on|off         canale doppio (HT40) permesso o no: si ricollega alla rete\n"
     "  try adsb.fi|adsb.lol off|on un servizio degli aerei spento per prova: non risponde\n"
     "  power tasks [secondi]       chi tiene sveglio il processore\n"
     "  power [raw|test secondi]    quanto dorme il processore e stima del consumo; prova di sonno\n"
@@ -160,8 +162,11 @@ void printStatus() {
     static const char* const kScreen[] = {"mappa", "dettaglio", "menu", "info"};
     printf("versione      %s\n", version());
     printf("collegamento  %s\n", kLink[int(sourcesLink())]);
-    printf("wifi          %s%s %s %d dBm\n", wifi.connected ? "connesso " : wifi.connecting ? "in corso " : "spento ",
-           wifi.ssid, wifi.ip, wifi.rssi);
+    static const char* const kSleep[] = {"sonno profondo", "sonno leggero", "senza sonno"};
+    char channel[24] = "";
+    if (wifi.channel) snprintf(channel, sizeof channel, ", canale %u%s", unsigned(wifi.channel), wifi.wide ? " largo" : "");
+    printf("wifi          %s%s %s %d dBm%s, %s\n", wifi.connected ? "connesso " : wifi.connecting ? "in corso " : "spento ",
+           wifi.ssid, wifi.ip, wifi.rssi, channel, kSleep[int(net::wifiSleep()) % 3]);
     uint32_t blePackets, bleBytes;
     bleTraffic(blePackets, bleBytes);
     char link[40] = "";
@@ -468,9 +473,14 @@ void run(int argc, char** argv) {
         // Switches for telling which saving disturbs what. Not stored.
         const bool on = !strcmp(argv[2], "on");
         if (!strcmp(argv[1], "fast")) powerHoldFast(on);
-        else if (!strcmp(argv[1], "wifisleep")) net::wifiPowerSave(on);
+        else if (!strcmp(argv[1], "wifisleep")) {
+            net::wifiSetSleep(!strcmp(argv[2], "none") ? net::WifiSleep::None
+                              : !strcmp(argv[2], "light") || !strcmp(argv[2], "off") ? net::WifiSleep::Light
+                                                                                      : net::WifiSleep::Deep);
+        }
         else if (!strcmp(argv[1], "wifi")) net::wifiPause(!on);
         else if (!strcmp(argv[1], "away")) net::wifiPretendAway(on);  // as away from home: scans, finds nothing
+        else if (!strcmp(argv[1], "wifiwide")) net::wifiSetWide(on);   // double-width channel allowed (rejoins)
         else if (net::adsbPretendDown(argv[1], !on)) {}                // an aircraft service that does not answer
         else printf("try fast|wifisleep|wifi|away|adsb.fi|adsb.lol on|off\n");
         printf("ok\n");
