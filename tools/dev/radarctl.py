@@ -26,7 +26,15 @@ VERBOSE = False
 def open_port(port: str) -> serial.Serial:
     # DTR e RTS restano come li mette il sistema (entrambi attivi): sulla porta
     # USB dell'ESP32-S3 è la combinazione "DTR spento, RTS acceso" che riavvia la scheda.
-    return serial.Serial(port, 115200, timeout=0.2)
+    s = serial.Serial(port, 115200, timeout=0.2)
+    # Quando la scheda compare sulla USB, il sistema può scriverle qualcosa per
+    # capire che dispositivo è (ModemManager manda comandi AT): quei caratteri
+    # restano nella riga in attesa e rovinerebbero il primo comando. Una riga
+    # vuota li fa scartare al firmware; la sua risposta non interessa.
+    s.write(b"\n")
+    time.sleep(0.15)
+    s.reset_input_buffer()
+    return s
 
 
 def is_log(line: str) -> bool:

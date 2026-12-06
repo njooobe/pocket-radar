@@ -10,7 +10,7 @@ codice: `idf.py menuconfig` → *Pocket Radar: scheda*.
 
 | Pin del display | ESP32-S3 | Note |
 |---|---|---|
-| VCC | 5V | 3V3 solo se sul retro il ponticello J1 è chiuso |
+| VCC | 3V3 | vedi sotto |
 | GND | GND | |
 | CS | GPIO 10 | |
 | RESET | GPIO 8 | |
@@ -18,6 +18,14 @@ codice: `idf.py menuconfig` → *Pocket Radar: scheda*.
 | SDA | GPIO 11 | |
 | SCK | GPIO 12 | |
 | LED | 3V3 | retroilluminazione sempre accesa; per regolarla vedi sotto |
+
+**VCC e LED vanno tutti e due a 3V3.** Il modulo ha un proprio regolatore e
+accetterebbe anche 5 V su VCC, ma su molte schede ESP32-S3 il pin 5V non porta
+fuori la tensione della USB (serve un ponticello a saldare, spesso marcato
+IN-OUT): il controller resta alimentato a metà attraverso i fili dei segnali,
+risponde ai comandi e l'immagine esce **sbiadita, quasi bianca**. A 3V3 funziona
+sempre. Se sulla scheda un solo pin 3V3 dà tensione (è capitato), unisci i due
+fili in una fila della breadboard.
 
 Fili corti (meno di 15 cm). La frequenza SPI è 10 MHz, adatta ai fili volanti
 di una breadboard; si cambia nel menuconfig.
@@ -96,7 +104,7 @@ memoria del pannello alcuni pixel dell'immagine di prova e li mette accanto a
 quelli inviati. Se coincidono (rosso `F8 00 00`, verde `00 FC 00`, blu
 `00 00 F8`; la risposta arriva spostata di un bit) i dati sono giusti e il
 difetto è elettrico: un'immagine **sbiadita, quasi bianca** è il segno di
-un'alimentazione insufficiente sul pin VCC.
+un'alimentazione insufficiente sul pin VCC (sposta VCC da 5V a 3V3).
 
 Per la retroilluminazione: illumina lo schermo di lato con una torcia; se si
 intravede l'immagine, il pannello funziona e manca solo la tensione sul pin
