@@ -67,8 +67,8 @@ quanto il display va a riposo, le unità di misura, ogni quanto chiedere gli
 aerei, il volume e quando tenere acceso il Bluetooth (*Telefono*: sempre, o
 solo se serve); *Info* mostra il collegamento, se il telefono è collegato, la
 mappa in uso e la scheda SD; *Scheda SD* mostra lo spazio e permette di
-smontarla, rimontarla e formattarla. Se sulla scheda c'è un firmware nuovo
-compare anche *Aggiorna*.
+smontarla, montarla (anche una inserita a dispositivo acceso) e formattarla.
+Se sulla scheda c'è un firmware nuovo compare anche *Aggiorna*.
 
 Il puntino in alto a sinistra dice da dove arrivano i dati: verde Wi-Fi,
 azzurro telefono, arancione nessun collegamento.

@@ -92,6 +92,7 @@ enum class Str : uint8_t {
     CardFormat,
     CardFormatSure, // the format row after the first OK: a second one erases everything
     CardFormatting,
+    CardLooking,
     HintDo,
     HintConfirm,
     // pairing

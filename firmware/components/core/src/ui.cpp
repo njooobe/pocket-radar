@@ -329,8 +329,10 @@ int Ui::cardActions(CardDo* out) const {
     if (cardMb_ >= 0) {
         out[n++] = CardDo::Eject;
         out[n++] = CardDo::Format;
-    } else if (cardMb_ == -3) {
-        out[n++] = CardDo::Mount;  // ejected on purpose: formatting waits until it is back
+    } else if (cardMb_ == -3 || cardMb_ == -1) {
+        // Ejected on purpose (formatting waits until it is back), or none seen:
+        // one may have been put in since, and the slot has no switch to say so.
+        out[n++] = CardDo::Mount;
     } else if (cardMb_ == -2) {
         out[n++] = CardDo::Format;
     }
@@ -348,7 +350,10 @@ void Ui::cardAction() {
     if (cardRow_ >= count) cardRow_ = 0;
     switch (actions[cardRow_]) {
         case CardDo::Eject: host_.cardEject(); break;
-        case CardDo::Mount: host_.cardMount(); break;
+        case CardDo::Mount:
+            toast(tr(Str::CardLooking), nowMs_);  // with no card nothing else would change
+            host_.cardMount();
+            break;
         case CardDo::Format:
             if (!formatArmed()) {  // the first OK only asks: everything on the card is about to go
                 formatArmedMs_ = nowMs_ ? nowMs_ : 1;
@@ -427,7 +432,7 @@ void Ui::key(Key k, uint32_t nowMs) {
         case Screen::Card: {
             CardDo actions[3];
             const int count = cardActions(actions);
-            if (k == Key::OkLong || (k == Key::Ok && count == 0)) {
+            if (k == Key::OkLong) {
                 screen_ = Screen::Menu;
                 formatArmedMs_ = 0;
             } else if (k == Key::Left || k == Key::Right) {

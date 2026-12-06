@@ -528,7 +528,11 @@ internal fun CardSection(card: CardInfo, transfer: CardTransfer?, files: List<Ca
     val running = transfer?.running == true
     Section(R.string.card_title, null) {
         when (card.state) {
-            CardState.NONE -> Explain(stringResource(R.string.card_none))
+            CardState.NONE -> {
+                // The slot has no switch that would tell the device a card went in.
+                Explain(stringResource(R.string.card_none))
+                FilledTonalButton(onClick = { Radar.cardAction(CardAction.MOUNT) }) { Text(stringResource(R.string.card_mount)) }
+            }
             CardState.UNREADABLE -> {
                 Explain(stringResource(R.string.card_unreadable))
                 FilledTonalButton(onClick = { confirmFormat = true }) { Text(stringResource(R.string.card_format)) }

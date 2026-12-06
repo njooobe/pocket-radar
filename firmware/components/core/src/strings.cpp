@@ -90,10 +90,11 @@ const char* const kItalian[] = {
     "LIBERO",
     "DAL TELEFONO",
     "SMONTA",
-    "RIMONTA",
+    "MONTA",
     "FORMATTA",
     "CANCELLA TUTTO?",
     "FORMATTO...",
+    "CERCO LA SCHEDA...",
     "ESEGUI",
     "CONFERMA",
     // pairing

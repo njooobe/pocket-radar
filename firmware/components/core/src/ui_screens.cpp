@@ -458,7 +458,7 @@ void Ui::drawCard(Canvas& fb, const Status& st) {
     }
 
     // What can be done, at the bottom, chosen like the rows of the menu. While
-    // a note is up (the card is being formatted) the rows give way to it.
+    // a note is up (formatting, looking for the card) the rows give way to it.
     CardDo actions[3];
     const int count = cardActions(actions);
     if (cardRow_ >= count) cardRow_ = 0;
@@ -475,8 +475,7 @@ void Ui::drawCard(Canvas& fb, const Status& st) {
         if (on) fb.fillRect(3, ry, W - 6, 14, sure ? kWarn : kAmber);
         fb.text(7, ry + 10, tr(label), on ? kAmberInk : kText, on ? kFontBold : kFontRegular);
     }
-    if (count == 0) hints(fb, nullptr, tr(Str::HintBack));
-    else hints(fb, count > 1 ? tr(Str::HintItem) : nullptr, tr(formatArmed() ? Str::HintConfirm : Str::HintDo));
+    hints(fb, count > 1 ? tr(Str::HintItem) : nullptr, tr(formatArmed() ? Str::HintConfirm : Str::HintDo));
 }
 
 // ------------------------------------------------------------- pairing ------

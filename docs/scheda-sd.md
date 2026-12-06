@@ -29,7 +29,8 @@ scheda, quanto spazio resta e quali file ci sono, e permette di:
 - **installare** il firmware che aspetta sulla scheda (il dispositivo si
   riavvia, con le stesse impostazioni);
 - **eliminare** un file, **smontare** la scheda prima di toglierla e
-  **rimontarla**, **formattarla** (dopo una conferma).
+  **montarla** (anche una appena inserita), **formattarla** (dopo una
+  conferma).
 
 Il file arriva con un altro nome e prende quello vero solo quando è completo e
 la somma di controllo coincide: un file interrotto non tocca quello vecchio. Se
@@ -50,7 +51,8 @@ scheda, lo spazio, la mappa in uso e un file in arrivo dal telefono. In basso
 le azioni, scelte con ◀ ▶ e fatte con OK:
 
 - **Smonta**: il dispositivo smette di usarla e torna alla mappa interna; la
-  scheda si può togliere. **Rimonta** la riprende.
+  scheda si può togliere. **Monta** la riprende, e prende anche una scheda
+  inserita a dispositivo acceso: lo slot non avvisa quando ne entra una.
 - **Formatta**: il primo OK chiede *Cancella tutto?*, il secondo (entro cinque
   secondi) cancella la scheda e la rifà FAT32. Serve anche per una scheda
   che il dispositivo non legge: quelle oltre 32 GB escono di fabbrica in exFAT.
@@ -133,4 +135,5 @@ uv run tools/fakephone/fakephone.py --card-do format           # anche eject, mo
 ```
 
 Se la scheda viene tolta mentre il dispositivo è acceso, la mappa torna quella
-interna; per riprenderla dopo averla rimessa: `sd mount`, o spegni e riaccendi.
+interna; per riprenderla dopo averla rimessa: *Monta* dal menu o dall'app,
+oppure `sd mount`.

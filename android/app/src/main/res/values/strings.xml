@@ -130,7 +130,7 @@
 
     <!-- Scheda SD -->
     <string name="card_title">Scheda SD</string>
-    <string name="card_none">Nessuna scheda nel dispositivo.</string>
+    <string name="card_none">Nessuna scheda nel dispositivo. Se l\'hai appena inserita, tocca Monta.</string>
     <string name="card_unreadable">C\'è una scheda, ma il dispositivo non la sa leggere: va formattata.</string>
     <string name="card_ejected">Scheda smontata: puoi toglierla.</string>
     <string name="card_space">%1$s, liberi %2$s</string>
@@ -158,7 +158,7 @@
     <string name="card_failed_busy">Il dispositivo è occupato con la scheda (un firmware da installare, una formattazione): riprova tra poco.</string>
     <string name="card_cancelled">Copia interrotta.</string>
     <string name="card_eject">Smonta</string>
-    <string name="card_mount">Rimonta</string>
+    <string name="card_mount">Monta</string>
     <string name="card_format">Formatta</string>
     <string name="card_format_title">Formattare la scheda?</string>
     <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata e il firmware li rimette questa app.</string>

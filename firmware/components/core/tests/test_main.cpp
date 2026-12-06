@@ -1583,13 +1583,14 @@ static void testUi() {
         st.cardMb = 3780;
         st.cardIncomingPct = 45;
         ui.render(fb, st, now += 100);
-        // No card: nothing to do, and OK goes back to the menu.
+        // No card seen: it can be looked for again, as one may have been put
+        // in since; a note says so. A long press goes back to the menu.
         st.cardMb = -1;
         st.cardIncomingPct = -1;
-        ui.render(fb, st, now += 100);
+        ui.render(fb, st, now += 2000);  // past the format's note
         ui.key(Key::Ok, now += 100);
-        CHECK(ui.screen() == Ui::Screen::Menu);
-        ui.key(Key::Ok, now += 100);      // in again, and out with a long press
+        CHECK(host.mounts == 2 && ui.screen() == Ui::Screen::Card);
+        CHECK(std::strcmp(ui.toastText(), tr(Str::CardLooking)) == 0);
         ui.key(Key::OkLong, now += 100);
         CHECK(ui.screen() == Ui::Screen::Menu);
         st.cardMb = 3780;
