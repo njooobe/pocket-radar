@@ -205,6 +205,9 @@ def main() -> int:
                 if chunk:
                     sys.stdout.write(chunk.decode("utf-8", "replace"))
                     sys.stdout.flush()
+        elif verb == "key":
+            # One word for all the keys: the device takes at most eight words in a line.
+            print("\n".join(command(s, "key " + "".join(args.words[1:]))))
         else:
             # The device splits on spaces: quote the words that contain one.
             line = " ".join(f'"{w}"' if (" " in w or not w) else w for w in args.words)

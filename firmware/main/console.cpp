@@ -565,13 +565,15 @@ void run(int argc, char** argv) {
     }
 }
 
-// Splits a line into words; double quotes keep spaces inside a word.
+// Splits a line into words; double quotes keep spaces inside a word. -1 when
+// there are more than kMaxArgs: the command would do only part of what was asked.
 int split(char* line, char** argv) {
     int argc = 0;
     char* p = line;
-    while (*p && argc < kMaxArgs) {
+    while (*p) {
         while (*p == ' ' || *p == '\t') ++p;
         if (!*p) break;
+        if (argc == kMaxArgs) return -1;
         if (*p == '"') {
             argv[argc++] = ++p;
             while (*p && *p != '"') ++p;
@@ -595,8 +597,9 @@ void task(void*) {
             n = 0;
             char* argv[kMaxArgs];
             const int argc = split(line, argv);
-            if (argc > 0) {
-                run(argc, argv);
+            if (argc != 0) {
+                if (argc > 0) run(argc, argv);
+                else printf("troppe parole: al massimo %d (i tasti si scrivono anche attaccati: key rro)\n", kMaxArgs);
                 printf("#DONE\n");  // lets the PC tools know the answer is complete
                 fflush(stdout);
             }
