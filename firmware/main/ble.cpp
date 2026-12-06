@@ -52,6 +52,9 @@ volatile bool s_subscribed = false;
 volatile bool s_secure = false;     // encrypted and authenticated, or pairing not required
 volatile bool s_hello = false;      // the app introduced itself
 volatile bool s_synced = false;     // the Bluetooth stack is up
+volatile bool s_paused = false;     // switched off from the console, for tests
+volatile uint32_t s_rxPackets = 0;  // received from the phone since the start, for the status
+volatile uint32_t s_rxBytes = 0;
 volatile uint32_t s_passkey = 0;
 volatile uint32_t s_lastTrafficMs = 0;
 proto::Reassembler s_rx;
@@ -224,6 +227,29 @@ struct WifiCollector : pr::WifiSink {
     }
 };
 
+// How often the two radios meet. The phone chooses it, and it matters: the chip
+// has one radio for Bluetooth and Wi-Fi, and a phone that calls every few
+// milliseconds leaves the Wi-Fi no room to join its network.
+void logLinkTiming(uint16_t conn) {
+    ble_gap_conn_desc desc;
+    if (ble_gap_conn_find(conn, &desc) != 0) return;
+    ESP_LOGI(TAG, "link timing: every %u.%02u ms, latency %u, timeout %u ms", unsigned(desc.conn_itvl * 5 / 4),
+             unsigned(desc.conn_itvl * 125 % 100), unsigned(desc.conn_latency),
+             unsigned(desc.supervision_timeout * 10));
+}
+
+// Asks the phone for a pace that leaves room to the Wi-Fi: 30-50 ms is still
+// plenty for a snapshot of aircraft every few seconds.
+void relaxLinkTiming(uint16_t conn) {
+    ble_gap_upd_params params = {};
+    params.itvl_min = 24;              // 30 ms, in units of 1.25 ms
+    params.itvl_max = 40;              // 50 ms
+    params.latency = 0;
+    params.supervision_timeout = 500;  // 5 s, in units of 10 ms
+    const int rc = ble_gap_update_params(conn, &params);
+    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "could not ask for a slower link (%d)", rc);
+}
+
 void handleTraffic(const uint8_t* msg, size_t len) {
     if (len < proto::kTrafficHeaderSize) return;
     const uint8_t flags = msg[1], count = msg[2];
@@ -258,6 +284,7 @@ void handleMessage(const uint8_t* msg, size_t len) {
             ESP_LOGI(TAG, "app connected, protocol %u", h.version);
             if (h.unixTime) net::clockSetUnix(h.unixTime);
             s_hello = true;
+            relaxLinkTiming(s_conn);
             wake(kSendStatus | kSendConfig | kSendView);
             break;
         }
@@ -311,6 +338,8 @@ int onAccess(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     static uint8_t packet[520];
     uint16_t len = 0;
     if (ble_hs_mbuf_to_flat(ctxt->om, packet, sizeof packet, &len) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    s_rxPackets = s_rxPackets + 1;
+    s_rxBytes = s_rxBytes + len;
     if (s_rx.push(packet, len)) handleMessage(s_rx.message().data(), s_rx.message().size());
     return 0;
 }
@@ -339,7 +368,15 @@ int onGapEvent(ble_gap_event* event, void*) {
             s_rx.reset();
             refreshSecurity(s_conn);
             ESP_LOGI(TAG, "phone connected");
+            logLinkTiming(s_conn);
             if (kPairing) ble_gap_security_initiate(s_conn);
+            break;
+
+        case BLE_GAP_EVENT_CONN_UPDATE:
+            if (event->conn_update.status != 0) {
+                ESP_LOGW(TAG, "link timing not changed (status %d)", event->conn_update.status);
+            }
+            logLinkTiming(event->conn_update.conn_handle);
             break;
 
         case BLE_GAP_EVENT_DISCONNECT:
@@ -416,6 +453,7 @@ int onGapEvent(ble_gap_event* event, void*) {
 }
 
 void startAdvertising() {
+    if (s_paused) return;
     ble_hs_adv_fields fields = {};
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
     fields.uuids128 = &kServiceUuid;
@@ -517,6 +555,17 @@ void bleRequestRoute(const char* callsign) {
     wake(kSendRoutes);
 }
 
+void blePause(bool paused) {
+    if (!s_synced) return;
+    s_paused = paused;
+    if (paused) {
+        ble_gap_adv_stop();
+        if (s_conn != kNoConn) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+    } else if (s_conn == kNoConn) {
+        startAdvertising();
+    }
+}
+
 void bleForgetPhones() {
     if (!s_synced) return;  // Bluetooth did not start
     ble_store_clear();
@@ -525,6 +574,11 @@ void bleForgetPhones() {
 
 uint32_t bleLastTrafficMs() {
     return s_lastTrafficMs;
+}
+
+void bleTraffic(uint32_t& packets, uint32_t& bytes) {
+    packets = s_rxPackets;
+    bytes = s_rxBytes;
 }
 
 }  // namespace app

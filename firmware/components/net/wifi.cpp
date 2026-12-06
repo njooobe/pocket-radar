@@ -176,7 +176,10 @@ void task(void*) {
                 t.channel = hint.channel;
                 memcpy(t.bssid, hint.bssid, sizeof t.bssid);
                 ESP_LOGI(TAG, "joining \"%s\" where it was last time (channel %d)", hint.ssid, hint.channel);
-                if (join(known[t.known], t, 8000)) {
+                // Twice: an access point that still remembers us from before a
+                // sudden restart often refuses the first knock and takes the second,
+                // and a second knock costs a tenth of a second against five for a scan.
+                if (join(known[t.known], t, 8000) || join(known[t.known], t, 8000)) {
                     backoffSec = 2;
                     continue;
                 }

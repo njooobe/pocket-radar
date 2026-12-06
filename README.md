@@ -118,6 +118,8 @@ Con la scheda collegata via USB:
 tools/dev/radarctl.py status                    # stato del dispositivo
 tools/dev/radarctl.py shot schermo.png          # fotografia dello schermo
 tools/dev/radarctl.py key r r o                 # preme i tasti: l, r, o (●), h (● tenuto)
+tools/dev/radarctl.py warnings                  # gli ultimi avvisi del firmware, con l'ora
+tools/dev/radarctl.py lcd probe                 # il display risponde? (vedi hardware/wiring.md)
 tools/dev/radarctl.py help                      # tutti i comandi
 tools/fakephone/fakephone.py --serial /dev/ttyACM0   # il PC fa da telefono via Bluetooth
 ```

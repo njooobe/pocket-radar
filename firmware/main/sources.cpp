@@ -78,7 +78,10 @@ void fetchOnce() {
     if (!ok) {
         if (s_wifiFailures < 100) s_wifiFailures = s_wifiFailures + 1;
         s_wifiDataOk = false;
-        if (s_wifiFailures == kWifiFailuresBeforePhone && blePhoneReady()) bleSendView();
+        if (s_wifiFailures == kWifiFailuresBeforePhone) {
+            ESP_LOGW(TAG, "the Wi-Fi does not deliver: %s", blePhoneReady() ? "asking the phone" : "no phone to ask");
+            if (blePhoneReady()) bleSendView();
+        }
         return;
     }
     const bool wasFailing = s_wifiFailures >= kWifiFailuresBeforePhone;
@@ -94,7 +97,10 @@ void fetchOnce() {
         st.dataLink = pr::LinkKind::Wifi;
     }
     ESP_LOGD(TAG, "%u aircraft in %u ms", unsigned(items.size()), unsigned(nowMs() - t0));
-    if (wasFailing && blePhoneReady()) bleSendView();  // the phone can stop sending
+    if (wasFailing) {
+        ESP_LOGW(TAG, "the Wi-Fi delivers again");
+        if (blePhoneReady()) bleSendView();  // the phone can stop sending
+    }
 }
 
 void task(void*) {

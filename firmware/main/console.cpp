@@ -33,7 +33,8 @@ const char kHelp[] =
     "  set <brightness|timeout|refresh|units|filter> <valore>\n"
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
-    "  ble forget                  dimentica i telefoni abbinati\n"
+    "  ble forget | off | on       dimentica i telefoni abbinati; spegne o riaccende il Bluetooth\n"
+    "  warnings                    gli ultimi avvisi, con l'ora\n"
     "  log <none|error|warn|info|debug>\n"
     "  reset settings              riporta le impostazioni ai valori iniziali\n"
     "  reboot\n";
@@ -113,8 +114,10 @@ void printStatus() {
     printf("collegamento  %s\n", kLink[int(sourcesLink())]);
     printf("wifi          %s%s %s %d dBm\n", wifi.connected ? "connesso " : wifi.connecting ? "in corso " : "spento ",
            wifi.ssid, wifi.ip, wifi.rssi);
-    printf("telefono      %s%s\n", blePhoneReady() ? "collegato" : "assente",
-           sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "");
+    uint32_t blePackets, bleBytes;
+    bleTraffic(blePackets, bleBytes);
+    printf("telefono      %s%s, ricevuti %u pacchetti (%u byte)\n", blePhoneReady() ? "collegato" : "assente",
+           sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "", unsigned(blePackets), unsigned(bleBytes));
     printf("aerei         %d%s, dati di %u s fa\n", st.traffic.count(), st.hasData ? "" : " (nessun dato)",
            st.hasData ? unsigned((nowMs() - st.lastDataMs) / 1000) : 0u);
     printf("vista         %.4f %.4f zoom %d (%g km), raggio %.0f km\n", c.lat, c.lon, st.settings.zoom,
@@ -312,6 +315,11 @@ void run(int argc, char** argv) {
     } else if (!strcmp(cmd, "ble") && argc >= 2 && !strcmp(argv[1], "forget")) {
         bleForgetPhones();
         printf("ok\n");
+    } else if (!strcmp(cmd, "ble") && argc >= 2 && (!strcmp(argv[1], "off") || !strcmp(argv[1], "on"))) {
+        blePause(!strcmp(argv[1], "off"));
+        printf("ok\n");
+    } else if (!strcmp(cmd, "warnings")) {
+        journalPrint();
     } else if (!strcmp(cmd, "log") && argc >= 2) {
         static const char* const kNames[] = {"none", "error", "warn", "info", "debug"};
         for (int i = 0; i < 5; ++i) {

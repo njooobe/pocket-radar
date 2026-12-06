@@ -65,7 +65,13 @@ uint32_t blePasskey();                     // non-zero while a pairing code must
 void bleSendView();                        // tell the phone what to send
 void bleRequestRoute(const char* callsign);
 void bleForgetPhones();
+void blePause(bool paused);                // radio silence, to tell its effect on the Wi-Fi
 uint32_t bleLastTrafficMs();
+void bleTraffic(uint32_t& packets, uint32_t& bytes);  // received from the phone since the start
+
+// ---- journal.cpp: the latest warnings, kept in memory ---------------------------
+void journalInit();                        // first thing at start: hooks the log
+void journalPrint();                       // for the console
 
 // ---- console.cpp: commands over USB -------------------------------------------
 void consoleInit();

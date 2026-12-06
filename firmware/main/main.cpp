@@ -180,6 +180,7 @@ void wifiListChanged() {
 
 extern "C" void app_main(void) {
     using namespace app;
+    journalInit();
     ESP_LOGI(TAG, "Pocket Radar %s", version());
 
     storage::init();

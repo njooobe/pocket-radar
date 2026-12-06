@@ -35,3 +35,9 @@ CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
 
 # Wi-Fi and Bluetooth share the radio.
 CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+
+# Address from the router sooner after switching on: ask again for the one we
+# had last time, and do not spend two seconds checking that nobody else has it
+# (the router hands the addresses out; it knows).
+CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
+CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y

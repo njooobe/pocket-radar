@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.cpp" "sources.cpp" "console.cpp" "ble.cpp"
+    SRCS "main.cpp" "sources.cpp" "console.cpp" "ble.cpp" "journal.cpp"
     INCLUDE_DIRS "."
     PRIV_REQUIRES core board storage net bt esp_app_format esp_driver_usb_serial_jtag esp_timer nvs_flash vfs)
 

@@ -61,9 +61,12 @@ bool fetchTraffic(const pr::LatLon& center, int radiusNm, std::vector<TrafficIte
     } else {
         ESP_LOGW(TAG, "%s: HTTP %d", kProviders[s_provider].name, status);
     }
+    // "Too many requests" is the service asking us to go away for a while:
+    // no point in insisting, the other one is there for this.
+    const bool sentAway = status == 429;
     if (ok) {
         s_failures = 0;
-    } else if (++s_failures >= kFailuresBeforeSwitch) {
+    } else if (sentAway || ++s_failures >= kFailuresBeforeSwitch) {
         s_failures = 0;
         s_provider = (s_provider + 1) % kProviderCount;
         ESP_LOGW(TAG, "switching to %s", kProviders[s_provider].name);
