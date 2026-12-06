@@ -26,11 +26,17 @@ WifiState s_state;
 
 void onEvent(void*, esp_event_base_t base, int32_t id, void* data) {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        const auto* event = static_cast<wifi_event_sta_disconnected_t*>(data);
+        bool wasConnected;
         {
             std::lock_guard<std::mutex> lock(s_mutex);
+            wasConnected = s_state.connected;
             s_state.connected = false;
             s_state.ip[0] = 0;
         }
+        // The reason is the only clue to why a network that worked stopped working.
+        ESP_LOGW(TAG, "%s (reason %d, %d dBm)", wasConnected ? "connection lost" : "not joined", int(event->reason),
+                 int(event->rssi));
         xEventGroupSetBits(s_events, kLost);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const auto* event = static_cast<ip_event_got_ip_t*>(data);
@@ -233,8 +239,15 @@ void wifiSetNetworks(const storage::WifiEntry* list, int count) {
 }
 
 WifiState wifiState() {
-    std::lock_guard<std::mutex> lock(s_mutex);
-    return s_state;
+    WifiState state;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        state = s_state;
+    }
+    // The strength noted when joining gets old, and a join without a scan has none.
+    int rssi;
+    if (state.connected && esp_wifi_sta_get_rssi(&rssi) == ESP_OK) state.rssi = int8_t(rssi);
+    return state;
 }
 
 }  // namespace net

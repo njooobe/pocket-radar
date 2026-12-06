@@ -121,6 +121,8 @@ void printStatus() {
            double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
     printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
            unsigned(st.ui->selected()), st.ui->displayOn() ? "acceso" : "spento");
+    printf("impostazioni  luminosità %d%%, aggiornamento %d s, filtro %d, unità %d\n", st.settings.brightness,
+           st.settings.refreshSec, int(st.settings.filter), int(st.settings.units));
     printProbe();
     printf("mappa         %s\n", st.basemap.ok() ? "presente" : "assente");
     printf("batteria      %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
