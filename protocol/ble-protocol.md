@@ -229,6 +229,7 @@ nella memoria del dispositivo.
 | 12 | u8 | avvisi attivi, a bit: 1 = aereo che passa vicino, 2 = aereo in emergenza |
 | 13 | u8 | Bluetooth: 0 = acceso solo quando il telefono serve, 1 = sempre acceso |
 | 14 | u8 | dopo quanti secondi senza tasti la luce del display scende a metà; 0 = mai |
+| 15 | u8 | lingua del dispositivo: 0 inglese, 1 italiano |
 | 16 | — | svuota la lista delle reti Wi-Fi |
 | 17 | u8, testo, testo | aggiunge una rete: lunghezza del nome, nome, password |
 | 18 | testo | nome di una rete salvata (solo in Config) |

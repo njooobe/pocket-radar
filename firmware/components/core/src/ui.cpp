@@ -252,6 +252,7 @@ int Ui::menuItems(MenuItem* out) const {
     out[n++] = MenuItem::DataEvery;
     out[n++] = MenuItem::Sound;
     out[n++] = MenuItem::Phone;
+    out[n++] = MenuItem::Language;
     out[n++] = MenuItem::Info;
     out[n++] = MenuItem::Card;
     if (updateWaiting_) out[n++] = MenuItem::Update;
@@ -303,6 +304,11 @@ void Ui::menuAction() {
             break;
         case MenuItem::Phone:
             s_.phoneAlways = !s_.phoneAlways;
+            changed(false);
+            break;
+        case MenuItem::Language:
+            s_.language = Language((uint8_t(s_.language) + 1) % uint8_t(Language::Count));
+            setLanguage(s_.language);
             changed(false);
             break;
         case MenuItem::Info:
@@ -370,6 +376,7 @@ void Ui::cardAction() {
 void Ui::key(Key k, uint32_t nowMs) {
     nowMs_ = nowMs;
     lastKeyMs_ = nowMs;
+    setLanguage(s_.language);  // a key may leave a note
     if (asleep_) {  // the first press only wakes the display
         asleep_ = dimmed_ = false;
         host_.setBacklight(s_.brightness);
@@ -469,6 +476,7 @@ uint32_t Ui::framePeriodMs() const {
 
 void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     nowMs_ = nowMs;
+    setLanguage(s_.language);  // the settings may have come from the phone
     phoneConnected_ = st.phoneConnected;
     if (lastKeyMs_ == 0) lastKeyMs_ = nowMs ? nowMs : 1;
     updating_ = st.updatePercent != -1;

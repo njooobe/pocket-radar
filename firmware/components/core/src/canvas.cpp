@@ -1,8 +1,10 @@
 #include "pr/canvas.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace pr {
 
@@ -254,6 +256,7 @@ int Canvas::text(int x, int y, const char* s, Color c, const Font& f, Align alig
     else x -= scale;  // every glyph has a blank first column: keep ink on the margin
     if (align == Align::Right) x += scale;  // ...and a blank last column on the right
     const int top = y - kFontBaselineRow * scale;
+    if (trace_) trace(x, top, s, f, scale);
     int pen = x;
     while (uint32_t cp = utf8Next(s)) {
         const Glyph& g = f.find(cp);
@@ -269,6 +272,26 @@ int Canvas::text(int x, int y, const char* s, Color c, const Font& f, Align alig
         pen += g.adv * scale;
     }
     return total;
+}
+
+void Canvas::trace(int x, int top, const char* s, const Font& f, int scale) {
+    TextBox box{INT_MAX, INT_MAX, INT_MIN, INT_MIN, s};
+    int pen = x;
+    while (uint32_t cp = utf8Next(s)) {
+        const Glyph& g = f.find(cp);
+        for (int r = 0; r < kFontRows; ++r) {
+            uint16_t bits = g.rows[r];
+            for (int col = 0; bits; ++col, bits = uint16_t(bits << 1)) {
+                if (!(bits & 0x8000)) continue;
+                box.x0 = std::min(box.x0, pen + col * scale);
+                box.x1 = std::max(box.x1, pen + col * scale + scale - 1);
+                box.y0 = std::min(box.y0, top + r * scale);
+                box.y1 = std::max(box.y1, top + r * scale + scale - 1);
+            }
+        }
+        pen += g.adv * scale;
+    }
+    if (box.x0 <= box.x1) trace_->push_back(std::move(box));  // blanks leave nothing
 }
 
 // ------------------------------------------------------------ polyfill ------

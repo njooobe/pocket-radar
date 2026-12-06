@@ -130,8 +130,9 @@ void RouteCache::put(const Route& route) {
     const uint32_t stamp = r->stamp;
     *r = route;
     r->stamp = stamp;
-    tidyCityName(r->fromName, sizeof r->fromName);
-    tidyCityName(r->toName, sizeof r->toName);
+    // Kept as the service writes them, so that they follow a change of language.
+    trimCityName(r->fromName, sizeof r->fromName);
+    trimCityName(r->toName, sizeof r->toName);
 }
 
 void RouteCache::forget(const char* callsign) {

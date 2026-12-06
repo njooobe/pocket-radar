@@ -464,6 +464,12 @@ internal fun DisplayCard(config: DeviceConfig) {
             selected = config.units,
             onSelect = { Radar.configure { units(it) } },
         )
+        MenuRow(
+            label = stringResource(R.string.display_language),
+            options = stringArrayResource(R.array.language_options).toList(),
+            selected = config.language,
+            onSelect = { Radar.configure { language(it) } },
+        )
         SliderRow(
             label = stringResource(R.string.display_refresh),
             value = config.refreshSec,

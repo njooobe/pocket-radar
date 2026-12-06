@@ -1,5 +1,5 @@
-// Every text the device shows, in one place. To add a language, add a table
-// in strings.cpp and switch on it in tr().
+// Every text the device shows, in one place: a table per language in
+// strings.cpp. To add a language, add it to Language and give it a table.
 #pragma once
 
 #include <cstdint>
@@ -11,10 +11,9 @@ enum class Str : uint8_t {
     NoAircraft,
     NoLink,
     OpenApp,        // what to do when nothing has ever been received
-    PhoneAway,
-    DataAge,        // prefix: "DATI DI"
-    AgeMinSuffix,   // "MIN FA"
-    AgeSecSuffix,   // "S FA"
+    DataAge,        // "DATA FROM" 12 "S AGO"
+    AgeMinSuffix,
+    AgeSecSuffix,
     Loading,
     WifiConnecting,
     OnGround,
@@ -64,6 +63,7 @@ enum class Str : uint8_t {
     FilterAirborne,
     FilterHigh,
     FilterLow,
+    LanguageLabel,  // menu: the language of the interface
     // info
     Link,
     LinkWifi,
@@ -110,11 +110,24 @@ enum class Str : uint8_t {
     Count
 };
 
+enum class Language : uint8_t { English = 0, Italian, Count };
+
+// The language of tr() and cityName() from now on; the interface sets it from
+// the settings.
+void setLanguage(Language language);
+Language language();
+// A language's name in that language, as the menu shows it: someone who cannot
+// read the current one still finds theirs.
+const char* languageName(Language language);
+
 const char* tr(Str id);
 
-// Makes a city name from a data service presentable: drops what follows the
-// main name ("Bordeaux/Merignac" -> "Bordeaux") and uses the name in the
-// interface language when it differs ("Munich" -> "MONACO"). Works in place.
-void tidyCityName(char* name, unsigned cap);
+// The main part of a city name from a data service, without what follows it
+// ("Bordeaux/Merignac" -> "Bordeaux", "Paris (Roissy)" -> "Paris"). In place.
+void trimCityName(char* name, unsigned cap);
+
+// A city's name in the interface language. The services write it in English;
+// in Italian some differ ("Munich" -> "MONACO").
+const char* cityName(const char* name);
 
 }  // namespace pr

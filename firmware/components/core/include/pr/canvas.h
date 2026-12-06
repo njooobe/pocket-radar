@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "pr/font.h"
@@ -30,6 +31,13 @@ inline Color mix(Color bg, Color fg, uint8_t alpha) {
 }
 
 enum class Align : uint8_t { Left, Center, Right };
+
+// Where a text was drawn: the box around its ink, edges included, in canvas
+// pixels (also where they fall outside the canvas).
+struct TextBox {
+    int x0, y0, x1, y1;
+    std::string text;
+};
 
 class Canvas {
 public:
@@ -72,10 +80,17 @@ public:
              Align align = Align::Left, int scale = 1);
     static int textWidth(const char* s, const Font& f = kFontRegular, int scale = 1);
 
+    // From now on every text also goes in `boxes` (null stops it): for tests
+    // that look for text running off the screen or into other text.
+    void traceText(std::vector<TextBox>* boxes) { trace_ = boxes; }
+
 private:
+    void trace(int x, int top, const char* s, const Font& f, int scale);
+
     Color* buf_;
     int w_, h_;
     int cx0_, cy0_, cx1_, cy1_;
+    std::vector<TextBox>* trace_ = nullptr;
 };
 
 // Scanline polygon filler with the even-odd rule: rings added before a fill()

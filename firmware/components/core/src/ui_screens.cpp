@@ -57,6 +57,26 @@ void row(Canvas& c, int y, const char* label, const char* value) {
     c.text(W - 6, y, value, kText, kFontRegular, Align::Right);
 }
 
+// Space kept between a label and its value.
+constexpr int kGap = 6;
+
+// Shortens `s` by whole letters until it is at most `room` pixels wide. For
+// values that come from outside, such as a network or a place name: the texts
+// of the interface are made to fit, and a test holds them to it.
+void cut(char* s, int room) {
+    size_t n = std::strlen(s);
+    while (n > 0 && Canvas::textWidth(s) > room) {
+        do --n;
+        while (n > 0 && (uint8_t(s[n]) & 0xC0) == 0x80);  // back to the first byte of the letter
+        s[n] = 0;
+    }
+}
+
+// The room for the value of a row() beside its label.
+int roomBeside(const char* label) {
+    return W - 12 - Canvas::textWidth(label) - kGap;
+}
+
 // A size the platform gives in MiB, written as the phone writes it: decimal
 // units, one decimal place for gigabytes ("4.0 GB" for a 4 GB card).
 void cardSize(int32_t mb, char* out, size_t cap) {
@@ -201,13 +221,17 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         } else {
             fb.text(W - 4, H - 15, sel->type, kDim, kFontRegular, Align::Right);
         }
+        // Altitude on the left, distance on the right, and the speed between
+        // them when it fits: long metric numbers can fill the line.
         char t[20];
         fmt::altitudeShort(*sel, s_.units, t, sizeof t);
-        fb.text(4, H - 4, t, kText);
-        fmt::speed(*sel, s_.units, t, sizeof t);
-        fb.text(W / 2 + 4, H - 4, t, kText, kFontRegular, Align::Center);
+        const int left = 4 + fb.text(4, H - 4, t, kText);
         fmt::distance(distanceKm(v.center, sel->pos), s_.units, t, sizeof t);
-        fb.text(W - 4, H - 4, t, kText, kFontRegular, Align::Right);
+        const int right = W - 4 - fb.text(W - 4, H - 4, t, kText, kFontRegular, Align::Right);
+        fmt::speed(*sel, s_.units, t, sizeof t);
+        if (Canvas::textWidth(t) + 2 * kGap <= right - left) {
+            fb.text((left + right) / 2, H - 4, t, kText, kFontRegular, Align::Center);
+        }
     } else {
         const bool nm = s_.units == Units::Nautical;
         const int bar = zoomScaleBarKm(s_.zoom);
@@ -287,10 +311,11 @@ void Ui::drawDetail(Canvas& fb) {
         fb.text(W - 6, 57, r->to, kAmber, kFontRegular, Align::Right, 2);
         fb.hline(53, 51, 20, kDim);
         arrow(fb, 74, 51, 1, kDim);
-        fb.text(6, 68, r->fromName, kDim);
-        const int toW = Canvas::textWidth(r->toName);
-        if (Canvas::textWidth(r->fromName) + toW + 16 <= W) {
-            fb.text(W - 6, 68, r->toName, kDim, kFontRegular, Align::Right);
+        const char* fromName = cityName(r->fromName);
+        const char* toName = cityName(r->toName);
+        fb.text(6, 68, fromName, kDim);
+        if (Canvas::textWidth(fromName) + Canvas::textWidth(toName) + 16 <= W) {
+            fb.text(W - 6, 68, toName, kDim, kFontRegular, Align::Right);
         }
     } else {
         const bool pending = r && r->state == Route::State::Pending;
@@ -331,7 +356,7 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
     static const Str kUnitNames[] = {Str::UnitsAviation, Str::UnitsMetric, Str::UnitsNautical};
     for (int row = 0; row < kRows && menuTop_ + row < count; ++row) {
         const int i = menuTop_ + row;
-        char value[16] = "";
+        char value[24] = "";
         const char* label = "";
         switch (items[i]) {
             case MenuItem::Place:
@@ -376,6 +401,10 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
                 label = tr(Str::PhoneLabel);
                 std::snprintf(value, sizeof value, "%s", tr(s_.phoneAlways ? Str::PhoneAlways : Str::PhoneWhenNeeded));
                 break;
+            case MenuItem::Language:
+                label = tr(Str::LanguageLabel);
+                std::snprintf(value, sizeof value, "%s", languageName(s_.language));
+                break;
             case MenuItem::Info: label = tr(Str::Info); break;
             case MenuItem::Card:
                 label = tr(Str::Card);
@@ -388,6 +417,9 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
                 std::snprintf(value, sizeof value, "%s", updateVersion_);
                 break;
             case MenuItem::PowerOff: label = tr(Str::PowerOff); break;
+        }
+        if (items[i] == MenuItem::Place || items[i] == MenuItem::Update) {  // named outside the device
+            cut(value, W - 16 - Canvas::textWidth(label, kFontBold) - kGap);
         }
         const int y = kTopY + row * kPitch;
         const bool on = i == menuIndex_;
@@ -413,9 +445,8 @@ void Ui::drawInfo(Canvas& fb, const Status& st) {
     const Str link = st.link == LinkKind::Wifi ? Str::LinkWifi
                      : st.link == LinkKind::Phone ? Str::LinkPhone : Str::LinkNone;
     row(fb, y, tr(Str::Link), tr(link));
-    // Long network names are cut so they never run into the label.
     std::snprintf(v, sizeof v, "%s", st.ssid[0] ? st.ssid : "--");
-    while (Canvas::textWidth(v) > 86 && std::strlen(v) > 1) v[std::strlen(v) - 1] = 0;
+    cut(v, roomBeside(tr(Str::Network)));
     row(fb, y += 10, tr(Str::Network), v);
     row(fb, y += 10, tr(Str::Address), st.ip[0] ? st.ip : "--");
     // With this screen open Bluetooth is on: the line says when the phone has come in.
@@ -429,7 +460,9 @@ void Ui::drawInfo(Canvas& fb, const Status& st) {
     row(fb, y += 10, tr(Str::Card), v);
     std::snprintf(v, sizeof v, "%d", traffic_.count());
     row(fb, y += 10, tr(Str::Aircraft), v);
-    row(fb, y += 10, tr(Str::Version), st.version);
+    std::snprintf(v, sizeof v, "%s", st.version);
+    cut(v, roomBeside(tr(Str::Version)));
+    row(fb, y += 10, tr(Str::Version), v);
     hints(fb, nullptr, tr(Str::HintBack));
 }
 

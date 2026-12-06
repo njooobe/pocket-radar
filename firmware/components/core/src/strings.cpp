@@ -1,19 +1,120 @@
 #include "pr/strings.h"
 
-#include <cstdio>
-#include <cstring>
+#include <cstddef>
 
 namespace pr {
 
 namespace {
 
 // Order must match enum Str.
+const char* const kEnglish[] = {
+    // map
+    "NO AIRCRAFT",
+    "NO CONNECTION",
+    "OPEN THE APP",
+    "DATA FROM",
+    "MIN AGO",
+    "S AGO",
+    "LOADING...",
+    "JOINING WI-FI...",
+    "ON GROUND",
+    // detail
+    "ALTITUDE",
+    "SPEED",
+    "TRACK",
+    "CLIMB",
+    "DESCENT",
+    "DISTANCE",
+    "REGISTRATION",
+    "ROUTE UNKNOWN",
+    "FINDING ROUTE...",
+    "OTHER",
+    "MAP",
+    // menu
+    "MENU",
+    "PLACE",
+    "SCREEN",
+    "FILTER",
+    "INFO",
+    "POWER OFF",
+    "DIM",
+    "SLEEP",
+    "NEVER",
+    "UNITS",
+    "KT FT",
+    "KM/H M",
+    "NM KT",
+    "DATA EVERY",
+    "SOUND",
+    "OFF",
+    "LOW",
+    "MEDIUM",
+    "HIGH",
+    "PHONE",
+    "ALWAYS",
+    "WHEN NEEDED",
+    "CONNECTED",
+    "WAITING",
+    "UPDATE",
+    "FOLLOW PHONE",
+    "ITEM",
+    "CHANGE",
+    "BACK",
+    "ALL",
+    "AIRBORNE",
+    "ABOVE FL200",
+    "BELOW FL100",
+    "LANGUAGE",
+    // info
+    "LINK",
+    "WI-FI",
+    "PHONE",
+    "NONE",
+    "NETWORK",
+    "IP",
+    "BATTERY",
+    "VERSION",
+    "MAP",
+    "BUILT-IN",
+    "MISSING",
+    "SD CARD",
+    "SD CARD",
+    "NOT FAT32",
+    "AIRCRAFT",
+    // card
+    "STATUS",
+    "READY",
+    "EJECTED",
+    "TOTAL",
+    "FREE",
+    "FROM PHONE",
+    "EJECT",
+    "MOUNT",
+    "FORMAT",
+    "ERASE ALL?",
+    "FORMATTING...",
+    "FINDING CARD...",
+    "DO IT",
+    "CONFIRM",
+    // pairing
+    "NEW PHONE",
+    "CODE",
+    "TYPE THE CODE",
+    "ON THE PHONE",
+    // alerts
+    "OVERHEAD",
+    "EMERGENCY",
+    // firmware update
+    "UPDATING",
+    "DON'T SWITCH OFF",
+    "FAILED",
+};
+
 const char* const kItalian[] = {
     // map
     "NESSUN AEREO",
     "NESSUN COLLEGAMENTO",
     "APRI L'APP",
-    "TELEFONO ASSENTE",
     "DATI DI",
     "MIN FA",
     "S FA",
@@ -66,6 +167,7 @@ const char* const kItalian[] = {
     "IN VOLO",
     "SOPRA FL200",
     "SOTTO FL100",
+    "LINGUA",
     // info
     "COLLEGAM.",
     "WI-FI",
@@ -111,13 +213,36 @@ const char* const kItalian[] = {
     "NON RIUSCITO",
 };
 
+static_assert(sizeof(kEnglish) / sizeof(kEnglish[0]) == unsigned(Str::Count),
+              "English table out of step with enum Str");
 static_assert(sizeof(kItalian) / sizeof(kItalian[0]) == unsigned(Str::Count),
-              "string table out of step with enum Str");
+              "Italian table out of step with enum Str");
+
+// Order must match enum Language.
+const char* const* const kTables[] = {kEnglish, kItalian};
+const char* const kLanguageNames[] = {"ENGLISH", "ITALIANO"};
+static_assert(sizeof(kTables) / sizeof(kTables[0]) == unsigned(Language::Count), "a table for each language");
+static_assert(sizeof(kLanguageNames) / sizeof(kLanguageNames[0]) == unsigned(Language::Count),
+              "a name for each language");
+
+Language s_language = Language::English;
 
 }  // namespace
 
+void setLanguage(Language language) {
+    if (uint8_t(language) < uint8_t(Language::Count)) s_language = language;
+}
+
+Language language() {
+    return s_language;
+}
+
+const char* languageName(Language language) {
+    return kLanguageNames[uint8_t(language) < uint8_t(Language::Count) ? uint8_t(language) : 0];
+}
+
 const char* tr(Str id) {
-    return kItalian[unsigned(id)];
+    return kTables[uint8_t(s_language)][unsigned(id)];
 }
 
 namespace {
@@ -127,7 +252,7 @@ struct CityName {
     const char* from;  // lower case
     const char* to;
 };
-const CityName kCities[] = {
+const CityName kItalianCities[] = {
     {"rome", "ROMA"}, {"milan", "MILANO"}, {"naples", "NAPOLI"}, {"venice", "VENEZIA"},
     {"florence", "FIRENZE"}, {"turin", "TORINO"}, {"genoa", "GENOVA"}, {"padua", "PADOVA"},
     {"paris", "PARIGI"}, {"marseille", "MARSIGLIA"}, {"nice", "NIZZA"}, {"lyon", "LIONE"},
@@ -154,19 +279,22 @@ bool sameIgnoringCase(const char* a, const char* lower) {
 
 }  // namespace
 
-void tidyCityName(char* name, unsigned cap) {
+void trimCityName(char* name, unsigned cap) {
     if (!name || cap == 0) return;
     // Keep the main name only: "Bordeaux/Merignac", "Paris (Roissy)", "Luqa, Malta".
     size_t n = 0;
-    while (name[n] && name[n] != '/' && name[n] != '(' && name[n] != ',') ++n;
+    while (n < cap - 1 && name[n] && name[n] != '/' && name[n] != '(' && name[n] != ',') ++n;
     while (n > 0 && name[n - 1] == ' ') --n;
     name[n] = 0;
-    for (const CityName& c : kCities) {
-        if (sameIgnoringCase(name, c.from)) {
-            std::snprintf(name, cap, "%s", c.to);
-            return;
+}
+
+const char* cityName(const char* name) {
+    if (s_language == Language::Italian) {
+        for (const CityName& c : kItalianCities) {
+            if (sameIgnoringCase(name, c.from)) return c.to;
         }
     }
+    return name;
 }
 
 }  // namespace pr

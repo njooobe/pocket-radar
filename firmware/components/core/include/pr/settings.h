@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "pr/geo.h"
+#include "pr/strings.h"
 
 namespace pr {
 
@@ -49,6 +50,7 @@ struct Settings {
     // the phone is needed (no working Wi-Fi, following the phone) or let in
     // (the menu is open, the device has just been switched on).
     bool phoneAlways = false;
+    Language language = Language::English;
     char timezone[40] = "CET-1CEST,M3.5.0,M10.5.0/3";  // POSIX TZ string
 
     void setDefaults();
@@ -72,6 +74,7 @@ constexpr uint8_t kVolume = 11;        // u8 percent, 0 = silent
 constexpr uint8_t kAlerts = 12;        // u8 bits: 1 overhead, 2 emergency
 constexpr uint8_t kPhoneLink = 13;     // u8: 0 = Bluetooth only when needed, 1 = always on
 constexpr uint8_t kDimAfter = 14;      // u8 seconds without keys before the light is lowered; 0 = never
+constexpr uint8_t kLanguage = 15;      // u8: 0 English, 1 Italian
 constexpr uint8_t kWifiClear = 16;     // empty
 constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password
 constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)

@@ -12,6 +12,7 @@
 //   --zoom N         0 (widest) .. 5
 //   --keys L,R,O,H   keys pressed before the shot (H = long press of OK)
 //   --link wifi|phone|none
+//   --lang en|it     language of the interface (default en)
 //   --advance SEC    dead-reckon the traffic forward before drawing
 //   --scale N        enlargement of the saved image (default 3)
 //   --out FILE       single screenshot
@@ -85,6 +86,7 @@ void blit(std::vector<uint8_t>& rgb, int imgW, const Frame& f, int ox, int oy, i
 
 struct Options {
     std::string map, traffic, out, sheet, keys, link = "wifi";
+    Language language = Language::English;
     double lat = 0, lon = 0;
     bool hasCenter = false;
     int zoom = -1, scale = 3;
@@ -109,9 +111,10 @@ struct World {
         settings.setDefaults();
         if (o.hasCenter) {
             settings.places[0].pos = {o.lat, o.lon};
-            std::strcpy(settings.places[0].name, "CASA");
+            std::strcpy(settings.places[0].name, "HOME");
         }
         if (o.zoom >= 0) settings.zoom = uint8_t(o.zoom);
+        settings.language = o.language;
         settings.sanitize();
         if (!o.map.empty() && o.card) {
             mapFile.reset(new FileMapSource());
@@ -181,8 +184,8 @@ void fakeRoute(World& w, Ui& ui) {
     std::snprintf(r.callsign, sizeof r.callsign, "%s", a->callsign);
     std::strcpy(r.from, "FCO");
     std::strcpy(r.to, "CDG");
-    std::strcpy(r.fromName, "ROMA");
-    std::strcpy(r.toName, "PARIGI");
+    std::strcpy(r.fromName, "Rome");  // as the services write them
+    std::strcpy(r.toName, "Paris");
     std::strcpy(r.airline, "ITA AIRWAYS");
     r.state = Route::State::Known;
     w.routes.put(r);
@@ -200,11 +203,11 @@ int runSheet(const Options& o) {
         {"zoom 3", "", 3, ""},        {"zoom 4", "", 4, ""},     {"zoom 5", "", 5, ""},
         {"select", "O", 2, "route"},  {"select 2", "OR", 2, ""}, {"detail", "OO", 2, "route"},
         {"detail no route", "ORO", 2, ""}, {"menu", "H", 2, ""}, {"menu filter", "HRRO", 2, ""},
-        {"menu, further down", "HRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
+        {"menu, further down", "HRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
         {"no link", "", 2, "nolink"}, {"wifi connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
         {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
-        {"card", "HRRRRRRRRRRO", 2, ""}, {"card, format?", "HRRRRRRRRRRORO", 2, ""},
-        {"card, a file from the phone", "HRRRRRRRRRRO", 2, "incoming"},
+        {"card", "HRRRRRRRRRRRO", 2, ""}, {"card, format?", "HRRRRRRRRRRRORO", 2, ""},
+        {"card, a file from the phone", "HRRRRRRRRRRRO", 2, "incoming"},
     };
     const int count = int(sizeof(scenes) / sizeof(scenes[0]));
     const int cols = 6, rows = (count + cols - 1) / cols, gap = 6, scale = o.scale;
@@ -285,6 +288,15 @@ int main(int argc, char** argv) {
         else if (a == "--advance") o.advance = float(std::atof(next()));
         else if (a == "--verbose") o.verbose = true;
         else if (a == "--card") o.card = true;
+        else if (a == "--lang") {
+            const std::string l = next();
+            if (l == "en") o.language = Language::English;
+            else if (l == "it") o.language = Language::Italian;
+            else {
+                std::fprintf(stderr, "--lang: en or it\n");
+                return 2;
+            }
+        }
         else {
             std::fprintf(stderr, "unknown option %s (see the comment at the top of tools/sim/main.cpp)\n", a.c_str());
             return 2;

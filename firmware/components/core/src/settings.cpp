@@ -38,7 +38,7 @@ int zoomScaleBarKm(int zoom) {
 void Settings::setDefaults() {
     *this = Settings();
     placeCount = 1;
-    std::strcpy(places[0].name, "ROMA");
+    std::strcpy(places[0].name, "ROME");
     places[0].pos = {41.9028, 12.4964};
 }
 
@@ -46,7 +46,7 @@ void Settings::sanitize() {
     if (placeCount > kMaxPlaces) placeCount = kMaxPlaces;
     if (placeCount == 0) {
         placeCount = 1;
-        std::strcpy(places[0].name, "ROMA");
+        std::strcpy(places[0].name, "ROME");
         places[0].pos = {41.9028, 12.4964};
     }
     for (int i = 0; i < placeCount; ++i) {
@@ -62,6 +62,7 @@ void Settings::sanitize() {
     if (brightness < 5) brightness = 5;
     if (uint8_t(filter) >= uint8_t(Filter::Count)) filter = Filter::All;
     if (uint8_t(units) >= uint8_t(Units::Count)) units = Units::Aviation;
+    if (uint8_t(language) >= uint8_t(Language::Count)) language = Language::English;
     timezone[sizeof timezone - 1] = 0;
     if (!timezone[0]) std::strcpy(timezone, "UTC0");
     if (refreshSec < 3) refreshSec = 3;
@@ -89,6 +90,7 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
     if (!tlv8(tlv::kAlerts, uint8_t((s.alertOverhead ? 1 : 0) | (s.alertEmergency ? 2 : 0)))) return 0;
     if (!tlv8(tlv::kPhoneLink, s.phoneAlways ? 1 : 0)) return 0;
     if (!tlv8(tlv::kDimAfter, s.dimAfterSec)) return 0;
+    if (!tlv8(tlv::kLanguage, uint8_t(s.language))) return 0;
     if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
     if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
     if (!tlv8(tlv::kZoom, s.zoom)) return 0;
@@ -136,6 +138,7 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
             case tlv::kVolume: if (l >= 1) s.volume = v[0]; break;
             case tlv::kPhoneLink: if (l >= 1) s.phoneAlways = v[0] != 0; break;
             case tlv::kDimAfter: if (l >= 1) s.dimAfterSec = v[0]; break;
+            case tlv::kLanguage: if (l >= 1) s.language = Language(v[0]); break;
             case tlv::kAlerts:
                 if (l >= 1) {
                     s.alertOverhead = v[0] & 1;

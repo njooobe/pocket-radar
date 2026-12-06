@@ -30,7 +30,7 @@ const char kHelp[] =
     "  wifi list | add <rete> <password> | del <rete> | clear\n"
     "  place <lat> <lon> [nome]    imposta il primo luogo\n"
     "  zoom <0..5>\n"
-    "  set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place> <valore>\n"
+    "  set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <valore>\n"
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget | off | on       dimentica i telefoni abbinati; spegne o riaccende il Bluetooth\n"
@@ -207,9 +207,10 @@ void printStatus() {
     printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
            unsigned(st.ui->selected()), st.ui->displayOn() ? "acceso" : "spento");
     printf("impostazioni  luminosità %d%% (ora %d%%), attenua dopo %d s, riposo %d s, aggiornamento %d s, filtro %d, "
-           "unità %d, volume %d%%\n",
+           "unità %d, volume %d%%, lingua %s\n",
            st.settings.brightness, st.ui->backlightNow(), st.settings.dimAfterSec, st.settings.screenTimeoutSec,
-           st.settings.refreshSec, int(st.settings.filter), int(st.settings.units), st.settings.volume);
+           st.settings.refreshSec, int(st.settings.filter), int(st.settings.units), st.settings.volume,
+           pr::languageName(st.settings.language));
     if (st.settings.activePlace == pr::Settings::kFollowPhone) {
         printf("luogo         segue il telefono\n");
     } else {
@@ -405,7 +406,7 @@ void cmdCard(int argc, char** argv) {
 
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
-        printf("uso: set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place> <valore>\n");
+        printf("uso: set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <valore>\n");
         return;
     }
     State& st = state();
@@ -420,6 +421,7 @@ void cmdSet(int argc, char** argv) {
     else if (!strcmp(argv[1], "volume")) st.settings.volume = uint8_t(v);
     else if (!strcmp(argv[1], "phone")) st.settings.phoneAlways = v != 0;  // 1: Bluetooth always on
     else if (!strcmp(argv[1], "place")) st.settings.activePlace = uint8_t(v);  // index from 0; 255 = follow the phone
+    else if (!strcmp(argv[1], "language")) st.settings.language = pr::Language(v);  // 0 English, 1 Italian
     else if (!strcmp(argv[1], "alerts")) {  // bits: 1 close, 2 emergency
         st.settings.alertOverhead = v & 1;
         st.settings.alertEmergency = v & 2;

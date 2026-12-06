@@ -114,6 +114,7 @@
     <string name="display_zoom">Larghezza della mappa</string>
     <string name="display_filter">Aerei mostrati</string>
     <string name="display_units">Unità</string>
+    <string name="display_language">Lingua del dispositivo</string>
     <string name="display_refresh">Aggiornamento</string>
     <string name="display_refresh_value">ogni %1$d secondi</string>
 
@@ -164,6 +165,11 @@
     <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata e il firmware li rimette questa app.</string>
     <string name="card_delete_title">Eliminare %1$s dalla scheda?</string>
     <string name="card_delete_map">Senza questo file il dispositivo usa la mappa interna, meno dettagliata. L\'app la può ricopiare.</string>
+    <!-- Each language in its own words, as the device shows them: whoever cannot read the current one still finds theirs. -->
+    <string-array name="language_options" translatable="false">
+        <item>English</item>
+        <item>Italiano</item>
+    </string-array>
     <string-array name="dim_options">
         <item>Mai</item>
         <item>15 secondi</item>

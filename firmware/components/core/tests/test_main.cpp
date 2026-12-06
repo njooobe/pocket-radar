@@ -354,6 +354,7 @@ static void testSettings() {
     s.screenTimeoutSec = 90;
     s.dimAfterSec = 60;
     s.refreshSec = 12;
+    s.language = Language::Italian;
     std::strcpy(s.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
 
     uint8_t buf[256];
@@ -365,6 +366,7 @@ static void testSettings() {
     CHECK(t.placeCount == 2 && t.activePlace == 1 && t.zoom == 4 && t.brightness == 30);
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
     CHECK(t.screenTimeoutSec == 90 && t.refreshSec == 12 && t.dimAfterSec == 60);
+    CHECK(t.language == Language::Italian);
     CHECK(!std::strcmp(t.timezone, "GMT0BST,M3.5.0/1,M10.5.0"));
     CHECK(!std::strcmp(t.places[1].name, "LAVORO"));
     CHECK_NEAR(t.places[1].pos.lat, 45.4642, 1e-5);
@@ -1526,6 +1528,17 @@ static void testUi() {
     CHECK(s.phoneAlways);
     ui.key(Key::Ok, now += 100);
     CHECK(!s.phoneAlways);
+    ui.key(Key::Right, now += 100);  // the language, which every text follows at once
+    CHECK(s.language == Language::English);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.language == Language::Italian && !std::strcmp(tr(Str::PowerOff), "SPEGNI"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.language == Language::English && !std::strcmp(tr(Str::PowerOff), "POWER OFF"));
+    s.language = Language::Italian;  // as if from the phone: the next frame speaks it
+    ui.render(fb, st, now += 100);
+    CHECK(language() == Language::Italian);
+    s.language = Language::English;
+    ui.render(fb, st, now += 100);
     ui.key(Key::Right, now += 100);  // info
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Info);
@@ -1950,23 +1963,263 @@ static void testFormat() {
     fmt::altitudeLong(a, Units::Aviation, b, sizeof b);
     CHECK(!std::strcmp(b, "0 FT"));
 
+    // City names: trimmed when stored, translated when shown.
     char city[17] = "Bordeaux/M";
-    tidyCityName(city, sizeof city);
+    trimCityName(city, sizeof city);
     CHECK(!std::strcmp(city, "Bordeaux"));
-    std::strcpy(city, "Munich");
-    tidyCityName(city, sizeof city);
-    CHECK(!std::strcmp(city, "MONACO"));
-    std::strcpy(city, "Frankfurt am Mai");  // as truncated by the 16-character field
-    tidyCityName(city, sizeof city);
-    CHECK(!std::strcmp(city, "FRANCOFORTE"));
-    std::strcpy(city, "Palermo");
-    tidyCityName(city, sizeof city);
-    CHECK(!std::strcmp(city, "Palermo"));
+    std::strcpy(city, "Paris (Roissy)");
+    trimCityName(city, sizeof city);
+    CHECK(!std::strcmp(city, "Paris"));
+    setLanguage(Language::English);
+    CHECK(!std::strcmp(cityName("Munich"), "Munich"));
+    setLanguage(Language::Italian);
+    CHECK(!std::strcmp(cityName("Munich"), "MONACO"));
+    CHECK(!std::strcmp(cityName("Frankfurt am Mai"), "FRANCOFORTE"));  // as cut by the 16-character field
+    CHECK(!std::strcmp(cityName("Palermo"), "Palermo"));
+    setLanguage(Language::English);
 
     fmt::age(75, b, sizeof b);
-    CHECK(!std::strcmp(b, "DATI DI 75 S FA"));
+    CHECK(!std::strcmp(b, "DATA FROM 75 S AGO"));
     fmt::age(600, b, sizeof b);
-    CHECK(!std::strcmp(b, "DATI DI 10 MIN FA"));
+    CHECK(!std::strcmp(b, "DATA FROM 10 MIN AGO"));
+    setLanguage(Language::Italian);
+    fmt::age(75, b, sizeof b);
+    CHECK(!std::strcmp(b, "DATI DI 75 S FA"));
+    setLanguage(Language::English);
+}
+
+// ------------------------------------------------------------ text fits ------
+
+// Whether every text in `boxes` lies on the screen with at least two blank
+// columns between it and any other; says which do not. Empties `boxes`.
+static bool textsClear(std::vector<TextBox>& boxes, const char* where) {
+    bool ok = true;
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        const TextBox& a = boxes[i];
+        if (a.x0 < 0 || a.y0 < 0 || a.x1 >= kScreenW || a.y1 >= kScreenH) {
+            std::printf("  %s: \"%s\" runs off the screen\n", where, a.text.c_str());
+            ok = false;
+        }
+        for (size_t j = i + 1; j < boxes.size(); ++j) {
+            const TextBox& b = boxes[j];
+            if (a.text == b.text) continue;  // a text and its halo
+            if (a.x0 <= b.x1 + 2 && b.x0 <= a.x1 + 2 && a.y0 <= b.y1 && b.y0 <= a.y1) {
+                std::printf("  %s: \"%s\" runs into \"%s\"\n", where, a.text.c_str(), b.text.c_str());
+                ok = false;
+            }
+        }
+    }
+    boxes.clear();
+    return ok;
+}
+
+// Every text of every language fits where it is drawn. Each screen is drawn in
+// each of its states, with the longest values the device can meet.
+static void testTextFits() {
+    for (uint8_t language = 0; language < uint8_t(Language::Count); ++language) {
+        Settings s;
+        s.setDefaults();
+        s.language = Language(language);
+        std::strcpy(s.places[0].name, "WWWWWWWWWWWW");  // as wide as a name from the phone can be
+        Traffic t;
+        RouteCache routes;
+        RecordingHost host;
+        Ui ui(s, t, routes, nullptr, host);
+        std::vector<Color> px(kScreenW * kScreenH, 0);
+        Canvas fb(px.data(), kScreenW, kScreenH);
+        std::vector<TextBox> boxes;
+        fb.traceText(&boxes);
+        uint32_t now = 1000;
+        Status st;
+        st.version = "0.10.12-dirty-abcdef";
+        st.ssid = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+        st.ip = "255.255.255.255";
+        st.batteryPct = 100;
+        auto look = [&](const char* what) {
+            ui.render(fb, st, now += 100);
+            char where[80];
+            std::snprintf(where, sizeof where, "%s, %s", languageName(Language(language)), what);
+            CHECK(textsClear(boxes, where));
+        };
+
+        // The map: no link, old data, no data yet, nothing to choose.
+        st.link = LinkKind::None;
+        st.wifiConnecting = true;
+        look("joining Wi-Fi");
+        st.wifiConnecting = false;
+        look("no link, no data ever");
+        st.hasData = true;
+        st.dataAgeSec = 119;
+        look("no link, data seconds old");
+        st.dataAgeSec = 999 * 60;
+        look("no link, data hours old");
+        st.link = LinkKind::Wifi;
+        look("old data");
+        st.hasData = false;
+        look("loading");
+        st.hasData = true;
+        st.dataAgeSec = 0;
+        ui.key(Key::Ok, now += 100);
+        look("nothing to choose");
+        now += 2000;  // the note goes
+
+        // Aircraft: one in an emergency, then one passing overhead; one on the ground, chosen.
+        const LatLon home = s.places[0].pos;
+        Aircraft high = plane(0xB1, home.lat + 0.05, home.lon, 999, 90);
+        std::strcpy(high.callsign, "WMT1234W");
+        std::strcpy(high.type, "B77W");
+        std::strcpy(high.reg, "VP-WWWWW");
+        high.altFt = 45000;
+        high.vrateFpm = -6000;
+        high.emergency = 3;
+        Aircraft close = plane(0xB2, home.lat + 0.01, home.lon, 300, 180);
+        std::strcpy(close.callsign, "MWM5678M");
+        close.altFt = 3000;
+        Aircraft ground = plane(0xB3, home.lat - 0.005, home.lon, 35, 0);
+        std::strcpy(ground.callsign, "WWW9999W");
+        ground.onGround = true;
+        t.beginSnapshot();
+        t.add(high, 0);
+        t.add(ground, 0);
+        t.endSnapshot();
+        look("an emergency");
+        now += 7000;
+        t.beginSnapshot();
+        t.add(high, 0);
+        t.add(close, 0);
+        t.add(ground, 0);
+        t.endSnapshot();
+        look("an aircraft overhead");
+        now += 4000;
+        CHECK(host.emergencies == 1 && host.overheads == 1);
+        ui.key(Key::Ok, now += 100);  // the nearest: the one on the ground
+        CHECK(ui.selected() == 0xB3);
+        for (Units u : {Units::Aviation, Units::Metric, Units::Nautical}) {
+            s.units = u;
+            look("an aircraft on the ground, chosen");
+        }
+        while (ui.selected() != 0xB1 && now < 100000) ui.key(Key::Right, now += 100);
+        for (Units u : {Units::Aviation, Units::Metric, Units::Nautical}) {
+            s.units = u;
+            look("an aircraft in flight, chosen");
+        }
+
+        // The details of a flight: its route being looked for, known, not found.
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Detail && ui.selected() == 0xB1);
+        for (Units u : {Units::Aviation, Units::Metric, Units::Nautical}) {
+            s.units = u;
+            look("details, route being looked for");
+        }
+        Route r;
+        std::strcpy(r.callsign, "WMT1234W");
+        std::strcpy(r.from, "FRA");
+        std::strcpy(r.to, "SKG");
+        std::strcpy(r.fromName, "Frankfurt am Mai");  // as cut by the 16-character field
+        std::strcpy(r.toName, "Thessaloniki");
+        r.state = Route::State::Known;
+        routes.put(r);
+        look("details, route known");
+        r.state = Route::State::NotFound;
+        routes.put(r);
+        look("details, route unknown");
+        ui.key(Key::OkLong, now += 100);  // back to the map, nothing chosen
+
+        // The menu, every row chosen in turn, in several states of the settings.
+        ui.key(Key::OkLong, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Menu);
+        struct Variant {
+            Filter filter;
+            uint8_t volume, dimAfterSec;
+            uint16_t sleepSec;
+            bool phoneAlways;
+            int32_t cardMb;
+            const char* update;
+            uint8_t place;
+        };
+        const Variant variants[] = {
+            {Filter::All, 0, 30, 0, false, -1, "", 0},
+            {Filter::Airborne, 30, 240, 600, true, 31000, "0.10.12-WWWW", Settings::kFollowPhone},
+            {Filter::High, 60, 0, 90, false, -2, "", 0},
+            {Filter::Low, 100, 45, 3600, true, -3, "", 0},
+        };
+        for (const Variant& v : variants) {
+            s.filter = v.filter;
+            s.volume = v.volume;
+            s.dimAfterSec = v.dimAfterSec;
+            s.screenTimeoutSec = v.sleepSec;
+            s.phoneAlways = v.phoneAlways;
+            s.activePlace = v.place;
+            st.cardMb = v.cardMb;
+            st.updateVersion = v.update;
+            for (Units u : {Units::Aviation, Units::Metric, Units::Nautical}) {
+                s.units = u;
+                for (int row = 0; row < 16; ++row) {  // more than there are: every row comes round
+                    look("menu");
+                    ui.key(Key::Right, now += 100);
+                }
+            }
+        }
+        s.activePlace = 0;
+        st.updateVersion = "";
+
+        // Info, in each state of what it shows.
+        ui.key(Key::OkLong, now += 100);  // back to the map...
+        ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
+        for (int i = 0; i < 10; ++i) ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Info);
+        for (LinkKind link : {LinkKind::Wifi, LinkKind::Phone, LinkKind::None}) {
+            st.link = link;
+            for (int32_t mb : {31000, -1, -2, -3}) {
+                st.cardMb = mb;
+                st.phoneConnected = mb > 0;
+                st.mapOk = mb != -1;
+                st.mapOnCard = mb > 0;
+                look("info");
+            }
+        }
+        st.link = LinkKind::Wifi;
+
+        // The card: ready with a file coming in, formatting, unreadable, ejected, missing.
+        ui.key(Key::Ok, now += 100);  // back to the menu, on the info row
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Card);
+        st.cardMb = 31000;
+        st.cardFreeMb = 30000;
+        st.cardIncomingPct = 100;
+        look("card, ready");
+        ui.key(Key::Right, now += 100);
+        look("card, the format row");
+        ui.key(Key::Ok, now += 100);
+        look("card, formatting asked");
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.formats == 1);
+        look("card, formatting");
+        now += 2000;
+        st.cardIncomingPct = -1;
+        for (int32_t mb : {-2, -3, -1}) {
+            st.cardMb = mb;
+            look("card, not ready");
+        }
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.mounts == 1);
+        look("card, looking for it");
+        now += 2000;
+
+        // Pairing, and a firmware being installed.
+        st.passkey = 999999;
+        look("pairing");
+        st.passkey = 0;
+        st.updatePercent = 100;
+        st.updateVersion = "0.10.12";
+        look("updating");
+        st.updatePercent = -2;
+        look("update failed");
+        st.updatePercent = -1;
+    }
+    setLanguage(Language::English);
 }
 
 int main() {
@@ -1982,6 +2235,7 @@ int main() {
     testDetailedMap();
     testMapFile();
     testUi();
+    testTextFits();
     testPhoneLink();
     testProviders();
     testFormat();
