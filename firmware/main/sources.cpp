@@ -107,7 +107,9 @@ void task(void*) {
     uint32_t lastFetch = 0;
     bool wasConnected = false;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(250));
+        // Whoever needs this task sooner wakes it (a new view, a route to look up):
+        // by itself it only has to notice the Wi-Fi coming and going, and the time.
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
         serveRoutes();
 
         const bool connected = net::wifiState().connected;

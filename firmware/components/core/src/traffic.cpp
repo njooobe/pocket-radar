@@ -7,6 +7,18 @@
 
 namespace pr {
 
+uint8_t Aircraft::emergencyOf(const char* squawk) {
+    if (!std::strcmp(squawk, "7500")) return 1;
+    if (!std::strcmp(squawk, "7600")) return 2;
+    if (!std::strcmp(squawk, "7700")) return 3;
+    return 0;
+}
+
+const char* Aircraft::squawkOf(uint8_t emergency) {
+    static const char* const kCodes[] = {"", "7500", "7600", "7700"};
+    return kCodes[emergency < 4 ? emergency : 0];
+}
+
 const char* Aircraft::label(char* buf, int cap) const {
     if (callsign[0]) return callsign;
     if (reg[0]) return reg;

@@ -128,7 +128,7 @@ void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
         v.toScreen(a.pos, fx, fy);
         if (fx < -8 || fx > W + 8 || fy < kBarH - 8 || fy > H + 8) return;
         const int x = int(std::lround(fx)), y = int(std::lround(fy));
-        const Color col = a.onGround ? kGround : kAmber;
+        const Color col = a.emergency ? kWarn : a.onGround ? kGround : kAmber;
         if (a.hasTrack) {
             icons.draw(fb, x, y, a.trackDeg, col, kBar);
         } else {  // heading unknown: a plain marker
@@ -256,10 +256,12 @@ void Ui::drawDetail(Canvas& fb) {
     char buf[24];
     const char* name = a->label(buf, sizeof buf);
     const int nameW = fb.text(6, 31, name, kWhite, kFontRegular, Align::Left, 2);
-    if (6 + nameW + 4 + Canvas::textWidth(a->type) <= W - 6) {
-        fb.text(W - 6, 31, a->type, kDim, kFontRegular, Align::Right);
+    // Beside the name: the aircraft type, or the transponder code that says "emergency".
+    const char* beside = a->emergency ? Aircraft::squawkOf(a->emergency) : a->type;
+    if (6 + nameW + 4 + Canvas::textWidth(beside) <= W - 6) {
+        fb.text(W - 6, 31, beside, a->emergency ? kWarn : kDim, kFontRegular, Align::Right);
     }
-    fb.hline(6, 36, W - 12, kAmber);
+    fb.hline(6, 36, W - 12, a->emergency ? kWarn : kAmber);
 
     const Route* r = routes_.find(a->callsign);
     // A route the aircraft cannot be flying (an old entry in the database) is not shown.
@@ -303,19 +305,70 @@ void Ui::drawDetail(Canvas& fb) {
 void Ui::drawMenu(Canvas& fb, const Status& st) {
     (void)st;
     title(fb, tr(Str::Menu));
-    char bright[8];
-    std::snprintf(bright, sizeof bright, "%d%%", s_.brightness);
+    MenuItem items[12];
+    const int count = menuItems(items);
+    if (menuIndex_ >= count) menuIndex_ = count - 1;
+    constexpr int kRows = 6, kPitch = 15, kTopY = 42;
+    if (menuTop_ > count - kRows) menuTop_ = std::max(0, count - kRows);
     static const Str kFilterNames[] = {Str::FilterAll, Str::FilterAirborne, Str::FilterHigh, Str::FilterLow};
-    const char* place = followingPhone() ? tr(Str::FollowPhone)
-                                         : s_.places[std::min<int>(s_.activePlace, s_.placeCount - 1)].name;
-    const char* labels[] = {tr(Str::Place), tr(Str::Screen), tr(Str::FilterLabel), tr(Str::Info), tr(Str::PowerOff)};
-    const char* values[] = {place, bright, tr(kFilterNames[uint8_t(s_.filter)]), "", ""};
-    for (int i = 0; i < 5; ++i) {
-        const int y = 44 + i * 16;
+    static const Str kUnitNames[] = {Str::UnitsAviation, Str::UnitsMetric, Str::UnitsNautical};
+    for (int row = 0; row < kRows && menuTop_ + row < count; ++row) {
+        const int i = menuTop_ + row;
+        char value[16] = "";
+        const char* label = "";
+        switch (items[i]) {
+            case MenuItem::Place:
+                label = tr(Str::Place);
+                std::snprintf(value, sizeof value, "%s", followingPhone() ? tr(Str::FollowPhone)
+                              : s_.places[std::min<int>(s_.activePlace, s_.placeCount - 1)].name);
+                break;
+            case MenuItem::Brightness:
+                label = tr(Str::Screen);
+                std::snprintf(value, sizeof value, "%d%%", s_.brightness);
+                break;
+            case MenuItem::Filter:
+                label = tr(Str::FilterLabel);
+                std::snprintf(value, sizeof value, "%s", tr(kFilterNames[uint8_t(s_.filter)]));
+                break;
+            case MenuItem::SleepAfter:
+                label = tr(Str::SleepAfter);
+                if (s_.screenTimeoutSec == 0) std::snprintf(value, sizeof value, "%s", tr(Str::Never));
+                else if (s_.screenTimeoutSec % 60 == 0) std::snprintf(value, sizeof value, "%d MIN", s_.screenTimeoutSec / 60);
+                else std::snprintf(value, sizeof value, "%d S", s_.screenTimeoutSec);
+                break;
+            case MenuItem::Units:
+                label = tr(Str::UnitsLabel);
+                std::snprintf(value, sizeof value, "%s", tr(kUnitNames[uint8_t(s_.units) % 3]));
+                break;
+            case MenuItem::DataEvery:
+                label = tr(Str::DataEvery);
+                std::snprintf(value, sizeof value, "%d S", s_.refreshSec);
+                break;
+            case MenuItem::Sound:
+                label = tr(Str::Sound);
+                std::snprintf(value, sizeof value, "%s", tr(s_.volume == 0 ? Str::SoundOff : s_.volume <= 30 ? Str::SoundLow
+                                                           : s_.volume <= 60 ? Str::SoundMid : Str::SoundHigh));
+                break;
+            case MenuItem::Info: label = tr(Str::Info); break;
+            case MenuItem::Update:
+                label = tr(Str::Update);
+                std::snprintf(value, sizeof value, "%s", updateVersion_);
+                break;
+            case MenuItem::PowerOff: label = tr(Str::PowerOff); break;
+        }
+        const int y = kTopY + row * kPitch;
         const bool on = i == menuIndex_;
-        if (on) fb.fillRect(3, y, W - 6, 14, kAmber);
-        fb.text(7, y + 10, labels[i], on ? kAmberInk : kText, on ? kFontBold : kFontRegular);
-        fb.text(W - 7, y + 10, values[i], on ? kAmberInk : kDim, kFontRegular, Align::Right);
+        if (on) fb.fillRect(3, y, W - 8, 14, kAmber);
+        fb.text(7, y + 10, label, on ? kAmberInk : kText, on ? kFontBold : kFontRegular);
+        fb.text(W - 9, y + 10, value, on ? kAmberInk : kDim, kFontRegular, Align::Right);
+    }
+    // Where we are in the list, when it does not fit.
+    if (count > kRows) {
+        const int trackH = kRows * kPitch - 1;
+        const int barH = std::max(8, trackH * kRows / count);
+        const int barY = kTopY + (trackH - barH) * menuTop_ / (count - kRows);
+        fb.fillRect(W - 3, kTopY, 2, trackH, kRule);
+        fb.fillRect(W - 3, barY, 2, barH, kDim);
     }
     hints(fb, tr(Str::HintItem), tr(Str::HintChange));
 }
@@ -357,6 +410,23 @@ void Ui::drawPairing(Canvas& fb, const Status& st) {
     fb.text(W / 2, 90, code, kAmber, kFontRegular, Align::Center, 2);
     fb.text(W / 2, 114, tr(Str::PairLine1), kDim, kFontRegular, Align::Center);
     fb.text(W / 2, 125, tr(Str::PairLine2), kDim, kFontRegular, Align::Center);
+}
+
+// ------------------------------------------------------ firmware update ------
+
+void Ui::drawUpdating(Canvas& fb, const Status& st) {
+    fb.clear(kPanel);
+    fb.text(W / 2, 52, tr(Str::Updating), kWhite, kFontBold, Align::Center);
+    if (st.updatePercent < 0) {
+        fb.text(W / 2, 90, tr(Str::UpdateFailed), kWarn, kFontRegular, Align::Center);
+        return;
+    }
+    char v[8];
+    std::snprintf(v, sizeof v, "%d%%", st.updatePercent);
+    fb.text(W / 2, 88, v, kAmber, kFontRegular, Align::Center, 2);
+    fb.fillRect(14, 100, W - 28, 5, kRule);
+    fb.fillRect(14, 100, (W - 28) * st.updatePercent / 100, 5, kAmber);
+    fb.text(W / 2, 124, tr(Str::UpdateWait), kDim, kFontRegular, Align::Center);
 }
 
 // ---------------------------------------------------------- status bar ------

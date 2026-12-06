@@ -43,8 +43,8 @@ std::string build() {
     status.fw[1] = 1;
     status.fw[2] = 0;
     status.battery = 78;
-    status.flags = proto::kStatusWifiUp | proto::kStatusMapOk;
-    o << "  \"status\": {\"version\": 1, \"fw\": [0, 1, 0], \"battery\": 78, \"wifiUp\": true, \"charging\": false, "
+    status.flags = proto::kStatusWifiUp | proto::kStatusMapOk | proto::kStatusCard | proto::kStatusMapOnCard;
+    o << "  \"status\": {\"version\": 1, \"fw\": [0, 1, 0], \"battery\": 78, \"wifiUp\": true, \"charging\": false, \"card\": true, \"mapOnCard\": true, \"updateWaiting\": false, "
          "\"mapOk\": true, \"bytes\": \""
       << hex(buf, proto::encodeStatus(status, buf)) << "\"},\n";
 
@@ -95,10 +95,11 @@ std::string build() {
     a.vrateFpm = -1216;
     a.category = 0xA3;
     a.hasTrack = true;
+    a.emergency = 3;
     proto::encodeTrafficRecord(a, 1.2f, buf);
     o << "  \"aircraft\": {\"hex\": \"4ca82e\", \"flight\": \"ITY064\", \"t\": \"A320\", \"r\": \"EI-DTN\", "
          "\"lat\": 41.38676, \"lon\": -10.54956, \"alt_baro\": 28775, \"gs\": 432.3, \"track\": 267.75, "
-         "\"baro_rate\": -1216, \"category\": \"A3\", \"seen_pos\": 1.2, \"bytes\": \""
+         "\"baro_rate\": -1216, \"category\": \"A3\", \"squawk\": \"7700\", \"seen_pos\": 1.2, \"bytes\": \""
       << hex(buf, proto::kTrafficRecordSize) << "\"},\n";
 
     Aircraft g;
@@ -126,8 +127,12 @@ std::string build() {
     std::strcpy(s.places[1].name, "SYDNEY");
     s.places[1].pos = {-33.8688, 151.2093};
     s.activePlace = 1;
+    s.volume = 30;
+    s.alertOverhead = false;
+    s.alertEmergency = true;
     const size_t n = encodeSettings(s, buf, sizeof buf);
-    o << "  \"settings\": {\"brightness\": 30, \"screenTimeoutSec\": 300, \"refreshSec\": 10, \"units\": 1, "
+    o << "  \"settings\": {\"brightness\": 30, \"screenTimeoutSec\": 300, \"refreshSec\": 10, \"volume\": 30, "
+         "\"alertOverhead\": false, \"alertEmergency\": true, \"units\": 1, "
          "\"filter\": 1, \"zoom\": 4, \"timezone\": \"GMT0BST,M3.5.0/1,M10.5.0\", \"activePlace\": 1, "
          "\"places\": [{\"name\": \"MILANO\", \"lat\": 45.4642, \"lon\": 9.19}, "
          "{\"name\": \"SYDNEY\", \"lat\": -33.8688, \"lon\": 151.2093}], \"bytes\": \""

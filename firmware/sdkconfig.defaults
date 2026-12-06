@@ -33,8 +33,9 @@ CONFIG_BT_NIMBLE_NVS_PERSIST=y
 CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
 
-# Wi-Fi and Bluetooth share the radio.
+# Wi-Fi and Bluetooth share the radio, and let it sleep between their turns.
 CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+CONFIG_ESP_COEX_POWER_MANAGEMENT=y
 
 # Address from the router sooner after switching on: ask again for the one we
 # had last time, and do not spend two seconds checking that nobody else has it
@@ -44,3 +45,31 @@ CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y
 
 # SD card: names longer than 8+3 characters (basemap.prmap, firmware.bin).
 CONFIG_FATFS_LFN_HEAP=y
+
+# Power: the processor runs at full speed only while a task has work, idles at
+# the crystal's 40 MHz and sleeps between one thing and the next (when no
+# computer is listening on the USB port: sleeping stops it). The Bluetooth
+# controller sleeps between connection events, timed by the main crystal.
+CONFIG_PM_ENABLE=y
+# Switching the processor core off while asleep saves a fraction of a milliamp and
+# needs memory that is not there.
+CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP=n
+CONFIG_PM_PROFILING=y
+CONFIG_PM_SLP_IRAM_OPT=y
+CONFIG_PM_RTOS_IDLE_OPT=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+CONFIG_FREERTOS_IDLE_TIME_BEFORE_SLEEP=3
+CONFIG_ESP_WIFI_SLP_IRAM_OPT=y
+CONFIG_BT_CTRL_MODEM_SLEEP=y
+CONFIG_BT_CTRL_MODEM_SLEEP_MODE_1=y
+CONFIG_BT_CTRL_LPCLK_SEL_MAIN_XTAL=y
+CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP=y
+
+# Firmware updates from the card: a new firmware that does not get as far as
+# confirming itself is replaced by the previous one at the next start.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Per-task run times, for the "power" command: who keeps the processor awake.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+CONFIG_FREERTOS_VTASKLIST_INCLUDE_COREID=y

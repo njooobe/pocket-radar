@@ -84,11 +84,37 @@ grande e da dove viene la mappa in uso. Se risponde `assente (… FF …)` nessu
 parla sul filo SD_MISO: controlla i quattro fili. `01` vuol dire che la scheda
 c'è e ha risposto.
 
-## Riservati per dopo
+## Altoparlante (facoltativo)
+
+L'ESP32-S3 non ha un'uscita audio analogica: serve un piccolo amplificatore
+**digitale I2S**. Il più comune è il **MAX98357A** (una schedina da 3 W con
+sette pin), con un altoparlante da **4 o 8 Ω, 1–3 W** (va bene uno da 28 o
+40 mm). Non vanno bene gli amplificatori analogici come il PAM8403: vogliono un
+segnale che questa scheda non produce.
+
+| Pin del MAX98357A | ESP32-S3 | Note |
+|---|---|---|
+| VIN | 3V3 | funziona da 2,5 a 5,5 V: a 5 V suona più forte, a 3,3 V basta per gli avvisi |
+| GND | GND | |
+| BCLK | GPIO 16 | |
+| LRC | GPIO 17 | |
+| DIN | GPIO 18 | |
+| SD | GPIO 21 | spegne l'amplificatore tra un suono e l'altro; senza questo filo resta sempre acceso (2 mA) |
+| GAIN | libero | 9 dB; a GND 12 dB, a VIN 6 dB |
+
+I due morsetti dell'altoparlante vanno all'uscita della schedina, mai a GND.
+Il firmware è già pronto: suona all'accensione, quando un aereo passa entro
+5 km e quando un aereo dichiara un'emergenza (codici 7500, 7600, 7700). Il
+volume si regola dal menu (*Suono*) e dall'app; per provarlo:
+`tools/dev/radarctl.py sound`.
+
+## Batteria
 
 | Funzione | ESP32-S3 | Note |
 |---|---|---|
-| Batteria | GPIO 1 | partitore con due resistenze uguali (es. 100 kΩ + 100 kΩ) tra batteria e GND; si attiva nel menuconfig |
+| Misura della batteria | GPIO 1 | partitore con due resistenze uguali (es. 100 kΩ + 100 kΩ) tra il positivo della batteria e GND, il punto di mezzo al GPIO 1; si attiva nel menuconfig |
+
+Quale batteria, quanto dura e come collegarla: [docs/consumi.md](../docs/consumi.md).
 
 Non usare i GPIO 35–37 (sono della PSRAM), 19–20 (USB), 0, 3, 45 e 46 (avvio).
 

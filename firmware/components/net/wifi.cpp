@@ -23,6 +23,7 @@ std::mutex s_mutex;
 storage::WifiEntry s_known[storage::kMaxWifi];
 int s_knownCount = 0;
 WifiState s_state;
+volatile bool s_paused = false;  // radio switched off from the console, for tests
 
 void onEvent(void*, esp_event_base_t base, int32_t id, void* data) {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
@@ -117,6 +118,7 @@ bool join(const storage::WifiEntry& net, const Target& t, uint32_t timeoutMs) {
     cfg.sta.scan_method = WIFI_FAST_SCAN;  // we already know where it is
     cfg.sta.channel = t.channel;
     cfg.sta.bssid_set = true;
+    cfg.sta.listen_interval = 3;  // with the power saving below: wake for one beacon in three
     memcpy(cfg.sta.bssid, t.bssid, sizeof cfg.sta.bssid);
     esp_wifi_set_config(WIFI_IF_STA, &cfg);
     {
@@ -152,6 +154,11 @@ void task(void*) {
             continue;
         }
 
+        if (s_paused) {
+            setConnecting(false);
+            xEventGroupWaitBits(s_events, kReload, pdTRUE, pdFALSE, pdMS_TO_TICKS(5000));
+            continue;
+        }
         storage::WifiEntry known[storage::kMaxWifi];
         int count;
         {
@@ -228,8 +235,28 @@ void wifiInit() {
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));  // credentials live in our own NVS record
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
-    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    // The receiver sleeps between beacons, and listens to one in three (about
+    // three times a second): what comes from outside waits a third of a second
+    // at most, and we only ever ask.
+    esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
     xTaskCreate(task, "wifi", 6144, nullptr, 5, nullptr);  // room for the NVS write of the hint
+}
+
+void wifiPause(bool paused) {
+    if (paused == s_paused) return;
+    s_paused = paused;
+    if (paused) {
+        esp_wifi_disconnect();
+        esp_wifi_stop();
+    } else {
+        esp_wifi_start();
+        esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
+    }
+    xEventGroupSetBits(s_events, kReload);
+}
+
+void wifiPowerSave(bool deep) {
+    esp_wifi_set_ps(deep ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
 }
 
 void wifiSetNetworks(const storage::WifiEntry* list, int count) {

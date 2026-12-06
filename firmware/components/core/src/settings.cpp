@@ -66,6 +66,7 @@ void Settings::sanitize() {
     if (!timezone[0]) std::strcpy(timezone, "UTC0");
     if (refreshSec < 3) refreshSec = 3;
     if (refreshSec > 60) refreshSec = 60;
+    if (volume > 100) volume = 100;
 }
 
 size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
@@ -84,6 +85,8 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
     put16(out + n, s.screenTimeoutSec);
     n += 2;
     if (!tlv8(tlv::kRefresh, s.refreshSec)) return 0;
+    if (!tlv8(tlv::kVolume, s.volume)) return 0;
+    if (!tlv8(tlv::kAlerts, uint8_t((s.alertOverhead ? 1 : 0) | (s.alertEmergency ? 2 : 0)))) return 0;
     if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
     if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
     if (!tlv8(tlv::kZoom, s.zoom)) return 0;
@@ -128,6 +131,13 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
             case tlv::kBrightness: if (l >= 1) s.brightness = v[0]; break;
             case tlv::kScreenTimeout: if (l >= 2) s.screenTimeoutSec = get16(v); break;
             case tlv::kRefresh: if (l >= 1) s.refreshSec = v[0]; break;
+            case tlv::kVolume: if (l >= 1) s.volume = v[0]; break;
+            case tlv::kAlerts:
+                if (l >= 1) {
+                    s.alertOverhead = v[0] & 1;
+                    s.alertEmergency = v[0] & 2;
+                }
+                break;
             case tlv::kUnits: if (l >= 1) s.units = Units(v[0]); break;
             case tlv::kFilter: if (l >= 1) s.filter = Filter(v[0]); break;
             case tlv::kZoom: if (l >= 1) s.zoom = v[0]; break;

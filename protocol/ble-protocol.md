@@ -91,7 +91,7 @@ Aereo (44 byte):
 | 22 | 4 | tipo ICAO (es. `A320`) |
 | 26 | 8 | nominativo |
 | 34 | 9 | marche |
-| 43 | u8 | riservato, 0 |
+| 43 | u8 | codice d'emergenza del transponder: 0 nessuno, 1 = 7500, 2 = 7600, 3 = 7700 |
 
 **`0x03` Route** — risposta a RouteReq.
 
@@ -139,7 +139,7 @@ spostamento apprezzabile.
 | 1 | u8 | versione del protocollo |
 | 2 | 3 × u8 | versione del firmware: maggiore, minore, correzione |
 | 5 | u8 | batteria in percentuale, 255 = sconosciuta |
-| 6 | u8 | bit 0 = Wi-Fi collegato, bit 1 = in carica, bit 2 = mappa presente |
+| 6 | u8 | bit 0 = Wi-Fi collegato, bit 1 = in carica, bit 2 = mappa presente, bit 3 = scheda SD leggibile, bit 4 = la mappa in uso è quella della scheda, bit 5 = sulla scheda c'è un firmware da installare, bit 6 = il firmware sa suonare |
 
 **`0x82` View** — che cosa serve al dispositivo in questo momento. Inviato dopo
 Hello e a ogni cambiamento.
@@ -178,6 +178,8 @@ nella memoria del dispositivo.
 | 8 | — | svuota la lista dei luoghi |
 | 9 | i32, i32, testo | aggiunge un luogo: latitudine, longitudine, nome (1–12 caratteri) |
 | 10 | testo | fuso orario come stringa POSIX, es. `CET-1CEST,M3.5.0,M10.5.0/3` |
+| 11 | u8 | volume degli avvisi sonori in percento; 0 = muto |
+| 12 | u8 | avvisi attivi, a bit: 1 = aereo che passa vicino, 2 = aereo in emergenza |
 | 16 | — | svuota la lista delle reti Wi-Fi |
 | 17 | u8, testo, testo | aggiunge una rete: lunghezza del nome, nome, password |
 | 18 | testo | nome di una rete salvata (solo in Config) |

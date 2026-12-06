@@ -273,6 +273,9 @@ bool parseOne(JsonCursor& c, Aircraft& a, float& ageSec) {
         } else if (!std::strcmp(key, "category")) {
             c.readString(tmp, sizeof tmp);
             a.category = uint8_t(std::strtoul(tmp, nullptr, 16));
+        } else if (!std::strcmp(key, "squawk") && c.isString()) {
+            c.readString(tmp, sizeof tmp);
+            a.emergency = Aircraft::emergencyOf(tmp);
         } else if (!std::strcmp(key, "seen_pos") && c.isNumber()) {
             c.readNumber(v);
             ageSec = float(clampNum(v, 0, 3600));

@@ -1,7 +1,7 @@
 idf_component_register(
-    SRCS "main.cpp" "sources.cpp" "console.cpp" "ble.cpp" "journal.cpp" "card.cpp"
+    SRCS "main.cpp" "sources.cpp" "console.cpp" "ble.cpp" "journal.cpp" "card.cpp" "power.cpp" "update.cpp" "sound.cpp"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES core board storage net bt esp_app_format esp_driver_usb_serial_jtag esp_timer nvs_flash vfs)
+    PRIV_REQUIRES core board storage net bt esp_app_format esp_driver_usb_serial_jtag esp_timer nvs_flash vfs esp_pm app_update)
 
 # "idf.py basemap-flash" writes the world map (built by tools/basemap) to its partition.
 set(PR_BASEMAP "${CMAKE_CURRENT_LIST_DIR}/../../out/basemap.prmap")

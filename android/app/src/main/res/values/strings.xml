@@ -51,6 +51,9 @@
     <string name="source_wifi">Il dispositivo scarica gli aerei da solo con il Wi-Fi.</string>
     <string name="source_phone">Gli aerei arrivano dal telefono.</string>
     <string name="source_phone_count">Gli aerei arrivano dal telefono: %1$d nell\'ultimo invio.</string>
+    <string name="card_map_detailed">Scheda SD inserita: mappa dettagliata in uso.</string>
+    <string name="card_no_map">Scheda SD inserita, senza mappa dettagliata: in uso quella interna.</string>
+    <string name="update_waiting">Sulla scheda SD c\'è un firmware nuovo: per installarlo, nel menu del dispositivo scegli «Aggiorna».</string>
     <string name="source_screen_off">Il display è spento: nessun dato inviato.</string>
     <string name="warn_no_internet">Il telefono non riesce a scaricare gli aerei. Controlla la connessione a internet.</string>
     <string name="warn_no_map">Sul dispositivo manca la mappa: va caricata dal computer.</string>
@@ -107,6 +110,13 @@
     <string name="display_units">Unità di misura</string>
     <string name="display_refresh">Aggiornamento</string>
     <string name="display_refresh_value">ogni %1$d secondi</string>
+
+    <string name="sound_title">Suono</string>
+    <string name="sound_explain">Serve l\'altoparlante collegato al dispositivo. Senza, queste impostazioni non hanno effetto.</string>
+    <string name="sound_volume">Volume</string>
+    <string name="sound_muted">muto</string>
+    <string name="sound_overhead">Avvisa quando un aereo passa vicino</string>
+    <string name="sound_emergency">Avvisa quando un aereo è in emergenza</string>
     <string-array name="timeout_options">
         <item>Mai</item>
         <item>30 secondi</item>

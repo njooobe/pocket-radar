@@ -44,6 +44,8 @@ const ble_uuid128_t kTxUuid = PR_UUID(0x03);
 constexpr uint16_t kNoConn = BLE_HS_CONN_HANDLE_NONE;
 // Work for the sender task.
 constexpr uint32_t kSendStatus = 1, kSendView = 2, kSendConfig = 4, kSendRoutes = 8;
+void setLinkPace(uint16_t conn, bool busy);
+volatile uint16_t s_idlePaceMs = CONFIG_PR_BLE_IDLE_PACE_MS;  // how often the phone is heard when it only stands by
 
 uint8_t s_ownAddrType;
 uint16_t s_conn = kNoConn;
@@ -56,6 +58,7 @@ volatile bool s_paused = false;     // switched off from the console, for tests
 volatile uint32_t s_rxPackets = 0;  // received from the phone since the start, for the status
 volatile uint32_t s_rxBytes = 0;
 volatile uint32_t s_passkey = 0;
+volatile int8_t s_lastRssi = 0;     // how strongly the phone was last heard
 volatile uint32_t s_lastTrafficMs = 0;
 proto::Reassembler s_rx;
 TaskHandle_t s_sender = nullptr;
@@ -65,6 +68,9 @@ ble_gatt_chr_def s_chars[3];
 ble_gatt_svc_def s_services[2];
 
 void startAdvertising();
+constexpr uint32_t kEagerAdvMs = 60000;
+uint32_t s_advSinceMs = 0;    // when we started calling out for a phone (0: not calling)
+bool s_advEager = false;      // calling often
 
 bool ready() {
     return s_conn != kNoConn && s_secure && s_hello;
@@ -110,7 +116,11 @@ void sendStatus() {
     {
         std::lock_guard<std::mutex> lock(state().mutex);
         if (state().basemap.ok()) s.flags |= proto::kStatusMapOk;
+        if (state().mapOnCard) s.flags |= proto::kStatusMapOnCard;
     }
+    if (board::sdInfo().state == board::SdState::Mounted) s.flags |= proto::kStatusCard;
+    if (updateWaiting()[0]) s.flags |= proto::kStatusUpdateWaiting;
+    if (soundFitted()) s.flags |= proto::kStatusSpeaker;
     uint8_t buf[16];
     sendMessage(buf, proto::encodeStatus(s, buf));
 }
@@ -162,7 +172,20 @@ void senderTask(void*) {
             xQueueReset(s_routeQueue);  // the interface asks again by itself (see Ui::render)
             // If advertising could not be restarted when the phone left, try again.
             if (s_synced && s_conn == kNoConn && !ble_gap_adv_active()) startAdvertising();
+            // After a minute of calling often, call rarely.
+            if (s_synced && s_conn == kNoConn && s_advEager && nowMs() - s_advSinceMs >= kEagerAdvMs &&
+                ble_gap_adv_active()) {
+                ble_gap_adv_stop();
+                startAdvertising();
+            }
             continue;
+        }
+        // Note now and then how strongly the phone is heard: when the link drops,
+        // it tells a phone that walked away from one that was simply not heard.
+        static uint8_t rssiTick = 0;
+        if (++rssiTick >= 5) {
+            rssiTick = 0;
+            blePhoneRssi();
         }
         // The phone must stop sending while the screen is off, and resume after.
         bool displayOn;
@@ -183,7 +206,11 @@ void senderTask(void*) {
             lastStatusMs = nowMs();
         }
         if (what & kSendConfig) sendConfig();
-        if (what & kSendView) sendView();
+        if (what & kSendView) {
+            sendView();
+            // The view says whether the phone has to deliver the aircraft: pace the link to match.
+            setLinkPace(s_conn, sourcesWantPhoneTraffic());
+        }
         char callsign[9];
         while (xQueueReceive(s_routeQueue, callsign, 0) == pdTRUE) {
             uint8_t buf[16];
@@ -238,16 +265,38 @@ void logLinkTiming(uint16_t conn) {
              unsigned(desc.supervision_timeout * 10));
 }
 
-// Asks the phone for a pace that leaves room to the Wi-Fi: 30-50 ms is still
-// plenty for a snapshot of aircraft every few seconds.
-void relaxLinkTiming(uint16_t conn) {
+// The pace of the link is the peripheral's biggest say in its own consumption:
+// at every connection event the radio wakes up, 33 times a second at the
+// 30 ms Android picks by itself. While the phone delivers the aircraft the
+// link stays quick (30-50 ms). While it has nothing to deliver we ask for a
+// quarter of a second: the radio wakes four times a second, and whatever the
+// phone sends waits a quarter of a second at most.
+//
+//
+// A slow link has fewer chances of being heard before it is given up for lost:
+// with a phone at the edge of its range, 22 chances in 6 seconds were not
+// enough and the link dropped every minute or so. While the phone only stands
+// by, nobody minds learning late that it has gone, so the slow pace comes with
+// a patience of 20 seconds.
+//
+// (Asking for the right to skip events instead - "peripheral latency" - looked
+// better on paper and lost the link five seconds after every request, with
+// this controller and an Android 17 phone. Do not bring it back untested.)
+void setLinkPace(uint16_t conn, bool busy) {
+    ble_gap_conn_desc desc;
+    if (ble_gap_conn_find(conn, &desc) != 0) return;
     ble_gap_upd_params params = {};
-    params.itvl_min = 24;              // 30 ms, in units of 1.25 ms
-    params.itvl_max = 40;              // 50 ms
+    const uint16_t idle = s_idlePaceMs * 4 / 5;  // in units of 1.25 ms
+    params.itvl_min = busy ? 24 : idle;                      // 30 ms
+    params.itvl_max = busy ? 40 : uint16_t(idle + idle / 6);  // 50 ms
     params.latency = 0;
-    params.supervision_timeout = 500;  // 5 s, in units of 10 ms
+    params.supervision_timeout = busy ? 600 : 2000;  // 6 s / 20 s, in units of 10 ms
+    if (desc.conn_itvl >= params.itvl_min && desc.conn_itvl <= params.itvl_max && desc.conn_latency == params.latency &&
+        desc.supervision_timeout == params.supervision_timeout) {
+        return;
+    }
     const int rc = ble_gap_update_params(conn, &params);
-    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "could not ask for a slower link (%d)", rc);
+    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "could not ask for a %s link (%d)", busy ? "quicker" : "slower", rc);
 }
 
 void handleTraffic(const uint8_t* msg, size_t len) {
@@ -284,7 +333,6 @@ void handleMessage(const uint8_t* msg, size_t len) {
             ESP_LOGI(TAG, "app connected, protocol %u", h.version);
             if (h.unixTime) net::clockSetUnix(h.unixTime);
             s_hello = true;
-            relaxLinkTiming(s_conn);
             wake(kSendStatus | kSendConfig | kSendView);
             break;
         }
@@ -380,7 +428,9 @@ int onGapEvent(ble_gap_event* event, void*) {
             break;
 
         case BLE_GAP_EVENT_DISCONNECT:
-            ESP_LOGI(TAG, "phone disconnected (reason %d)", event->disconnect.reason);
+            // 520: the phone was not heard any more (out of range, or switched off);
+            // 531: the phone closed the link. The strength says which kind of 520 it was.
+            ESP_LOGI(TAG, "phone disconnected (reason %d, last heard at %d dBm)", event->disconnect.reason, int(s_lastRssi));
             s_conn = kNoConn;
             s_hello = false;
             s_subscribed = false;
@@ -390,6 +440,7 @@ int onGapEvent(ble_gap_event* event, void*) {
                 std::lock_guard<std::mutex> lock(state().mutex);
                 state().ui->clearPhoneLocation();
             }
+            s_advSinceMs = 0;  // the phone was here a moment ago: call often again
             startAdvertising();
             break;
 
@@ -471,10 +522,19 @@ void startAdvertising() {
     ble_gap_adv_params params = {};
     params.conn_mode = BLE_GAP_CONN_MODE_UND;
     params.disc_mode = BLE_GAP_DISC_MODE_GEN;
-    params.itvl_min = BLE_GAP_ADV_ITVL_MS(300);  // slow enough to cost little, fast enough to be found
-    params.itvl_max = BLE_GAP_ADV_ITVL_MS(400);
+    // Calling out costs the radio a wake-up each time. For the first minute
+    // (the phone is probably near: it has just left, or we have just started)
+    // three times a second, so that it finds us at once; after that once a
+    // second, which a phone that comes back still hears within a few of its
+    // listening turns.
+    const bool eager = s_advSinceMs == 0 || nowMs() - s_advSinceMs < kEagerAdvMs;
+    if (s_advSinceMs == 0) s_advSinceMs = nowMs() | 1;
+    s_advEager = eager;
+    params.itvl_min = BLE_GAP_ADV_ITVL_MS(eager ? 300 : 1000);
+    params.itvl_max = BLE_GAP_ADV_ITVL_MS(eager ? 400 : 1200);
     const int rc = ble_gap_adv_start(s_ownAddrType, nullptr, BLE_HS_FOREVER, &params, onGapEvent, nullptr);
-    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "cannot advertise (%d)", rc);
+    // ENOMEM: the one connection we allow is being set up right now.
+    if (rc != 0 && rc != BLE_HS_EALREADY && rc != BLE_HS_ENOMEM) ESP_LOGW(TAG, "cannot advertise (%d)", rc);
 }
 
 void onSync() {
@@ -553,6 +613,24 @@ void bleRequestRoute(const char* callsign) {
     snprintf(buf, sizeof buf, "%s", callsign);
     if (s_routeQueue) xQueueSend(s_routeQueue, buf, 0);
     wake(kSendRoutes);
+}
+
+void bleIdlePace(int ms) {
+    s_idlePaceMs = uint16_t(ms < 30 ? 30 : ms > 1000 ? 1000 : ms);
+    wake(kSendView);  // the sender applies it to the link in use
+}
+
+int blePhoneRssi() {
+    int8_t rssi = 0;
+    if (s_conn == kNoConn || ble_gap_conn_rssi(s_conn, &rssi) != 0) return 0;
+    s_lastRssi = rssi;
+    return rssi;
+}
+
+int bleLinkPaceMs() {
+    ble_gap_conn_desc desc;
+    if (s_conn == kNoConn || ble_gap_conn_find(s_conn, &desc) != 0) return 0;
+    return desc.conn_itvl * 5 / 4;
 }
 
 void blePause(bool paused) {

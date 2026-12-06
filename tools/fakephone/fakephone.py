@@ -38,9 +38,9 @@ STATUS, VIEW, ROUTE_REQ, CONFIG = 0x81, 0x82, 0x83, 0x84
 FIRST, LAST = 1, 2
 
 TLV = {"brightness": (1, "B"), "timeout": (2, "<H"), "refresh": (3, "B"), "units": (4, "B"),
-       "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B")}
+       "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B")}
 TLV_NAMES = {1: "luminosità", 2: "spegnimento", 3: "aggiornamento", 4: "unità", 5: "filtro", 6: "zoom",
-             7: "luogo attivo", 8: "(svuota luoghi)", 9: "luogo", 10: "fuso", 18: "rete"}
+             7: "luogo attivo", 8: "(svuota luoghi)", 9: "luogo", 10: "fuso", 11: "volume", 12: "avvisi", 18: "rete"}
 
 
 def log(*a):
@@ -87,7 +87,7 @@ def aircraft_record(ac: dict) -> bytes | None:
         clamp(float(alt or 0) / 25, -32768, 32767), clamp(float(ac.get("gs", 0) or 0) * 10, 0, 65535),
         clamp((float(track or 0) % 360) * 100, 0, 35999), clamp(rate, -32768, 32767), category,
         clamp(float(ac.get("seen_pos", 0) or 0) * 10, 0, 255),
-        text(str(ac.get("t", "")), 4), text(str(ac.get("flight", "")).strip(), 8), text(str(ac.get("r", "")), 9), 0)
+        text(str(ac.get("t", "")), 4), text(str(ac.get("flight", "")).strip(), 8), text(str(ac.get("r", "")), 9), {"7500": 1, "7600": 2, "7700": 3}.get(str(ac.get("squawk", "")), 0))
 
 
 MAX_AIRCRAFT = 800  # quanti ne tiene il dispositivo
@@ -413,7 +413,7 @@ def self_test(path: str) -> int:
     lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", bytes.fromhex(v["view"]["bytes"]), 1)
     if (lat, lon, radius, refresh, flags) != (e5(v["view"]["lat"]), e5(v["view"]["lon"]), 66, 8, 3):
         failed.append("view")
-    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 11:
+    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 13:
         failed.append("settings")
     print("vettori del protocollo:", "tutti uguali" if not failed else f"DIVERSI: {failed}")
     return 1 if failed else 0

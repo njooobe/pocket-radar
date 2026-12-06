@@ -34,7 +34,15 @@ const char kHelp[] =
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget | off | on       dimentica i telefoni abbinati; spegne o riaccende il Bluetooth\n"
+    "  update [install]            firmware nuovo sulla scheda (pocket-radar/firmware.bin): c'è? installalo\n"
+    "  sound [start|overhead|emergency|preview]   fa sentire un suono\n"
+    "  ble pace <ms>               ogni quanto si sente il telefono quando non porta dati (prova)\n"
+    "  try fast|wifisleep|wifi on|off   prove: processore sempre veloce, Wi-Fi che dorme di più, Wi-Fi spento\n"
+    "  power tasks [secondi]       chi tiene sveglio il processore\n"
+    "  power [raw|test secondi]    quanto dorme il processore e stima del consumo; prova di sonno\n"
     "  sd [ls|log [righe]|free|mount|eject]  la scheda SD: stato, file, registro, spazio\n"
+    "  sd fetch <url> <nome> [crc32]  scarica un file nella cartella della scheda (vedi radarctl.py sd put)\n"
+    "  sd rm <nome>                toglie un file dalla cartella della scheda\n"
     "  buttons [secondi]           controlla i fili dei tasti: stato delle linee e pressioni viste\n"
     "  warnings                    gli ultimi avvisi, con l'ora\n"
     "  log <none|error|warn|info|debug>\n"
@@ -154,7 +162,9 @@ void printStatus() {
            wifi.ssid, wifi.ip, wifi.rssi);
     uint32_t blePackets, bleBytes;
     bleTraffic(blePackets, bleBytes);
-    printf("telefono      %s%s, ricevuti %u pacchetti (%u byte)\n", blePhoneReady() ? "collegato" : "assente",
+    char link[40] = "";
+    if (bleLinkPaceMs()) snprintf(link, sizeof link, " (%d dBm, ogni %d ms)", blePhoneRssi(), bleLinkPaceMs());
+    printf("telefono      %s%s%s, ricevuti %u pacchetti (%u byte)\n", blePhoneReady() ? "collegato" : "assente", link,
            sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "", unsigned(blePackets), unsigned(bleBytes));
     printf("aerei         %d%s, dati di %u s fa\n", st.traffic.count(), st.hasData ? "" : " (nessun dato)",
            st.hasData ? unsigned((nowMs() - st.lastDataMs) / 1000) : 0u);
@@ -317,6 +327,10 @@ void cmdCard(int argc, char** argv) {
         cardList();
     } else if (!strcmp(sub, "log")) {
         cardPrintLog(argc >= 3 ? atoi(argv[2]) : 40);
+    } else if (!strcmp(sub, "fetch") && argc >= 4) {
+        printf("%s\n", cardFetch(argv[2], argv[3], argc >= 5 ? argv[4] : "") ? "ok" : "non riuscito");
+    } else if (!strcmp(sub, "rm") && argc >= 3) {
+        printf("%s\n", cardRemove(argv[2]) ? "ok" : "non c'era, o non si può togliere");
     } else if (!strcmp(sub, "free")) {
         uint32_t freeMb;
         if (board::sdFreeMb(freeMb)) printf("liberi %u MB\n", unsigned(freeMb));
@@ -336,7 +350,7 @@ void cmdCard(int argc, char** argv) {
 
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
-        printf("uso: set <brightness|timeout|refresh|units|filter> <valore>\n");
+        printf("uso: set <brightness|timeout|refresh|units|filter|volume|alerts> <valore>\n");
         return;
     }
     State& st = state();
@@ -347,6 +361,11 @@ void cmdSet(int argc, char** argv) {
     else if (!strcmp(argv[1], "refresh")) st.settings.refreshSec = uint8_t(v);
     else if (!strcmp(argv[1], "units")) st.settings.units = pr::Units(v);
     else if (!strcmp(argv[1], "filter")) st.settings.filter = pr::Filter(v);
+    else if (!strcmp(argv[1], "volume")) st.settings.volume = uint8_t(v);
+    else if (!strcmp(argv[1], "alerts")) {  // bits: 1 close, 2 emergency
+        st.settings.alertOverhead = v & 1;
+        st.settings.alertEmergency = v & 2;
+    }
     else {
         printf("impostazione sconosciuta\n");
         return;
@@ -409,6 +428,42 @@ void run(int argc, char** argv) {
     } else if (!strcmp(cmd, "ble") && argc >= 2 && (!strcmp(argv[1], "off") || !strcmp(argv[1], "on"))) {
         blePause(!strcmp(argv[1], "off"));
         printf("ok\n");
+    } else if (!strcmp(cmd, "ble") && argc >= 3 && !strcmp(argv[1], "pace")) {
+        bleIdlePace(atoi(argv[2]));
+        printf("ok\n");
+    } else if (!strcmp(cmd, "try") && argc >= 3) {
+        // Switches for telling which saving disturbs what. Not stored.
+        const bool on = !strcmp(argv[2], "on");
+        if (!strcmp(argv[1], "fast")) powerHoldFast(on);
+        else if (!strcmp(argv[1], "wifisleep")) net::wifiPowerSave(on);
+        else if (!strcmp(argv[1], "wifi")) net::wifiPause(!on);
+        else printf("try fast|wifisleep|wifi on|off\n");
+        printf("ok\n");
+    } else if (!strcmp(cmd, "sound")) {
+        const char* which = argc >= 2 ? argv[1] : "start";
+        soundPlay(!strcmp(which, "overhead") ? Chime::Overhead : !strcmp(which, "emergency") ? Chime::Emergency
+                  : !strcmp(which, "preview") ? Chime::Preview : Chime::Start);
+        printf("%s\n", soundFitted() ? "ok (se il volume non è 0 e l'amplificatore è collegato, si sente)"
+                                     : "questo firmware è stato compilato senza altoparlante");
+    } else if (!strcmp(cmd, "update")) {
+        char v[40];
+        if (argc >= 2 && !strcmp(argv[1], "install")) {
+            printf("%s\n", updateStart() ? "installazione avviata: alla fine il dispositivo si riavvia"
+                                         : "niente da installare (serve pocket-radar/firmware.bin diverso da quello in uso)");
+        } else if (updateAvailable(v, sizeof v)) {
+            printf("sulla scheda c'è il firmware %s, diverso da quello in uso (%s): 'update install'\n", v, version());
+        } else {
+            printf("nessun firmware nuovo sulla scheda (in uso: %s)\n", version());
+        }
+    } else if (!strcmp(cmd, "power")) {
+        if (argc >= 3 && !strcmp(argv[1], "test")) {
+            powerTest(atoi(argv[2]));
+            printf("prova di sonno avviata: la porta USB tace finché dura, poi 'power' dà il risultato\n");
+        } else if (argc >= 2 && !strcmp(argv[1], "tasks")) {
+            powerTasks(argc >= 3 ? atoi(argv[2]) : 5);
+        } else {
+            powerPrint(argc >= 2 && !strcmp(argv[1], "raw"));
+        }
     } else if (!strcmp(cmd, "sd")) {
         cmdCard(argc, argv);
     } else if (!strcmp(cmd, "buttons")) {

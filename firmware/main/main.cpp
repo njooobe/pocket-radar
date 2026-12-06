@@ -18,7 +18,6 @@ namespace app {
 namespace {
 
 constexpr char TAG[] = "app";
-constexpr uint32_t kFrameMs = 200;         // redraw period when nothing happens
 constexpr uint32_t kSaveDelayMs = 3000;
 
 State* s_state = nullptr;
@@ -36,6 +35,9 @@ public:
     void setBacklight(uint8_t percent) override { board::backlightSet(percent); }
     void powerOff() override { s_powerOff = true; }
     void settingsChanged() override { settingsTouched(); }
+    void installUpdate() override { updateStart(); }
+    void soundPreview() override { soundPlay(Chime::Preview); }
+    void alert(pr::Alert kind) override { soundPlay(kind == pr::Alert::Emergency ? Chime::Emergency : Chime::Overhead); }
 };
 UiHost s_host;
 
@@ -56,6 +58,8 @@ pr::Status buildStatus(State& st, const net::WifiState& wifi, uint32_t now) {
     s.hasData = st.hasData;
     s.dataAgeSec = st.hasData ? (now - st.lastDataMs) / 1000 : 0;
     s.passkey = blePasskey();
+    s.updatePercent = int8_t(updatePercent());
+    s.updateVersion = updateWaiting();
     s.mapOk = st.basemap.ok();
     s.mapOnCard = st.mapOnCard;
     const board::SdInfo sd = board::sdInfo();
@@ -88,13 +92,14 @@ void uiTask(void*) {
     State& st = state();
     pr::Canvas fb(st.frame, pr::kScreenW, pr::kScreenH);
     uint32_t lastFrame = nowMs();
+    uint32_t framePeriod = 200;  // until the next frame when no key is pressed; the interface says how long
     bool panelOn = true;
 
     for (;;) {
         // Wait for a key, but never longer than one frame period.
         const uint32_t sinceFrame = nowMs() - lastFrame;
         board::Input in;
-        bool gotKey = board::buttonsRead(in, pdMS_TO_TICKS(sinceFrame >= kFrameMs ? 0 : kFrameMs - sinceFrame));
+        bool gotKey = board::buttonsRead(in, pdMS_TO_TICKS(sinceFrame >= framePeriod ? 0 : framePeriod - sinceFrame));
 
         const net::WifiState wifi = net::wifiState();
         bool show;
@@ -123,6 +128,7 @@ void uiTask(void*) {
                 st.ui->render(fb, status, now);
             }
             show = st.ui->displayOn() || st.testPattern;
+            framePeriod = st.ui->framePeriodMs();
 
             // `now` was read before the keys were handled, so the change can be
             // newer than it: compare as signed, or the wait would be skipped.
@@ -165,8 +171,11 @@ void uiTask(void*) {
             cardChanged = true;
         }
         if (cardChanged) {
-            std::lock_guard<std::mutex> lock(st.mutex);
-            chooseMap(st);
+            {
+                std::lock_guard<std::mutex> lock(st.mutex);
+                chooseMap(st);
+            }
+            updateLook();  // a new firmware may have arrived with the card
         } else if (st.mapOnCard && cardMapFailed()) {
             // The card was pulled out, or stopped answering: do not keep asking.
             ESP_LOGW(TAG, "the map on the card cannot be read any more: back to the one in flash");
@@ -246,6 +255,8 @@ extern "C" void app_main(void) {
     cardInit();  // after the display: the card is on its bus
     s_flashMap = storage::openBasemap();
     chooseMap(st);
+    updateLook();
+    soundInit();
     if (!st.mapOnCard && st.basemap.ok()) {
         ESP_LOGI(TAG, "basemap: %u places, %u airports", unsigned(st.basemap.placeCount()),
                  unsigned(st.basemap.airportCount()));
@@ -261,6 +272,11 @@ extern "C" void app_main(void) {
     consoleInit();
 
     xTaskCreatePinnedToCore(uiTask, "ui", 16384, nullptr, 4, nullptr, 1);
+    powerInit();
+    // Everything started: if this is a firmware installed a moment ago, it stays.
+    soundPlay(Chime::Start);
+    vTaskDelay(pdMS_TO_TICKS(3000));
+    updateConfirm();
     ESP_LOGI(TAG, "ready; free heap %u internal, %u external",
              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
              unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));

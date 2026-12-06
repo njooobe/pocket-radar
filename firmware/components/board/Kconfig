@@ -101,4 +101,31 @@ menu "Pocket Radar: scheda"
         int "SD CS"
         default 14
 
+    config PR_SPK_ENABLE
+        bool "Altoparlante (amplificatore I2S, es. MAX98357A)"
+        default y
+        help
+            Tre fili di segnale verso un amplificatore digitale I2S con il suo
+            altoparlante. Se l'amplificatore non c'è i pin restano uscite
+            libere e non succede nulla.
+    config PR_SPK_PIN_BCLK
+        int "Altoparlante: BCLK"
+        depends on PR_SPK_ENABLE
+        default 16
+    config PR_SPK_PIN_LRC
+        int "Altoparlante: LRC (o WS)"
+        depends on PR_SPK_ENABLE
+        default 17
+    config PR_SPK_PIN_DIN
+        int "Altoparlante: DIN"
+        depends on PR_SPK_ENABLE
+        default 18
+    config PR_SPK_PIN_SD
+        int "Altoparlante: SD (spegnimento), -1 se non collegato"
+        depends on PR_SPK_ENABLE
+        default 21
+        help
+            Con questo filo l'amplificatore viene spento tra un suono e
+            l'altro (consuma 2 mA da acceso, quasi nulla da spento).
+
 endmenu

@@ -28,7 +28,9 @@ void backlightInit() {
     timer.timer_num = LEDC_TIMER_0;
     timer.duty_resolution = LEDC_TIMER_10_BIT;
     timer.freq_hz = 5000;
-    timer.clk_cfg = LEDC_AUTO_CLK;
+    // The internal RC oscillator: it does not change with the processor's
+    // speed and keeps running in light sleep, so the light stays steady.
+    timer.clk_cfg = LEDC_USE_RC_FAST_CLK;
     ESP_ERROR_CHECK(ledc_timer_config(&timer));
 
     ledc_channel_config_t ch = {};
@@ -38,6 +40,7 @@ void backlightInit() {
     ch.timer_sel = LEDC_TIMER_0;
     ch.duty = 0;
     ch.flags.output_invert = kActiveLow;
+    ch.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE;
     ESP_ERROR_CHECK(ledc_channel_config(&ch));
     s_ready = true;
 }

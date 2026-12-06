@@ -141,7 +141,20 @@ int batteryMillivolts();
 
 // ---- power -----------------------------------------------------------------
 
+// From here on the processor runs fast only while there is work, and idles
+// slowly. Sleeping between one thing and the next is a separate permission,
+// because it stops the USB port: powerAllowSleep().
+void powerSaveInit();
+void powerAllowSleep(bool allow);
 // Turns everything off and sleeps until the OK key is pressed. Does not return.
 [[noreturn]] void powerOff();
+
+// ---- speaker: a digital (I2S) amplifier ------------------------------------------
+constexpr int kSpeakerRate = 16000;  // samples per second, one channel, 16 bits
+bool speakerFitted();                // configured in the build (its presence cannot be felt)
+// Between start and stop the amplifier is on and the chip does not sleep.
+bool speakerStart();
+void speakerWrite(const int16_t* samples, size_t count);  // returns when they are queued
+void speakerStop();
 
 }  // namespace board

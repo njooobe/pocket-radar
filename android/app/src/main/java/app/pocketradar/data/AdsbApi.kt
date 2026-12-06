@@ -93,6 +93,12 @@ object AdsbApi {
                     trackDeg = track.takeIf { !it.isNaN() },
                     vrateFpm = Math.round(rate).toInt(),
                     category = ac.optString("category").toIntOrNull(16) ?: 0,
+                    emergency = when (ac.optString("squawk")) {
+                        "7500" -> 1
+                        "7600" -> 2
+                        "7700" -> 3
+                        else -> 0
+                    },
                     ageSec = ac.optDouble("seen_pos", 0.0),
                     type = ac.optString("t"),
                     callsign = ac.optString("flight").trim(),

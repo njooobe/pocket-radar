@@ -37,6 +37,19 @@ enum class Str : uint8_t {
     FilterLabel,
     Info,
     PowerOff,
+    SleepAfter,     // menu: the display goes dark after...
+    Never,
+    UnitsLabel,
+    UnitsAviation,
+    UnitsMetric,
+    UnitsNautical,
+    DataEvery,      // menu: how often the aircraft are asked for
+    Sound,
+    SoundOff,
+    SoundLow,
+    SoundMid,
+    SoundHigh,
+    Update,         // menu: install the firmware found on the card
     FollowPhone,
     HintItem,
     HintChange,
@@ -66,6 +79,13 @@ enum class Str : uint8_t {
     Code,
     PairLine1,
     PairLine2,
+    // alerts
+    Overhead,       // an aircraft is passing close
+    Emergency,
+    // firmware update
+    Updating,
+    UpdateWait,     // do not switch off
+    UpdateFailed,
     Count
 };
 

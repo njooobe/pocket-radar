@@ -121,7 +121,7 @@ static void testCanvas() {
 static const char kSample[] = R"({"ac":[
  {"hex":"4ca82e","type":"adsb_icao","flight":"ITY064  ","r":"EI-DTN","t":"A320","alt_baro":28775,
   "gs":432.3,"track":267.75,"baro_rate":384,"category":"A3","lat":41.386755,"lon":10.549558,
-  "nav_modes":["autopilot","vnav"],"seen_pos":0.5,"mlat":[],"tisb":[],"messages":12345},
+  "nav_modes":["autopilot","vnav"],"squawk":"7700","seen_pos":0.5,"mlat":[],"tisb":[],"messages":12345},
  {"hex":"~2f00aa","flight":"GROUND1","alt_baro":"ground","gs":12.0,"true_heading":90.0,"lat":41.8,"lon":12.25},
  {"hex":"abcdef","flight":"NOPOS"},
  {"hex":"300000","r":"I-ÀBCD","lat":42.0,"lon":12.0,"alt_geom":3500,"geom_rate":-640}
@@ -146,6 +146,7 @@ static void testJson() {
         const Aircraft& a = got.list[0];
         CHECK(a.hex == 0x4CA82E);
         CHECK(!std::strcmp(a.callsign, "ITY064"));
+        CHECK(a.emergency == 3);  // "squawk":"7700"
         CHECK(!std::strcmp(a.type, "A320"));
         CHECK(!std::strcmp(a.reg, "EI-DTN"));
         CHECK(a.altFt == 28775 && !a.onGround);
@@ -394,6 +395,7 @@ static void testProtocol() {
     a.altFt = 28775;
     a.vrateFpm = -1216;
     a.category = 0xA3;
+    a.emergency = 2;
     uint8_t rec[proto::kTrafficRecordSize];
     proto::encodeTrafficRecord(a, 1.2f, rec);
     Aircraft b;
@@ -407,6 +409,7 @@ static void testProtocol() {
     CHECK_NEAR(b.trackDeg, 267.75, 0.005);
     CHECK_NEAR(age, 1.2, 0.05);
     CHECK(!std::strcmp(b.callsign, "ITY064") && !std::strcmp(b.type, "A320") && !std::strcmp(b.reg, "EI-DTN"));
+    CHECK(b.emergency == a.emergency);
 
     a.onGround = true;
     a.hasTrack = false;
@@ -984,7 +987,11 @@ static void testMapFile() {
 // ------------------------------------------------------------------- ui ------
 
 struct RecordingHost : Host {
-    int viewChanges = 0, saves = 0, powerOffs = 0;
+    int viewChanges = 0, saves = 0, powerOffs = 0, updates = 0, soundPreviews = 0;
+    int overheads = 0, emergencies = 0;
+    void alert(Alert kind) override { ++(kind == Alert::Emergency ? emergencies : overheads); }
+    void installUpdate() override { ++updates; }
+    void soundPreview() override { ++soundPreviews; }
     int backlight = -1;
     std::string route;
     void viewChanged() override { ++viewChanges; }
@@ -1103,15 +1110,144 @@ static void testUi() {
     s.filter = Filter::All;
     ui.key(Key::Ok, now += 100);
     CHECK(s.filter == Filter::Airborne);
+    ui.key(Key::Right, now += 100);  // display sleep
+    s.screenTimeoutSec = 0;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.screenTimeoutSec == 30);
+    s.screenTimeoutSec = 300;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.screenTimeoutSec == 0);  // round to "never"
+    ui.key(Key::Right, now += 100);  // units
+    s.units = Units::Nautical;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.units == Units::Aviation);
+    ui.key(Key::Right, now += 100);  // how often the data is asked for
+    s.refreshSec = 8;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.refreshSec == 15);
+    ui.key(Key::Right, now += 100);  // sound
+    s.volume = 60;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.volume == 100 && host.soundPreviews == 1);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.volume == 0);
+    ui.render(fb, st, now);          // the list has scrolled: drawn without trouble
     ui.key(Key::Right, now += 100);  // info
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Info);
     ui.render(fb, st, now);
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Menu);
-    ui.key(Key::Right, now += 100);  // power off
+    ui.key(Key::Right, now += 100);  // power off (no firmware waiting: no "update" row)
     ui.key(Key::Ok, now += 100);
     CHECK(host.powerOffs == 1 && ui.screen() == Ui::Screen::Map);
+
+    // Frame pacing: an empty sky is drawn once a second, a fast aircraft in a
+    // close view as often as it takes to see it glide.
+    {
+        const uint8_t zoomWas = s.zoom;
+        s.zoom = 5;
+        ui.invalidate();
+        t.beginSnapshot();
+        t.endSnapshot();
+        ui.render(fb, st, now += 7000);  // past any toast
+        CHECK(ui.framePeriodMs() == 1000);
+        Aircraft jet = plane(0xF1, ui.center().lat + 0.01, ui.center().lon, 450, 90);
+        t.beginSnapshot();
+        t.add(jet, 0);
+        t.endSnapshot();
+        s.alertOverhead = false;  // no toast: it would set the pace itself
+        ui.render(fb, st, now += 100);
+        CHECK(ui.framePeriodMs() >= 200 && ui.framePeriodMs() < 500);
+        jet.gsKt = 60;  // a slow one: half a pixel takes longer
+        t.beginSnapshot();
+        t.add(jet, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(ui.framePeriodMs() == 1000);
+        s.alertOverhead = true;
+        s.zoom = zoomWas;
+        ui.invalidate();
+        t.beginSnapshot();
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+    }
+
+    // Alerts: an aircraft passing close is announced once, an emergency anywhere
+    // in the picture too, and it wakes the display.
+    {
+        const int overheadsBefore = host.overheads;
+        Aircraft close;
+        close.hex = 0xC1;
+        std::strcpy(close.callsign, "CLOSE1");
+        close.pos = {ui.center().lat + 0.02, ui.center().lon};  // about 2 km north
+        close.altFt = 9000;
+        t.beginSnapshot();
+        t.add(close, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.overheads == overheadsBefore + 1);
+        t.beginSnapshot();
+        t.add(close, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.overheads == overheadsBefore + 1);  // the same aircraft: not again
+        close.onGround = true;                          // parked next door: not worth a sound
+        close.hex = 0xC2;
+        t.beginSnapshot();
+        t.add(close, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.overheads == overheadsBefore + 1);
+
+        Aircraft mayday;
+        mayday.hex = 0xE1;
+        std::strcpy(mayday.callsign, "MAYDAY1");
+        mayday.pos = {ui.center().lat + 1.0, ui.center().lon};  // far, but in the data
+        mayday.emergency = 3;
+        s.screenTimeoutSec = 10;
+        ui.render(fb, st, now += 20000);
+        CHECK(!ui.displayOn());
+        t.beginSnapshot();
+        t.add(mayday, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.emergencies == 1 && ui.displayOn());
+        CHECK(std::strstr(ui.toastText(), "MAYDAY1") && std::strstr(ui.toastText(), tr(Str::Emergency)));
+        s.alertEmergency = false;
+        mayday.hex = 0xE2;
+        t.beginSnapshot();
+        t.add(mayday, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.emergencies == 1);  // switched off
+        s.alertEmergency = true;
+        s.screenTimeoutSec = 0;
+        t.beginSnapshot();
+        t.endSnapshot();
+        ui.key(Key::Left, now += 100);  // whatever state the keys left: back to a known one below
+        ui.render(fb, st, now += 7000);
+    }
+
+    // A firmware waiting on the card adds a row; choosing it starts the installation.
+    st.updateVersion = "0.2.0";
+    ui.render(fb, st, now);
+    ui.key(Key::OkLong, now += 100);
+    ui.key(Key::Left, now += 100);   // from the first row back to the last: power off
+    ui.key(Key::Left, now += 100);   // the row above it: update
+    ui.render(fb, st, now);
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.updates == 1 && host.powerOffs == 1);
+    st.updateVersion = "";
+    // While it is being installed the keys do nothing and the screen says so.
+    st.updatePercent = 40;
+    ui.render(fb, st, now);
+    const uint8_t zoomWhileUpdating = s.zoom;
+    ui.key(Key::Left, now += 100);
+    ui.key(Key::OkLong, now += 100);
+    CHECK(s.zoom == zoomWhileUpdating && ui.screen() == Ui::Screen::Map);
+    st.updatePercent = -1;
+    ui.render(fb, st, now);
 
     // Screen timeout: the display sleeps, the first key only wakes it.
     s.screenTimeoutSec = 10;

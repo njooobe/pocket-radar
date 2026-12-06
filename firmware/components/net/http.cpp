@@ -91,4 +91,51 @@ int HttpSession::get(const char* url, const char*& body, size_t& len) {
     return 0;
 }
 
+bool download(const char* url, bool (*sink)(void* ctx, const uint8_t* data, size_t len), void* ctx, uint32_t& total) {
+    total = 0;
+    esp_http_client_config_t cfg = {};
+    cfg.url = url;
+    cfg.crt_bundle_attach = esp_crt_bundle_attach;
+    cfg.timeout_ms = 15000;
+    cfg.buffer_size = 4096;
+    cfg.user_agent = "pocket-radar/0.1";
+    esp_http_client_handle_t h = esp_http_client_init(&cfg);
+    if (!h) return false;
+    bool ok = false;
+    constexpr size_t kChunk = 16 * 1024;
+    uint8_t* chunk = static_cast<uint8_t*>(malloc(kChunk));
+    esp_err_t err = chunk ? esp_http_client_open(h, 0) : ESP_ERR_NO_MEM;
+    if (err == ESP_OK) {
+        const int64_t length = esp_http_client_fetch_headers(h);
+        const int status = esp_http_client_get_status_code(h);
+        if (status != 200) {
+            ESP_LOGW(TAG, "download: the server answered %d", status);
+        } else {
+            total = length > 0 ? uint32_t(length) : 0;
+            uint32_t done = 0;
+            for (;;) {
+                const int n = esp_http_client_read(h, reinterpret_cast<char*>(chunk), kChunk);
+                if (n < 0) {
+                    ESP_LOGW(TAG, "download: connection lost after %u bytes", unsigned(done));
+                    break;
+                }
+                if (n == 0) {
+                    // The end, if the announced length was reached (or none was announced).
+                    ok = esp_http_client_is_complete_data_received(h) || (total == 0 && done > 0);
+                    if (!ok) ESP_LOGW(TAG, "download: stopped at %u of %u bytes", unsigned(done), unsigned(total));
+                    break;
+                }
+                done += uint32_t(n);
+                if (!sink(ctx, chunk, size_t(n))) break;
+            }
+        }
+    } else {
+        ESP_LOGW(TAG, "download: cannot reach the server (%s)", esp_err_to_name(err));
+    }
+    free(chunk);
+    esp_http_client_close(h);
+    esp_http_client_cleanup(h);
+    return ok;
+}
+
 }  // namespace net

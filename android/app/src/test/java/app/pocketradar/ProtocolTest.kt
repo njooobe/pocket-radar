@@ -85,6 +85,9 @@ class ProtocolTest {
         assertEquals(v.getBoolean("wifiUp"), status.wifiUp)
         assertEquals(v.getBoolean("charging"), status.charging)
         assertEquals(v.getBoolean("mapOk"), status.mapOk)
+        assertEquals(v.getBoolean("card"), status.card)
+        assertEquals(v.getBoolean("mapOnCard"), status.mapOnCard)
+        assertEquals(v.getBoolean("updateWaiting"), status.updateWaiting)
     }
 
     @Test
@@ -113,6 +116,9 @@ class ProtocolTest {
         assertEquals(v.getInt("brightness"), config.brightness)
         assertEquals(v.getInt("screenTimeoutSec"), config.screenTimeoutSec)
         assertEquals(v.getInt("refreshSec"), config.refreshSec)
+        assertEquals(v.getInt("volume"), config.volume)
+        assertEquals(v.getBoolean("alertOverhead"), config.alertOverhead)
+        assertEquals(v.getBoolean("alertEmergency"), config.alertEmergency)
         assertEquals(v.getInt("units"), config.units)
         assertEquals(v.getInt("filter"), config.filter)
         assertEquals(v.getInt("zoom"), config.zoom)
@@ -126,6 +132,7 @@ class ProtocolTest {
         // Writing the same settings in the device's order gives the same bytes.
         val written = ConfigWriter()
             .brightness(config.brightness).screenTimeout(config.screenTimeoutSec).refresh(config.refreshSec)
+            .volume(config.volume).alerts(config.alertOverhead, config.alertEmergency)
             .units(config.units).filter(config.filter).zoom(config.zoom).timezone(config.timezone)
             .places(config.places, config.activePlace).build()
         assertEquals(Proto.CONFIG_SET, written[0].toInt())

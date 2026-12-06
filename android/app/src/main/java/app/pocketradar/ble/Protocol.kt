@@ -55,6 +55,8 @@ object Tlv {
     const val PLACES_CLEAR = 8
     const val PLACE = 9
     const val TIMEZONE = 10
+    const val VOLUME = 11
+    const val ALERTS = 12
     const val WIFI_CLEAR = 16
     const val WIFI_ADD = 17
     const val WIFI_SSID = 18
@@ -70,6 +72,10 @@ data class DeviceStatus(
     val wifiUp: Boolean,
     val charging: Boolean,
     val mapOk: Boolean,
+    val card: Boolean = false,
+    val mapOnCard: Boolean = false,
+    val updateWaiting: Boolean = false,
+    val speaker: Boolean = false,
 )
 
 /** What the device needs right now. */
@@ -86,6 +92,9 @@ data class DeviceConfig(
     val brightness: Int = 70,
     val screenTimeoutSec: Int = 0,
     val refreshSec: Int = 8,
+    val volume: Int = 60,
+    val alertOverhead: Boolean = true,
+    val alertEmergency: Boolean = true,
     val units: Int = 0,
     val filter: Int = 0,
     val zoom: Int = 2,
@@ -120,6 +129,7 @@ data class AircraftReport(
     val trackDeg: Double? = null,
     val vrateFpm: Int = 0,
     val category: Int = 0,
+    val emergency: Int = 0,  // from the transponder code: 1 = 7500, 2 = 7600, 3 = 7700
     val ageSec: Double = 0.0,
     val type: String = "",
     val callsign: String = "",
@@ -253,7 +263,7 @@ fun encodeAircraft(a: AircraftReport): ByteArray {
         .put(textField(a.type, 4))
         .put(textField(a.callsign, 8))
         .put(textField(a.registration, 9))
-        .put(0)
+        .put(a.emergency.toByte())
         .array()
 }
 
@@ -310,6 +320,9 @@ class ConfigWriter {
     fun screenTimeout(seconds: Int) =
         tlv(Tlv.SCREEN_TIMEOUT, buffer(2).putShort(seconds.coerceIn(0, 65535).toShort()).array())
     fun refresh(seconds: Int) = tlv(Tlv.REFRESH, byteArrayOf(seconds.coerceIn(3, 60).toByte()))
+    fun volume(percent: Int) = tlv(Tlv.VOLUME, byteArrayOf(percent.coerceIn(0, 100).toByte()))
+    fun alerts(overhead: Boolean, emergency: Boolean) =
+        tlv(Tlv.ALERTS, byteArrayOf(((if (overhead) 1 else 0) or (if (emergency) 2 else 0)).toByte()))
     fun units(value: Int) = tlv(Tlv.UNITS, byteArrayOf(value.toByte()))
     fun filter(value: Int) = tlv(Tlv.FILTER, byteArrayOf(value.toByte()))
     fun zoom(value: Int) = tlv(Tlv.ZOOM, byteArrayOf(value.toByte()))
@@ -363,6 +376,11 @@ fun applyConfig(base: DeviceConfig, data: ByteArray, start: Int = 0): DeviceConf
             Tlv.BRIGHTNESS -> if (len >= 1) config = config.copy(brightness = (b.get().toInt() and 0xFF).coerceIn(5, 100))
             Tlv.SCREEN_TIMEOUT -> if (len >= 2) config = config.copy(screenTimeoutSec = b.short.toInt() and 0xFFFF)
             Tlv.REFRESH -> if (len >= 1) config = config.copy(refreshSec = (b.get().toInt() and 0xFF).coerceIn(3, 60))
+            Tlv.VOLUME -> if (len >= 1) config = config.copy(volume = (b.get().toInt() and 0xFF).coerceIn(0, 100))
+            Tlv.ALERTS -> if (len >= 1) {
+                val bits = b.get().toInt()
+                config = config.copy(alertOverhead = bits and 1 != 0, alertEmergency = bits and 2 != 0)
+            }
             Tlv.UNITS -> if (len >= 1) config = config.copy(units = b.get().toInt() and 0xFF)
             Tlv.FILTER -> if (len >= 1) config = config.copy(filter = b.get().toInt() and 0xFF)
             Tlv.ZOOM -> if (len >= 1) config = config.copy(zoom = (b.get().toInt() and 0xFF).coerceIn(0, 5))
@@ -406,6 +424,10 @@ fun decodeDeviceMessage(msg: ByteArray): DeviceMessage? {
                     wifiUp = flags and 1 != 0,
                     charging = flags and 2 != 0,
                     mapOk = flags and 4 != 0,
+                    card = flags and 8 != 0,
+                    mapOnCard = flags and 16 != 0,
+                    updateWaiting = flags and 32 != 0,
+                    speaker = flags and 64 != 0,
                 )
             )
         }

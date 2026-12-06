@@ -13,7 +13,19 @@
 namespace pr {
 
 namespace {
-constexpr int kMenuItems = 5;  // place, screen, filter, info, power off
+constexpr int kMenuRows = 6;   // rows of the menu on screen at once
+constexpr uint16_t kSleepSteps[] = {0, 30, 60, 300};  // seconds; 0 = never
+constexpr uint8_t kRefreshSteps[] = {5, 8, 15, 30};
+constexpr uint8_t kVolumeSteps[] = {0, 30, 60, 100};
+
+// The value after `now` in a list of steps, going round.
+template <typename T, size_t N>
+T nextStep(const T (&steps)[N], T now) {
+    for (T step : steps) {
+        if (step > now) return step;
+    }
+    return steps[0];
+}
 constexpr uint32_t kRouteTimeoutMs = 15000;  // an unanswered route request is dropped after this
 constexpr uint32_t kRouteRetryMs = 5000;     // and a missing route is asked again at most this often
 constexpr uint8_t kBrightnessSteps[] = {30, 70, 100};
@@ -146,41 +158,139 @@ void Ui::changed(bool viewMoved) {
     if (viewMoved) host_.viewChanged();
 }
 
+// ---------------------------------------------------------------- alerts ------
+
+// True the first time an aircraft is seen (again after a quarter of an hour).
+bool Ui::alertOnce(uint32_t hex, uint32_t nowMs) {
+    constexpr uint32_t kAgainAfterMs = 15 * 60 * 1000;
+    int slot = -1;
+    for (int i = 0; i < kAlertMemory && slot < 0; ++i) {
+        if (alertedHex_[i] != hex) continue;
+        if (uint32_t(nowMs - alertedAtMs_[i]) < kAgainAfterMs) return false;
+        slot = i;
+    }
+    if (slot < 0) {  // new: a free place, or the oldest
+        slot = 0;
+        for (int i = 0; i < kAlertMemory; ++i) {
+            if (alertedHex_[i] == 0) {
+                slot = i;
+                break;
+            }
+            if (uint32_t(nowMs - alertedAtMs_[i]) > uint32_t(nowMs - alertedAtMs_[slot])) slot = i;
+        }
+    }
+    alertedHex_[slot] = hex;
+    alertedAtMs_[slot] = nowMs;
+    return true;
+}
+
+// Once per snapshot: an aircraft declaring an emergency anywhere in the picture,
+// or one passing close to where we are. One announcement at a time; the
+// emergency comes first.
+void Ui::lookForAlerts(uint32_t nowMs) {
+    if (traffic_.generation() == alertGeneration_) return;
+    alertGeneration_ = traffic_.generation();
+    if (!s_.alertOverhead && !s_.alertEmergency) return;
+    constexpr double kCloseKm = 5.0;
+    const LatLon here = center();
+    const Aircraft* found = nullptr;
+    Alert kind = Alert::Overhead;
+    for (int i = 0; i < traffic_.count(); ++i) {
+        const Aircraft& a = traffic_.at(i);
+        if (s_.alertEmergency && a.emergency && alertOnce(a.hex ^ 0x80000000u, nowMs)) {
+            found = &a;
+            kind = Alert::Emergency;
+            break;
+        }
+        if (s_.alertOverhead && !found && !a.onGround && passes(a) && distanceKm(here, a.pos) <= kCloseKm &&
+            alertOnce(a.hex, nowMs)) {
+            found = &a;
+        }
+    }
+    if (!found) return;
+    char buf[12], text[24];
+    const char* name = found->label(buf, sizeof buf);  // the callsign itself, or `buf` filled with a fallback
+    if (kind == Alert::Emergency) {
+        std::snprintf(text, sizeof text, "%s %s", name, tr(Str::Emergency));
+        if (asleep_) {  // worth waking the display for
+            asleep_ = false;
+            lastKeyMs_ = nowMs;
+            host_.setBacklight(s_.brightness);
+        }
+    } else {
+        std::snprintf(text, sizeof text, "%s %s", name, tr(Str::Overhead));
+    }
+    toast(text, nowMs);
+    toastUntil_ = nowMs + (kind == Alert::Emergency ? 6000 : 3000);
+    host_.alert(kind);
+}
+
 void Ui::toast(const char* text, uint32_t nowMs) {
     std::snprintf(toast_, sizeof toast_, "%s", text);
     toastUntil_ = nowMs + 1600;
 }
 
+int Ui::menuItems(MenuItem* out) const {
+    int n = 0;
+    out[n++] = MenuItem::Place;
+    out[n++] = MenuItem::Brightness;
+    out[n++] = MenuItem::Filter;
+    out[n++] = MenuItem::SleepAfter;
+    out[n++] = MenuItem::Units;
+    out[n++] = MenuItem::DataEvery;
+    out[n++] = MenuItem::Sound;
+    out[n++] = MenuItem::Info;
+    if (updateWaiting_) out[n++] = MenuItem::Update;
+    out[n++] = MenuItem::PowerOff;
+    return n;
+}
+
 void Ui::menuAction() {
-    switch (menuIndex_) {
-        case 0:  // place: saved places first, then "follow phone" when a phone is there
+    MenuItem items[12];
+    const int count = menuItems(items);
+    if (menuIndex_ >= count) menuIndex_ = count - 1;
+    switch (items[menuIndex_]) {
+        case MenuItem::Place:  // saved places first, then "follow phone" when a phone is there
             if (followingPhone()) s_.activePlace = 0;
             else if (s_.activePlace + 1 < s_.placeCount) ++s_.activePlace;
             else s_.activePlace = phoneConnected_ ? Settings::kFollowPhone : 0;
             sel_ = 0;
             changed(true);
             break;
-        case 1: {  // brightness
-            uint8_t next = kBrightnessSteps[0];
-            for (uint8_t step : kBrightnessSteps) {
-                if (step > s_.brightness) {
-                    next = step;
-                    break;
-                }
-            }
-            s_.brightness = next;
+        case MenuItem::Brightness:
+            s_.brightness = nextStep(kBrightnessSteps, s_.brightness);
             host_.setBacklight(s_.brightness);
             changed(false);
             break;
-        }
-        case 2:
+        case MenuItem::Filter:
             s_.filter = Filter((uint8_t(s_.filter) + 1) % uint8_t(Filter::Count));
             changed(false);
             break;
-        case 3:
+        case MenuItem::SleepAfter:
+            s_.screenTimeoutSec = nextStep(kSleepSteps, s_.screenTimeoutSec);
+            changed(false);
+            break;
+        case MenuItem::Units:
+            s_.units = Units((uint8_t(s_.units) + 1) % uint8_t(Units::Count));
+            changed(false);
+            break;
+        case MenuItem::DataEvery:
+            s_.refreshSec = nextStep(kRefreshSteps, s_.refreshSec);
+            changed(false);
+            break;
+        case MenuItem::Sound:
+            s_.volume = nextStep(kVolumeSteps, s_.volume);
+            changed(false);
+            host_.soundPreview();
+            break;
+        case MenuItem::Info:
             screen_ = Screen::Info;
             break;
-        default:
+        case MenuItem::Update:
+            screen_ = Screen::Map;
+            host_.installUpdate();
+            break;
+        case MenuItem::PowerOff:
             screen_ = Screen::Map;
             host_.powerOff();
             break;
@@ -195,6 +305,7 @@ void Ui::key(Key k, uint32_t nowMs) {
         host_.setBacklight(s_.brightness);
         return;
     }
+    if (updating_) return;  // nothing to do but wait
     switch (screen_) {
         case Screen::Map:
             if (!sel_) {
@@ -211,6 +322,7 @@ void Ui::key(Key k, uint32_t nowMs) {
                 } else if (k == Key::OkLong) {
                     screen_ = Screen::Menu;
                     menuIndex_ = 0;
+                    menuTop_ = 0;
                 }
             } else {
                 if (k == Key::Left) cycle(-1, true);
@@ -228,12 +340,18 @@ void Ui::key(Key k, uint32_t nowMs) {
                 if (k == Key::OkLong || !a || !onScreen(*a, view())) sel_ = 0;
             }
             break;
-        case Screen::Menu:
-            if (k == Key::Left) menuIndex_ = (menuIndex_ + kMenuItems - 1) % kMenuItems;
-            else if (k == Key::Right) menuIndex_ = (menuIndex_ + 1) % kMenuItems;
+        case Screen::Menu: {
+            MenuItem items[12];
+            const int count = menuItems(items);
+            if (k == Key::Left) menuIndex_ = (menuIndex_ + count - 1) % count;
+            else if (k == Key::Right) menuIndex_ = (menuIndex_ + 1) % count;
             else if (k == Key::Ok) menuAction();
             else screen_ = Screen::Map;
+            // Keep the chosen row among the ones on screen.
+            if (menuIndex_ < menuTop_) menuTop_ = menuIndex_;
+            if (menuIndex_ >= menuTop_ + kMenuRows) menuTop_ = menuIndex_ - kMenuRows + 1;
             break;
+        }
         case Screen::Info:
             screen_ = Screen::Menu;
             break;
@@ -242,15 +360,38 @@ void Ui::key(Key k, uint32_t nowMs) {
 
 // --------------------------------------------------------------- frame ------
 
+uint32_t Ui::framePeriodMs() const {
+    if (asleep_) return 1000;
+    if (toastUntil_ || updating_) return 200;  // the toast has to go away on time, the percentage has to move
+    if (screen_ != Screen::Map) return 500;  // lists and numbers change with the data, not by themselves
+    // On the map only the aircraft move: the next frame is due when the fastest
+    // one in the picture has covered half a pixel. With an empty sky, or a slow
+    // one, the processor sleeps longer.
+    const View v = view();
+    float fastestKt = 0;
+    for (int i = 0; i < traffic_.count(); ++i) {
+        const Aircraft& a = traffic_.at(i);
+        if (a.gsKt > fastestKt && passes(a) && onScreen(a, v)) fastestKt = a.gsKt;
+    }
+    if (fastestKt < 1) return 1000;
+    const float metersPerPx = zoomWidthKm(s_.zoom) * 1000.0f / kScreenW;
+    const float ms = 0.5f * metersPerPx / (fastestKt * 0.5144f) * 1000.0f;
+    return uint32_t(ms < 200 ? 200 : ms > 1000 ? 1000 : ms);
+}
+
 void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     nowMs_ = nowMs;
     phoneConnected_ = st.phoneConnected;
     if (lastKeyMs_ == 0) lastKeyMs_ = nowMs ? nowMs : 1;
-    if (asleep_ && st.passkey) {  // pairing must be visible
+    updating_ = st.updatePercent != -1;
+    updateWaiting_ = st.updateVersion[0] != 0;
+    std::snprintf(updateVersion_, sizeof updateVersion_, "%s", st.updateVersion);
+    if (asleep_ && (st.passkey || updating_)) {  // pairing must be visible, and so must an installation
         asleep_ = false;
         lastKeyMs_ = nowMs;
         host_.setBacklight(s_.brightness);
     }
+    lookForAlerts(nowMs);  // also with the display dark: the sound still tells
     if (!asleep_ && s_.screenTimeoutSec && nowMs - lastKeyMs_ > uint32_t(s_.screenTimeoutSec) * 1000u) {
         asleep_ = true;
         host_.setBacklight(0);
@@ -282,7 +423,9 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     }
 
     fb.resetClip();
-    if (st.passkey) {
+    if (updating_) {
+        drawUpdating(fb, st);
+    } else if (st.passkey) {
         drawPairing(fb, st);
     } else {
         switch (screen_) {

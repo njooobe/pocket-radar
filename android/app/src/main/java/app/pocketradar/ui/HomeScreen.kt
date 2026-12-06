@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -94,6 +96,7 @@ fun HomeScreen(state: RadarState) {
                 item { PlacesCard(config, state.locationNeeded) }
                 item { WifiCard(config, state.status?.wifiUp == true) }
                 item { DisplayCard(config) }
+                item { SoundCard(config) }
             } else {
                 item {
                     Text(
@@ -222,6 +225,13 @@ private fun StatusCard(state: RadarState) {
                 if (source != null) Text(source, style = MaterialTheme.typography.bodyMedium)
                 if (view?.wantTraffic == true && !state.internetOk) Notice(stringResource(R.string.warn_no_internet))
                 if (!status.mapOk) Notice(stringResource(R.string.warn_no_map))
+                if (status.card) {
+                    Text(
+                        stringResource(if (status.mapOnCard) R.string.card_map_detailed else R.string.card_no_map),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (status.updateWaiting) Notice(stringResource(R.string.update_waiting))
             }
 
             when (state.link) {
@@ -430,7 +440,43 @@ private fun DisplayCard(config: DeviceConfig) {
     }
 }
 
+// ------------------------------------------------------------------ sound ----
+
+@Composable
+private fun SoundCard(config: DeviceConfig) {
+    Section(R.string.sound_title, R.string.sound_explain) {
+        SliderRow(
+            label = stringResource(R.string.sound_volume),
+            value = config.volume,
+            range = 0..100,
+            valueText = { if (it == 0) stringResource(R.string.sound_muted) else "$it%" },
+            onChange = { Radar.configure { volume(it) } },
+        )
+        SwitchRow(
+            label = stringResource(R.string.sound_overhead),
+            checked = config.alertOverhead,
+            onChange = { Radar.configure { alerts(it, config.alertEmergency) } },
+        )
+        SwitchRow(
+            label = stringResource(R.string.sound_emergency),
+            checked = config.alertEmergency,
+            onChange = { Radar.configure { alerts(config.alertOverhead, it) } },
+        )
+    }
+}
+
 // ---------------------------------------------------------- building blocks ----
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
 
 @Composable
 private fun Section(title: Int, explain: Int?, content: @Composable () -> Unit) {

@@ -24,6 +24,10 @@ struct WifiState {
 // Starts the station. It keeps looking for the strongest known network and
 // reconnects by itself.
 void wifiInit();
+// For tests: true = listen to one beacon in three (the default), false = to every one.
+void wifiPowerSave(bool deep);
+// For tests: the Wi-Fi radio off, as where there is no known network (the saved ones stay).
+void wifiPause(bool paused);
 void wifiSetNetworks(const storage::WifiEntry* list, int count);
 WifiState wifiState();
 
@@ -68,5 +72,11 @@ private:
     bool overflow_ = false;
     friend struct HttpEvents;
 };
+
+// Downloads `url` (http or https) piece by piece: `sink` gets each piece and
+// returns false to give up. `total` is the length the server announced (0 when
+// it did not). Returns true when the whole body went through the sink.
+// For files too large to hold in memory: a map or a firmware for the card.
+bool download(const char* url, bool (*sink)(void* ctx, const uint8_t* data, size_t len), void* ctx, uint32_t& total);
 
 }  // namespace net

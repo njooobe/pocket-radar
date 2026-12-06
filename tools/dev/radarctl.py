@@ -10,6 +10,7 @@
   radarctl.py shot schermo.png           salva quello che c'è sul display
   radarctl.py wifi-from-env ../../wifi.env   salva la rete scritta in un file WIFI_SSID=/WIFI_PASS=
   radarctl.py log 10                     mostra il log per dieci secondi
+  radarctl.py sd put file [nome]         manda un file alla scheda SD, via Wi-Fi (stessa rete del computer)
 
 Opzioni: --port /dev/ttyACM0, --scale 3 (ingrandimento dello screenshot), --verbose.
 """
@@ -83,6 +84,88 @@ def screenshot(s: serial.Serial, path: str, scale: int) -> None:
     print(f"salvato {path} ({w}x{h}, x{scale})")
 
 
+def put_file(s: serial.Serial, path: str, name: str | None) -> bool:
+    """Manda un file alla scheda SD del dispositivo attraverso il Wi-Fi.
+
+    Il computer lo serve per un momento sulla rete di casa e dice al
+    dispositivo, sulla USB, dove andarlo a prendere. Computer e dispositivo
+    devono essere sulla stessa rete.
+    """
+    import http.server
+    import os
+    import re
+    import secrets
+    import socket
+    import threading
+    import zlib
+
+    name = name or os.path.basename(path)
+    size = os.path.getsize(path)
+    crc = 0
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            crc = zlib.crc32(chunk, crc)
+
+    status = "\n".join(command(s, "status"))
+    m = re.search(r"wifi\s+connesso .*?(\d+\.\d+\.\d+\.\d+)", status)
+    if not m:
+        print("il dispositivo non è collegato al Wi-Fi: il file passa da lì")
+        return False
+    device_ip = m.group(1)
+    # L'indirizzo con cui questo computer si presenta sulla rete del dispositivo.
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    probe.connect((device_ip, 9))
+    my_ip = probe.getsockname()[0]
+    probe.close()
+
+    token = secrets.token_urlsafe(12)  # solo chi conosce l'indirizzo completo riceve il file
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != f"/{token}/{name}" or self.client_address[0] != device_ip:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            with open(path, "rb") as f:
+                while chunk := f.read(1 << 16):
+                    self.wfile.write(chunk)
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer((my_ip, 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://{my_ip}:{server.server_address[1]}/{token}/{name}"
+    print(f"{name}: {size / 1e6:.1f} MB verso {device_ip}")
+    s.reset_input_buffer()
+    s.write(f"sd fetch {url} {name} {crc:08x}\n".encode())
+    ok, buf, last = False, b"", time.monotonic()
+    try:
+        while time.monotonic() - last < 60:  # un minuto senza notizie: qualcosa si è fermato
+            buf += s.read(4096)
+            while b"\n" in buf:
+                raw, buf = buf.split(b"\n", 1)
+                text = raw.decode("utf-8", "replace").rstrip("\r")
+                last = time.monotonic()
+                if text == "#DONE":
+                    return ok
+                if text.startswith("#PROGRESS"):
+                    done = int(text.split()[1])
+                    sys.stdout.write(f"\r  {done / 1e6:6.1f} MB  {100 * done // max(size, 1):3d}%")
+                    sys.stdout.flush()
+                elif text == "ok":
+                    ok = True
+                elif text and (not is_log(text) or VERBOSE):
+                    print("\r" + text)
+        print("\nnessuna notizia dal dispositivo da un minuto")
+        return False
+    finally:
+        server.shutdown()
+
+
 def read_env(path: str) -> dict[str, str]:
     values = {}
     with open(path, encoding="utf-8") as f:
@@ -113,6 +196,8 @@ def main() -> int:
             ssid, password = env["WIFI_SSID"], env.get("WIFI_PASS", "")
             lines = command(s, f'wifi add "{ssid}" "{password}"')
             print("\n".join(l for l in lines if not l.startswith("#")))
+        elif verb == "sd" and len(args.words) >= 3 and args.words[1] == "put":
+            return 0 if put_file(s, args.words[2], args.words[3] if len(args.words) > 3 else None) else 1
         elif verb == "log":
             end = time.monotonic() + float(args.words[1] if len(args.words) > 1 else 10)
             while time.monotonic() < end:

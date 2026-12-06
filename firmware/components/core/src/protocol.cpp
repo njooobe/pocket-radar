@@ -100,7 +100,7 @@ void encodeTrafficRecord(const Aircraft& a, float ageSec, uint8_t* out) {
     putText(out + 22, a.type, 4);
     putText(out + 26, a.callsign, 8);
     putText(out + 34, a.reg, 9);
-    out[43] = 0;
+    out[43] = a.emergency;
 }
 
 void decodeTrafficRecord(const uint8_t* in, Aircraft& a, float& ageSec) {
@@ -120,6 +120,7 @@ void decodeTrafficRecord(const uint8_t* in, Aircraft& a, float& ageSec) {
     getText(in + 22, a.type, 4);
     getText(in + 26, a.callsign, 8);
     getText(in + 34, a.reg, 9);
+    a.emergency = in[43] <= 3 ? in[43] : 0;
 }
 
 // -------------------------------------------------------------- messages ----

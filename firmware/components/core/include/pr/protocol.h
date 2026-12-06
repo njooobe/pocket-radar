@@ -95,6 +95,10 @@ struct StatusMsg {
 constexpr uint8_t kStatusWifiUp = 0x01;
 constexpr uint8_t kStatusCharging = 0x02;
 constexpr uint8_t kStatusMapOk = 0x04;
+constexpr uint8_t kStatusCard = 0x08;         // an SD card is in and readable
+constexpr uint8_t kStatusMapOnCard = 0x10;    // the map in use is the detailed one on the card
+constexpr uint8_t kStatusUpdateWaiting = 0x20;  // a new firmware is on the card, ready to install
+constexpr uint8_t kStatusSpeaker = 0x40;      // this firmware can make sounds
 size_t encodeStatus(const StatusMsg& s, uint8_t* out);
 bool decodeStatus(const uint8_t* msg, size_t len, StatusMsg& s);
 

@@ -39,6 +39,9 @@ struct Settings {
     Units units = Units::Aviation;
     uint16_t screenTimeoutSec = 0; // 0 = never
     uint8_t refreshSec = 8;
+    uint8_t volume = 60;           // percent; 0 = silent
+    bool alertOverhead = true;     // a sound when an aircraft passes close overhead
+    bool alertEmergency = true;    // a sound when an aircraft in view declares an emergency
     char timezone[40] = "CET-1CEST,M3.5.0,M10.5.0/3";  // POSIX TZ string
 
     void setDefaults();
@@ -58,6 +61,8 @@ constexpr uint8_t kActivePlace = 7;    // u8, 0xFF = follow phone
 constexpr uint8_t kPlacesClear = 8;    // empty
 constexpr uint8_t kPlace = 9;          // i32 lat*1e5, i32 lon*1e5, name (1..12 bytes)
 constexpr uint8_t kTimezone = 10;      // POSIX TZ string, 1..39 bytes
+constexpr uint8_t kVolume = 11;        // u8 percent, 0 = silent
+constexpr uint8_t kAlerts = 12;        // u8 bits: 1 overhead, 2 emergency
 constexpr uint8_t kWifiClear = 16;     // empty
 constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password
 constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)

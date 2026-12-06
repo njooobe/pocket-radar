@@ -39,6 +39,19 @@ const char* const kItalian[] = {
     "FILTRO",
     "INFO",
     "SPEGNI",
+    "RIPOSO",
+    "MAI",
+    "UNITÀ",
+    "KT FT",
+    "KM/H M",
+    "NM KT",
+    "DATI OGNI",
+    "SUONO",
+    "SPENTO",
+    "BASSO",
+    "MEDIO",
+    "ALTO",
+    "AGGIORNA",
     "SEGUI TEL.",
     "VOCE",
     "CAMBIA",
@@ -68,6 +81,13 @@ const char* const kItalian[] = {
     "CODICE",
     "SCRIVI IL CODICE",
     "SUL TELEFONO",
+    // alerts
+    "VICINO",
+    "EMERGENZA",
+    // firmware update
+    "AGGIORNAMENTO",
+    "NON SPEGNERE",
+    "NON RIUSCITO",
 };
 
 static_assert(sizeof(kItalian) / sizeof(kItalian[0]) == unsigned(Str::Count),

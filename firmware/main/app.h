@@ -70,6 +70,9 @@ void bleSendView();                        // tell the phone what to send
 void bleRequestRoute(const char* callsign);
 void bleForgetPhones();
 void blePause(bool paused);                // radio silence, to tell its effect on the Wi-Fi
+void bleIdlePace(int ms);                  // how often the phone is heard while it only stands by
+int bleLinkPaceMs();                       // the pace of the link in use (0: no phone)
+int blePhoneRssi();                        // how strongly the phone is heard, dBm (0: no phone)
 uint32_t bleLastTrafficMs();
 void bleTraffic(uint32_t& packets, uint32_t& bytes);  // received from the phone since the start
 
@@ -87,8 +90,35 @@ void cardInit();                           // mounts the card, starts copying th
 pr::MapSource* cardMapOpen();              // the map on the card, or nullptr (no card, no file)
 bool cardMapFailed();                      // the map on the card stopped answering
 void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
+// Downloads `url` into the card's folder as `name`, replacing the file only when
+// all of it arrived (and, if given, its CRC-32 in hexadecimal matches). Prints
+// progress: for the console.
+bool cardFetch(const char* url, const char* name, const char* expectedCrcHex);
+bool cardRemove(const char* name);
 void cardList();                           // for the console
 void cardPrintLog(int lines);
+
+// ---- update.cpp: a new firmware from the card -----------------------------------
+// True when pocket-radar/firmware.bin is a Pocket Radar firmware other than the one running.
+bool updateAvailable(char* version, size_t cap);
+void updateLook();                         // looks at the card again (it reads a file: not at every frame)
+const char* updateWaiting();               // what the last look found: its version, or ""
+bool updateStart();                        // installs it in the background, then restarts
+int updatePercent();                       // -1 nothing running, 0..100 installing, -2 it failed
+void updateConfirm();                      // this start went well: keep the firmware that is running
+
+// ---- sound.cpp: the speaker -----------------------------------------------------
+enum class Chime : uint8_t { Start, Overhead, Emergency, Preview };
+void soundInit();
+void soundPlay(Chime chime);               // returns at once; silent when the volume is 0 or there is no amplifier
+bool soundFitted();                        // an amplifier is configured
+
+// ---- power.cpp: sleeping, and how much of the time it happens -------------------
+void powerInit();                          // last thing at start
+void powerPrint(bool raw);                 // for the console
+void powerTest(int seconds);               // sleep for a while even with a computer on the USB port
+void powerTasks(int seconds);              // for the console: who worked in the next seconds
+void powerHoldFast(bool hold);             // for tests: keep the processor at full speed
 
 // ---- console.cpp: commands over USB -------------------------------------------
 void consoleInit();

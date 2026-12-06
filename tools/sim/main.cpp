@@ -190,15 +190,16 @@ int runSheet(const Options& o) {
         const char* name;
         const char* keys;
         int zoom;
-        const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale"
+        const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency"
     };
     const Scene scenes[] = {
         {"zoom 0", "", 0, ""},        {"zoom 1", "", 1, ""},     {"zoom 2", "", 2, ""},
         {"zoom 3", "", 3, ""},        {"zoom 4", "", 4, ""},     {"zoom 5", "", 5, ""},
         {"select", "O", 2, "route"},  {"select 2", "OR", 2, ""}, {"detail", "OO", 2, "route"},
         {"detail no route", "ORO", 2, ""}, {"menu", "H", 2, ""}, {"menu filter", "HRRO", 2, ""},
-        {"info", "HRRRO", 2, ""},     {"pairing", "", 2, "pair"}, {"no link", "", 2, "nolink"},
-        {"wifi connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"}, {"stale", "", 2, "stale"},
+        {"menu, further down", "HRRRRRR", 2, ""}, {"info", "HRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
+        {"no link", "", 2, "nolink"}, {"wifi connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
+        {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
     };
     const int count = int(sizeof(scenes) / sizeof(scenes[0]));
     const int cols = 6, rows = (count + cols - 1) / cols, gap = 6, scale = o.scale;
@@ -223,6 +224,20 @@ int runSheet(const Options& o) {
             w.status.wifiConnecting = true;
         }
         if (mode == "stale") w.status.dataAgeSec = 75;
+        if (mode == "update") w.status.updatePercent = 40;
+        if (mode == "emergency" && w.traffic.count() > 0) {
+            // One of the aircraft in the sample declares an emergency.
+            std::vector<Aircraft> all;
+            for (int k = 0; k < w.traffic.count(); ++k) all.push_back(w.traffic.at(k));
+            size_t which = 0;  // the one nearest to the centre: it is in the picture
+            for (size_t k = 1; k < all.size(); ++k) {
+                if (distanceKm(ui.center(), all[k].pos) < distanceKm(ui.center(), all[which].pos)) which = k;
+            }
+            all[which].emergency = 3;
+            w.traffic.beginSnapshot();
+            for (const Aircraft& a : all) w.traffic.add(a, 0);
+            w.traffic.endSnapshot();
+        }
         const std::string keys = scenes[i].keys;
         // The route arrives after the first selection, before any further key.
         if (mode == "route" && !keys.empty()) {

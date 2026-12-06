@@ -20,16 +20,26 @@ codice del dispositivo.
   conosciuta, altrimenti il **telefono** via Bluetooth.
 - App Android per scegliere i luoghi da osservare, dargli le reti Wi-Fi e
   regolare lo schermo. Con «Segui il telefono» la mappa si sposta con te.
+- Con una **scheda SD** una mappa molto più dettagliata (strade, ferrovie,
+  227 000 centri abitati), il registro degli avvisi e gli aggiornamenti del
+  firmware senza cavo: [docs/scheda-sd.md](docs/scheda-sd.md).
+- Avvisa quando un aereo passa entro 5 km e quando uno dichiara un'emergenza
+  (lo disegna in rosso); con un piccolo altoparlante lo fa anche sentire.
+- Pensato per la batteria: tra un disegno e l'altro il processore dorme e le
+  radio si svegliano solo quando serve. Conti e scelta della batteria in
+  [docs/consumi.md](docs/consumi.md).
 
 ## Stato
 
 | Parte | Stato |
 |---|---|
-| Firmware su scheda (Wi-Fi, mappa, aerei, tratte, menu) | provato sulla scheda vera, guardando lo schermo via USB |
-| Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato sulla scheda vera con un «telefono finto» sul PC |
-| App Android | compila, test automatici verdi, schermate provate sull'emulatore; **da provare con un telefono vero** |
-| Display e tasti fisici | **da collegare**: vedi [hardware/wiring.md](hardware/wiring.md) |
-| Batteria, scheda SD, contenitore | previsti, non ancora fatti |
+| Firmware (Wi-Fi, mappa, aerei, tratte, menu, avvisi) | provato sulla scheda vera |
+| Display, tre tasti, scheda SD | collegati e provati ([hardware/wiring.md](hardware/wiring.md)) |
+| Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato con un telefono Android e con il «telefono finto» sul PC |
+| App Android | compila, test automatici verdi, usata con un telefono vero |
+| Risparmio di energia | attivo; le quote di tempo sono misurate, i milliampere sono una stima da confermare con uno strumento |
+| Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
+| Batteria, contenitore | da fare: [docs/consumi.md](docs/consumi.md) dice quale batteria e come collegarla |
 
 ## Come si usa il dispositivo
 
@@ -41,8 +51,11 @@ codice del dispositivo.
 | Menu | voce precedente / successiva | cambia la voce | esce |
 
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
-Dal menu si cambiano il luogo, la luminosità e il filtro (tutti, solo in volo,
-sopra 6000 m, sotto 3000 m) e si vedono le informazioni sul collegamento.
+Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, solo in volo,
+sopra 6000 m, sotto 3000 m), dopo quanto il display va a riposo, le unità di
+misura, ogni quanto chiedere gli aerei e il volume; *Info* mostra il
+collegamento, la mappa in uso e la scheda SD. Se sulla scheda c'è un firmware
+nuovo compare anche *Aggiorna*.
 
 Il puntino in alto a sinistra dice da dove arrivano i dati: verde Wi-Fi,
 azzurro telefono, arancione nessun collegamento.
@@ -99,7 +112,7 @@ tools/dev/radarctl.py wifi add "nome della rete" "password"
 | `protocol/` | Il protocollo Bluetooth, unico per firmware e app, con i vettori di prova condivisi. |
 | `tools/` | `basemap` costruisce la mappa, `fontgen` il font, `sim` è il simulatore, `dev/radarctl.py` parla con la scheda via USB, `fakephone` fa la parte del telefono dal PC. |
 | `hardware/` | Collegamenti. |
-| `docs/` | [Architettura](docs/architettura.md) e pagina di progetto. |
+| `docs/` | [Architettura](docs/architettura.md), [scheda SD](docs/scheda-sd.md), [consumi e batteria](docs/consumi.md), pagina di progetto. |
 
 ## Sviluppare
 
@@ -120,6 +133,8 @@ tools/dev/radarctl.py shot schermo.png          # fotografia dello schermo
 tools/dev/radarctl.py key r r o                 # preme i tasti: l, r, o (●), h (● tenuto)
 tools/dev/radarctl.py warnings                  # gli ultimi avvisi del firmware, con l'ora
 tools/dev/radarctl.py lcd probe                 # il display risponde? (vedi hardware/wiring.md)
+tools/dev/radarctl.py power                     # quanto dorme il processore, quanto stanno sveglie le radio
+tools/dev/radarctl.py sd put file nome          # manda un file alla scheda SD via Wi-Fi
 tools/dev/radarctl.py help                      # tutti i comandi
 tools/fakephone/fakephone.py --serial /dev/ttyACM0   # il PC fa da telefono via Bluetooth
 ```

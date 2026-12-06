@@ -31,6 +31,8 @@ struct Status {
     bool hasData = false;            // at least one traffic snapshot arrived
     uint32_t dataAgeSec = 0;         // age of the latest snapshot
     uint32_t passkey = 0;            // non-zero while pairing: shown full screen
+    int8_t updatePercent = -1;       // a firmware is being installed: 0..100 (-2: it failed)
+    const char* updateVersion = "";  // a firmware waiting on the card: its version ("" = none)
     bool mapOk = false;
     bool mapOnCard = false;          // the map in use comes from the SD card
     int32_t cardMb = -1;             // size of the SD card; -1 no card, -2 a card that cannot be read
@@ -40,6 +42,8 @@ struct Status {
 };
 
 // Things the interface asks the platform to do.
+enum class Alert : uint8_t { Overhead, Emergency };
+
 class Host {
 public:
     virtual ~Host() = default;
@@ -48,6 +52,9 @@ public:
     virtual void setBacklight(uint8_t percent) { (void)percent; }
     virtual void powerOff() {}
     virtual void settingsChanged() {}                               // persist them
+    virtual void installUpdate() {}                                 // the firmware waiting on the card
+    virtual void soundPreview() {}                                  // the volume changed: let it be heard
+    virtual void alert(Alert kind) { (void)kind; }                  // something worth a sound just appeared
 };
 
 class PlaneSprites;
@@ -73,9 +80,14 @@ public:
     // Call after changing Settings from outside (app, console).
     void invalidate();
 
+    // How long the platform may wait before the next frame when no key is
+    // pressed: until the fastest aircraft can have moved half a pixel.
+    uint32_t framePeriodMs() const;
+
     bool displayOn() const { return !asleep_; }
     Screen screen() const { return screen_; }
     uint32_t selected() const { return sel_; }
+    const char* toastText() const { return toastUntil_ ? toast_ : ""; }  // what the note on screen says
 
 private:
     bool passes(const Aircraft& a) const;
@@ -87,12 +99,15 @@ private:
     void changed(bool viewMoved);
     void toast(const char* text, uint32_t nowMs);
     void menuAction();
+    void lookForAlerts(uint32_t nowMs);
+    bool alertOnce(uint32_t hex, uint32_t nowMs);
 
     void drawMap(Canvas& fb, const Status& st, uint32_t nowMs);
     void drawDetail(Canvas& fb);
     void drawMenu(Canvas& fb, const Status& st);
     void drawInfo(Canvas& fb, const Status& st);
     void drawPairing(Canvas& fb, const Status& st);
+    void drawUpdating(Canvas& fb, const Status& st);
     void drawStatusBar(Canvas& fb, const Status& st);
     void drawBanner(Canvas& fb, const Status& st);
     void refreshBackground();
@@ -105,9 +120,16 @@ private:
 
     Screen screen_ = Screen::Map;
     uint32_t sel_ = 0;
+    // The menu is a list that depends on what is there (a firmware to install).
+    enum class MenuItem : uint8_t { Place, Brightness, Filter, SleepAfter, Units, DataEvery, Sound, Info, Update, PowerOff };
+    int menuItems(MenuItem* out) const;
     int menuIndex_ = 0;
+    int menuTop_ = 0;              // first row shown
+    bool updateWaiting_ = false;
+    char updateVersion_[12] = {};
     bool asleep_ = false;
     bool phoneConnected_ = false;
+    bool updating_ = false;        // a firmware is being installed: the screen says so and the keys wait
     bool havePhonePos_ = false;
     LatLon phonePos_;
     uint32_t lastKeyMs_ = 0;
@@ -115,6 +137,11 @@ private:
     uint32_t lastRouteAskMs_ = 0;  // limits how often a missing route is asked again
     uint32_t toastUntil_ = 0;
     char toast_[24] = {};
+    // Aircraft already announced, so that each is announced once per passage.
+    static constexpr int kAlertMemory = 12;
+    uint32_t alertedHex_[kAlertMemory] = {};
+    uint32_t alertedAtMs_[kAlertMemory] = {};
+    uint32_t alertGeneration_ = 0;  // the snapshot already looked at
 
     std::unique_ptr<Color[]> bgPixels_;
     Canvas bg_;

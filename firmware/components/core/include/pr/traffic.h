@@ -18,9 +18,14 @@ struct Aircraft {
     float trackDeg = 0;      // clockwise from north
     int16_t vrateFpm = 0;    // vertical rate, feet per minute
     uint8_t category = 0;    // ADS-B emitter category, e.g. 0xA3; 0 when unknown
+    uint8_t emergency = 0;   // from the transponder code: 1 = 7500 (hijack), 2 = 7600 (no radio), 3 = 7700 (emergency)
     bool onGround = false;
     bool hasTrack = false;
     float coastSec = 0;      // seconds of dead reckoning since the last report
+
+    // The transponder codes every controller reads as "something is wrong".
+    static uint8_t emergencyOf(const char* squawk);
+    static const char* squawkOf(uint8_t emergency);  // "7700"; "" for none
 
     // Callsign if known, otherwise registration, otherwise the hex address.
     const char* label(char* buf, int cap) const;

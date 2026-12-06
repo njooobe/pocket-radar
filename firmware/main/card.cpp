@@ -15,8 +15,10 @@
 #include "app.h"
 #include "board/board.h"
 #include "esp_log.h"
+#include "esp_rom_crc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "net/net.h"
 
 namespace app {
 
@@ -96,6 +98,125 @@ void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory) {
     sizeBytes = s_map ? s_map->size() : 0;
     reads = s_map ? s_map->fileReads() : 0;
     inMemory = s_map ? s_map->bytesInMemory() : 0;
+}
+
+namespace {
+
+struct FetchJob {
+    FILE* file = nullptr;
+    uint32_t done = 0, total = 0, crc = 0;
+    uint32_t lastPrintMs = 0;
+    bool writeFailed = false;
+};
+
+bool fetchSink(void* ctx, const uint8_t* data, size_t len) {
+    auto* job = static_cast<FetchJob*>(ctx);
+    if (fwrite(data, 1, len, job->file) != len) {
+        job->writeFailed = true;
+        return false;
+    }
+    job->crc = esp_rom_crc32_le(job->crc, data, len);
+    job->done += uint32_t(len);
+    if (nowMs() - job->lastPrintMs >= 1000) {  // a line a second: the computer shows the progress
+        job->lastPrintMs = nowMs();
+        printf("#PROGRESS %u\n", unsigned(job->done));
+        fflush(stdout);
+    }
+    return true;
+}
+
+// Only plain names inside our folder: no path may lead elsewhere on the card.
+bool plainName(const char* name) {
+    if (!name[0] || strlen(name) > 40 || name[0] == '.') return false;
+    for (const char* c = name; *c; ++c) {
+        const bool ok = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '.' ||
+                        *c == '-' || *c == '_';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
+    if (!plainName(name)) {
+        printf("nome non valido: solo lettere, cifre, punto, trattino\n");
+        return false;
+    }
+    if (!net::wifiState().connected) {
+        printf("il Wi-Fi non è collegato: il file arriva da lì\n");
+        return false;
+    }
+    char file[80], part[88];
+    path(file, sizeof file, name);
+    snprintf(part, sizeof part, "%s.part", file);
+
+    // The download goes to a file of its own; the real one is replaced only
+    // when everything arrived and the checksum matches.
+    if (!board::sdUse()) {
+        printf("nessuna scheda montata\n");
+        return false;
+    }
+    char dir[64];
+    path(dir, sizeof dir, "");
+    mkdir(dir, 0777);
+    FetchJob job;
+    job.file = fopen(part, "wb");
+    board::sdDone();
+    if (!job.file) {
+        printf("non riesco a scrivere sulla scheda (protetta? piena?)\n");
+        return false;
+    }
+    setvbuf(job.file, nullptr, _IOFBF, 16 * 1024);
+    const uint32_t t0 = nowMs();
+    bool ok = net::download(url, fetchSink, &job, job.total);
+    if (fclose(job.file) != 0) job.writeFailed = true;
+    if (job.writeFailed) {
+        printf("scrittura sulla scheda fallita dopo %u byte (piena?)\n", unsigned(job.done));
+        ok = false;
+    } else if (!ok) {
+        printf("scaricamento interrotto a %u di %u byte\n", unsigned(job.done), unsigned(job.total));
+    }
+    if (ok && expectedCrcHex && expectedCrcHex[0]) {
+        const uint32_t expected = uint32_t(strtoul(expectedCrcHex, nullptr, 16));
+        if (expected != job.crc) {
+            printf("il file arrivato non è quello spedito (somma %08x, attesa %08x)\n", unsigned(job.crc), unsigned(expected));
+            ok = false;
+        }
+    }
+    if (!ok) {
+        unlink(part);
+        return false;
+    }
+
+    // Swap it in. The map may be the very file being replaced: the interface
+    // waits (it draws under this mutex) while the old file is closed and removed.
+    {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        if (s_map) s_map->close();
+        unlink(file);
+        ok = rename(part, file) == 0;
+        state().cardAction = 1;  // the task that draws looks at the card again
+    }
+    const uint32_t ms = nowMs() - t0;
+    if (ok) {
+        printf("%s: %u byte in %u.%u s (%u KB/s)\n", name, unsigned(job.done), unsigned(ms / 1000), unsigned(ms % 1000 / 100),
+               unsigned(job.done / (ms ? ms : 1)));
+    } else {
+        printf("non riesco a dare al file il suo nome\n");
+    }
+    return ok;
+}
+
+bool cardRemove(const char* name) {
+    if (!plainName(name)) return false;
+    char file[80];
+    path(file, sizeof file, name);
+    std::lock_guard<std::mutex> lock(state().mutex);
+    if (s_map) s_map->close();
+    const bool ok = unlink(file) == 0;
+    state().cardAction = 1;
+    return ok;
 }
 
 void cardList() {

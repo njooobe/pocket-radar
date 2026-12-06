@@ -1,4 +1,5 @@
 // ST7735S driver: just enough to initialise the panel and push whole frames.
+#include <algorithm>
 #include <cstring>
 
 #include "board/board.h"
@@ -28,6 +29,8 @@ constexpr uint8_t SWRESET = 0x01, SLPIN = 0x10, SLPOUT = 0x11, NORON = 0x13, INV
 
 spi_device_handle_t s_spi = nullptr;
 uint8_t* s_tx = nullptr;  // DMA-capable copy of one band, in panel byte order
+uint16_t* s_shown = nullptr;   // what the panel holds, as far as we know
+bool s_shownValid = false;     // false after anything that may have changed it behind displayPush()
 LcdConfig s_cfg;
 LcdProbe s_probe;
 LcdPeek s_peek;
@@ -253,6 +256,7 @@ void applyQuirks() {
 }
 
 void busUp() {
+    s_shownValid = false;  // the bus was taken away: the panel was reset, or talked to by hand
     spi_bus_config_t bus = {};
     bus.sclk_io_num = CONFIG_PR_LCD_PIN_SCK;
     bus.mosi_io_num = CONFIG_PR_LCD_PIN_MOSI;
@@ -423,27 +427,44 @@ const LcdPeek& displayPeekResult() {
 }
 
 void displayApply(const LcdConfig& cfg) {
+    s_shownValid = false;  // orientation or colours change: everything is drawn again
     s_cfg = cfg;
     if (s_spi) applyQuirks();
 }
 
 void displayPush(const uint16_t* frame) {
     if (!s_spi) return;
+    // Most frames differ from the one on the glass in a few rows, or in none:
+    // only the rows from the first changed to the last changed are sent. The
+    // panel keeps its picture by itself, and a silent bus lets the chip sleep.
+    if (!s_shown) s_shown = static_cast<uint16_t*>(heap_caps_malloc(kW * kH * 2, MALLOC_CAP_DEFAULT));
+    int first = 0, last = kH - 1;
+    if (s_shown && s_shownValid) {
+        const size_t rowBytes = kW * 2;
+        while (first < kH && std::memcmp(frame + first * kW, s_shown + first * kW, rowBytes) == 0) ++first;
+        if (first == kH) return;  // nothing changed
+        while (std::memcmp(frame + last * kW, s_shown + last * kW, rowBytes) == 0) --last;
+    }
     const uint8_t x0 = uint8_t(s_cfg.offsetX), y0 = uint8_t(s_cfg.offsetY);
-    for (int row = 0; row < kH; row += kBandRows) {
+    for (int row = first; row <= last; row += kBandRows) {
+        const int rows = std::min(kBandRows, last - row + 1);
         // The panel wants the high byte of each pixel first.
         const uint16_t* src = frame + row * kW;
-        for (size_t i = 0; i < size_t(kW) * kBandRows; ++i) {
+        for (size_t i = 0; i < size_t(kW) * rows; ++i) {
             const uint16_t p = src[i];
             s_tx[2 * i] = uint8_t(p >> 8);
             s_tx[2 * i + 1] = uint8_t(p);
         }
         const uint8_t ca[] = {0, x0, 0, uint8_t(x0 + kW - 1)};
-        const uint8_t ra[] = {0, uint8_t(y0 + row), 0, uint8_t(y0 + row + kBandRows - 1)};
+        const uint8_t ra[] = {0, uint8_t(y0 + row), 0, uint8_t(y0 + row + rows - 1)};
         command(CASET, ca);
         command(RASET, ra);
         command(RAMWR);
-        sendPixels(kBandBytes);
+        sendPixels(size_t(kW) * rows * 2);
+    }
+    if (s_shown) {
+        std::memcpy(s_shown + first * kW, frame + first * kW, size_t(last - first + 1) * kW * 2);
+        s_shownValid = true;
     }
 }
 
@@ -456,6 +477,7 @@ void displaySleep() {
 
 void displayWake() {
     if (!s_spi) return;
+    s_shownValid = false;
     command(SLPOUT);
     delayMs(120);
     command(DISPON);
