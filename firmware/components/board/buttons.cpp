@@ -1,6 +1,7 @@
 // Three keys to ground, debounced on a 10 ms timer.
 #include "board/board.h"
 #include "driver/gpio.h"
+#include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "freertos/queue.h"
 #include "sdkconfig.h"
@@ -104,6 +105,30 @@ bool buttonsRead(Input& out, TickType_t wait) {
 
 void buttonsInject(Input in) {
     if (s_queue) emit(in);
+}
+
+int buttonPin(int index) {
+    return index >= 0 && index < 3 ? int(s_buttons[index].pin) : -1;
+}
+
+bool buttonRawDown(int index) {
+    return index >= 0 && index < 3 && gpio_get_level(s_buttons[index].pin) == 0;
+}
+
+int buttonLineState(int index) {
+    if (index < 0 || index >= 3) return 0;
+    const gpio_num_t pin = s_buttons[index].pin;
+    // A free line follows the weak resistor inside the chip, up or down; a
+    // line that something holds does not. Two milliseconds are too short for
+    // the debouncing to take it for a key.
+    gpio_set_pull_mode(pin, GPIO_PULLDOWN_ONLY);
+    esp_rom_delay_us(2000);
+    const int low = gpio_get_level(pin);
+    gpio_set_pull_mode(pin, GPIO_PULLUP_ONLY);
+    esp_rom_delay_us(2000);
+    const int high = gpio_get_level(pin);
+    if (low == 0 && high == 1) return 0;  // free
+    return high == 0 ? -1 : 1;            // held low (pressed, or shorted to ground) / held high
 }
 
 }  // namespace board

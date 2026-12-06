@@ -59,7 +59,10 @@ menu "Pocket Radar: scheda"
 
     config PR_BTN_PIN_LEFT
         int "Tasto sinistro"
-        default 4
+        default 15
+        help
+            Era il 4, accanto agli altri due: sulla scheda in uso quel pin del
+            connettore non arriva al chip (il comando 'buttons' lo mostra).
     config PR_BTN_PIN_OK
         int "Tasto centrale"
         default 5

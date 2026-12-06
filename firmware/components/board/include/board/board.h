@@ -91,6 +91,10 @@ void buttonsInit();
 bool buttonsRead(Input& out, TickType_t wait);
 // Queues an event as if a key had been pressed (debug console, tests).
 void buttonsInject(Input in);
+// For the wiring check from the console. `index`: 0 left, 1 centre, 2 right.
+int buttonPin(int index);
+bool buttonRawDown(int index);      // the line reads low right now
+int buttonLineState(int index);     // 0 free, -1 held low, +1 held high
 
 // ---- battery ---------------------------------------------------------------
 

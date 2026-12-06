@@ -34,6 +34,7 @@ const char kHelp[] =
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget | off | on       dimentica i telefoni abbinati; spegne o riaccende il Bluetooth\n"
+    "  buttons [secondi]           controlla i fili dei tasti: stato delle linee e pressioni viste\n"
     "  warnings                    gli ultimi avvisi, con l'ora\n"
     "  log <none|error|warn|info|debug>\n"
     "  reset settings              riporta le impostazioni ai valori iniziali\n"
@@ -243,6 +244,36 @@ void cmdLcd(int argc, char** argv) {
            cfg.offsetX, cfg.offsetY, st.testPattern ? " (immagine di prova)" : "");
 }
 
+// Watches the three key lines for a while and counts the presses on each,
+// before any debouncing: tells a dead line from a key that works.
+void cmdButtons(int argc, char** argv) {
+    static const char* const kName[] = {"sinistro", "centrale", "destro"};
+    static const char* const kState[] = {"tenuta bassa (premuto o in corto verso GND)", "libera", "tenuta alta"};
+    for (int i = 0; i < 3; ++i) {
+        printf("tasto %-8s GPIO %-2d linea %s\n", kName[i], board::buttonPin(i), kState[board::buttonLineState(i) + 1]);
+    }
+    int seconds = argc >= 2 ? atoi(argv[1]) : 10;
+    if (seconds < 1) seconds = 1;
+    if (seconds > 60) seconds = 60;
+    printf("premi i tasti: guardo per %d secondi\n", seconds);
+    fflush(stdout);
+    int presses[3] = {};
+    bool down[3] = {};
+    for (int t = 0; t < seconds * 200; ++t) {
+        for (int i = 0; i < 3; ++i) {
+            const bool now = board::buttonRawDown(i);
+            if (now && !down[i]) {
+                ++presses[i];
+                printf("  %s (GPIO %d)\n", kName[i], board::buttonPin(i));
+                fflush(stdout);
+            }
+            down[i] = now;
+        }
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    for (int i = 0; i < 3; ++i) printf("tasto %-8s %d contatti\n", kName[i], presses[i]);
+}
+
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
         printf("uso: set <brightness|timeout|refresh|units|filter> <valore>\n");
@@ -318,6 +349,8 @@ void run(int argc, char** argv) {
     } else if (!strcmp(cmd, "ble") && argc >= 2 && (!strcmp(argv[1], "off") || !strcmp(argv[1], "on"))) {
         blePause(!strcmp(argv[1], "off"));
         printf("ok\n");
+    } else if (!strcmp(cmd, "buttons")) {
+        cmdButtons(argc, argv);
     } else if (!strcmp(cmd, "warnings")) {
         journalPrint();
     } else if (!strcmp(cmd, "log") && argc >= 2) {

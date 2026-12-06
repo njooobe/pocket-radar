@@ -50,11 +50,16 @@ pull-up sono quelle interne: non serve altro.
 
 | Tasto | ESP32-S3 |
 |---|---|
-| ◀ sinistra | GPIO 4 |
+| ◀ sinistra | GPIO 15 |
 | ● centrale | GPIO 5 |
 | ▶ destra | GPIO 6 |
 
 Il tasto centrale sveglia anche il dispositivo dallo spegnimento.
+
+Per controllare i fili: `tools/dev/radarctl.py buttons 20` dice in che stato è
+ogni linea e conta i contatti che vede mentre premi. Il tasto sinistro stava
+sul GPIO 4, accanto agli altri: sulla scheda in uso quel pin del connettore non
+arriva al chip (come uno dei due pin 3V3), quindi è passato al 15.
 
 ## Riservati per dopo
 
