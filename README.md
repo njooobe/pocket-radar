@@ -42,6 +42,7 @@ codice del dispositivo.
 | App Android | compila, test automatici verdi (comprese le schermate, disegnate sul PC), usata con un telefono vero; le sezioni nuove (suono, batteria) **da provare** sul telefono |
 | Risparmio di energia | attivo; le quote di tempo sono misurate, i milliampere sono una stima da confermare con uno strumento |
 | Bluetooth acceso solo quando serve | sul dispositivo provato, anche con il telefono vero; nell'app l'avviso «fa da solo» e *Collega adesso* sono **da provare** sul telefono |
+| Luce del display che si abbassa da sola | il firmware la comanda (provato sulla scheda); l'effetto è **da provare** con il transistor sul GPIO 7: oggi il pin LED è fisso a 3V3 |
 | Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria, contenitore | da fare: [docs/consumi.md](docs/consumi.md) dice quale batteria e come collegarla |
