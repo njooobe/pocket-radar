@@ -764,6 +764,10 @@ void bleSendView() {
     wake(kSendView);
 }
 
+void bleSendConfig() {
+    wake(kSendConfig);
+}
+
 void bleFileState() {
     wake(kSendFileState);
 }

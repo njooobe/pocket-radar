@@ -59,7 +59,8 @@ State& state();
 uint32_t nowMs();
 const char* version();
 
-// Stores the settings a little later, so that a burst of changes costs one write.
+// Stores the settings a little later, so that a burst of changes costs one
+// write, and shows them to the app at once: it must never edit an old copy.
 void settingsTouched();
 // Stores them now if a change is waiting (before a restart). Call with the mutex held.
 void settingsFlush();
@@ -80,6 +81,7 @@ void bleInit();
 bool blePhoneReady();                      // connected, paired and talking our protocol
 uint32_t blePasskey();                     // non-zero while a pairing code must be shown
 void bleSendView();                        // tell the phone what to send
+void bleSendConfig();                      // tell the phone the settings, after a change
 void bleRequestRoute(const char* callsign);
 void bleForgetPhones();
 void blePause(bool paused);                // radio silence, to tell its effect on the Wi-Fi

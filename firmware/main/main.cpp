@@ -240,6 +240,7 @@ const char* version() {
 void settingsTouched() {
     s_settingsDirtyMs = nowMs();
     s_settingsDirty = true;
+    bleSendConfig();
 }
 
 void settingsFlush() {
