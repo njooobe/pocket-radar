@@ -128,6 +128,11 @@ void uiTask(void*) {
             else board::displaySleep();
         }
         if (show) board::displayPush(st.frame);
+        if (st.lcdPeek) {  // only this task writes the flag back, and only the console sets it
+            board::displayPeek(st.frame);  // right after a frame: the panel must hold exactly this
+            std::lock_guard<std::mutex> lock(st.mutex);
+            st.lcdPeek = false;
+        }
     }
 }
 

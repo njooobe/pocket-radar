@@ -32,7 +32,7 @@ const char kHelp[] =
     "  zoom <0..5>\n"
     "  set <brightness|timeout|refresh|units|filter> <valore>\n"
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
-    "  lcd probe | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
+    "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget                  dimentica i telefoni abbinati\n"
     "  log <none|error|warn|info|debug>\n"
     "  reset settings              riporta le impostazioni ai valori iniziali\n"
@@ -82,16 +82,24 @@ void sendScreenshot() {
 // What the panel's controller answered when the firmware last asked.
 void printProbe() {
     const board::LcdProbe p = board::displayProbe();
-    if (p.obeys) {
-        printf("pannello      risponde (id %02X %02X %02X, stato %02X -> %02X)\n", p.id[0], p.id[1], p.id[2],
-               p.powerBefore, p.powerAfter);
-    } else if (p.answers) {
-        printf("pannello      risponde ma non esegue i comandi (stato %02X -> %02X): controlla CS, A0, RESET\n",
-               p.powerBefore, p.powerAfter);
-    } else {
+    if (!p.answers) {
         printf("pannello      NON risponde (letto %02X e %02X): controlla VCC, GND, CS, SCK, SDA\n", p.idleHigh,
                p.idleLow);
+        return;
     }
+    if (!p.obeys) {
+        printf("pannello      risponde ma non esegue i comandi (stato %02X -> %02X): controlla CS, A0, RESET\n",
+               p.powerBefore, p.powerAfter);
+        return;
+    }
+    printf("pannello      risponde (id %02X %02X %02X, stato %02X -> %02X)\n", p.id[0], p.id[1], p.id[2],
+           p.powerBefore, p.powerAfter);
+    if (p.dataLine) printf("  linea A0    ok\n");
+    else printf("  linea A0    NON funziona (letto %02X invece di 48): controlla il filo A0\n", p.dataEcho);
+    if (p.spiOk) printf("  via SPI     ok (stato %02X, orientamento %02X, formato %02X)\n", p.spiPower, p.spiMadctl,
+                        p.spiColmod);
+    else printf("  via SPI     l'inizializzazione NON arriva (stato %02X, orientamento %02X, formato %02X)\n",
+                p.spiPower, p.spiMadctl, p.spiColmod);
 }
 
 void printStatus() {
@@ -184,6 +192,27 @@ void cmdLcd(int argc, char** argv) {
             if (!st.lcdReinit) break;
         }
         printProbe();
+        return;
+    }
+    if (!strcmp(sub, "peek")) {
+        // The panel as it is now, without resetting it.
+        {
+            std::lock_guard<std::mutex> lock(st.mutex);
+            st.lcdPeek = true;
+        }
+        for (int i = 0; i < 40; ++i) {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            std::lock_guard<std::mutex> lock(st.mutex);
+            if (!st.lcdPeek) break;
+        }
+        const board::LcdPeek k = board::displayPeekResult();
+        printf("stato %02X (9C = sveglio e acceso), orientamento %02X, formato %02X\n", k.power, k.madctl, k.colmod);
+        for (int i = 0; i < board::LcdPeek::kPixels; ++i) {
+            const uint16_t c = k.sent[i];
+            printf("pixel %3d,%3d  inviato %02X %02X %02X  nel pannello %02X | %02X %02X %02X %02X\n", k.x[i], k.y[i],
+                   (c >> 8) & 0xF8, (c >> 3) & 0xFC, (c << 3) & 0xF8, k.raw[i][0], k.raw[i][1], k.raw[i][2],
+                   k.raw[i][3], k.raw[i][4]);
+        }
         return;
     }
     std::lock_guard<std::mutex> lock(st.mutex);

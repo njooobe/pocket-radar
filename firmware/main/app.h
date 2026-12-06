@@ -35,6 +35,7 @@ struct State {
     board::LcdConfig lcd;                         // panel adjustments in use
     bool lcdChanged = false;                      // the display task must apply `lcd`
     bool lcdReinit = false;                       // ... or reset the panel and ask it again
+    bool lcdPeek = false;                         // ... or read its state and a few pixels back
 };
 
 State& state();

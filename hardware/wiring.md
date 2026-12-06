@@ -88,6 +88,15 @@ tools/dev/radarctl.py lcd probe
 | `risponde (id 7C 89 F0, stato 08 -> 98)` | il controller è alimentato, collegato e ubbidisce | se lo schermo è buio manca solo la luce: il filo **LED → 3V3** |
 | `risponde ma non esegue i comandi` | sente la linea dati ma non i comandi | CS, A0, RESET |
 | `NON risponde` | il controller non è raggiunto | VCC, GND, CS, SCK, SDA |
+| `linea A0  NON funziona` | i parametri dei comandi non passano | il filo A0 |
+| `via SPI  l'inizializzazione NON arriva` | a piena velocità i dati si rovinano | fili più corti, o frequenza SPI più bassa |
+
+Se tutto risulta a posto ma l'immagine è sbagliata, `lcd peek` rilegge dalla
+memoria del pannello alcuni pixel dell'immagine di prova e li mette accanto a
+quelli inviati. Se coincidono (rosso `F8 00 00`, verde `00 FC 00`, blu
+`00 00 F8`; la risposta arriva spostata di un bit) i dati sono giusti e il
+difetto è elettrico: un'immagine **sbiadita, quasi bianca** è il segno di
+un'alimentazione insufficiente sul pin VCC.
 
 Per la retroilluminazione: illumina lo schermo di lato con una torcia; se si
 intravede l'immagine, il pannello funziona e manca solo la tensione sul pin

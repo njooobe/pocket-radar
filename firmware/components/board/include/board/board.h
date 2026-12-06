@@ -32,6 +32,15 @@ struct LcdProbe {
     uint8_t powerAfter = 0;   // and after the wake-up command (98 expected)
     uint8_t idleHigh = 0;     // the same byte read with the line pulled up...
     uint8_t idleLow = 0;      // ...and down: they differ when nobody drives it
+    // The A0 line tells commands from their parameters. Tested by writing an
+    // unusual orientation byte and reading it back.
+    bool dataLine = false;
+    uint8_t dataEcho = 0;     // what came back (48 expected)
+    // After the initialisation sent through the SPI driver, at full speed:
+    bool spiOk = false;       // the panel holds what was written
+    uint8_t spiPower = 0;     // power mode (9C expected: awake, display on)
+    uint8_t spiMadctl = 0;    // orientation byte
+    uint8_t spiColmod = 0;    // pixel format (05 expected)
 };
 
 LcdConfig lcdDefaults();          // from menuconfig
@@ -41,6 +50,19 @@ void displayInit(const LcdConfig& cfg);
 void displayReinit();
 const LcdProbe& displayProbe();   // from the latest displayInit or displayReinit
 void displayApply(const LcdConfig& cfg);  // change the quirks at runtime
+
+// The panel as it is right now, read without resetting it: its state and a
+// few pixels taken back from its own memory. When these match what was sent
+// and the glass still shows something else, the fault is not in the data.
+struct LcdPeek {
+    static constexpr int kPixels = 5;
+    uint8_t power = 0, madctl = 0, colmod = 0;
+    uint8_t x[kPixels] = {}, y[kPixels] = {};
+    uint16_t sent[kPixels] = {};     // the pixel in the frame, RGB565
+    uint8_t raw[kPixels][5] = {};    // what the panel returned: a filler byte, then red, green, blue
+};
+void displayPeek(const uint16_t* frame);  // only from the task that draws
+const LcdPeek& displayPeekResult();
 // Sends a full 128x160 RGB565 frame (native byte order).
 void displayPush(const uint16_t* frame);
 void displaySleep();              // panel off, lowest consumption
