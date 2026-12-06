@@ -44,8 +44,12 @@ const ble_uuid128_t kTxUuid = PR_UUID(0x03);
 
 constexpr uint16_t kNoConn = BLE_HS_CONN_HANDLE_NONE;
 // Work for the sender task.
-constexpr uint32_t kSendStatus = 1, kSendView = 2, kSendConfig = 4, kSendRoutes = 8;
-void setLinkPace(uint16_t conn, bool busy);
+constexpr uint32_t kSendStatus = 1, kSendView = 2, kSendConfig = 4, kSendRoutes = 8, kSendFileState = 16,
+                   kSendCardInfo = 32;
+// How quick the link should be (see setLinkPace).
+enum class Pace : uint8_t { Idle, Traffic, Files };
+void setLinkPace(uint16_t conn, Pace pace);
+Pace wantedPace();
 volatile uint16_t s_idlePaceMs = CONFIG_PR_BLE_IDLE_PACE_MS;  // how often the phone is heard when it only stands by
 
 uint8_t s_ownAddrType;
@@ -222,9 +226,24 @@ void applyRest() {
     }
 }
 
+void sendFileState() {
+    proto::FileStateMsg s;
+    if (!cardFileReport(s)) return;  // a file is being prepared: the phone waits for this answer
+    uint8_t buf[proto::kFileStateSize];
+    sendMessage(buf, proto::encodeFileState(s, buf));
+}
+
+void sendCardInfo() {
+    proto::CardInfoMsg c;
+    cardInfoGet(c);
+    uint8_t buf[proto::kCardInfoBase + proto::kCardFilesMax * proto::kCardFileSize];
+    sendMessage(buf, proto::encodeCardInfo(c, buf));
+}
+
 void senderTask(void*) {
     uint32_t lastStatusMs = 0;
     bool lastDisplayOn = true;
+    Pace pace = Pace::Idle;
     for (;;) {
         uint32_t what = 0;
         xTaskNotifyWait(0, UINT32_MAX, &what, pdMS_TO_TICKS(1000));
@@ -275,10 +294,16 @@ void senderTask(void*) {
             lastStatusMs = nowMs();
         }
         if (what & kSendConfig) sendConfig();
-        if (what & kSendView) {
-            sendView();
-            // The view says whether the phone has to deliver the aircraft: pace the link to match.
-            setLinkPace(s_conn, sourcesWantPhoneTraffic());
+        if (what & kSendView) sendView();
+        if (what & kSendFileState) sendFileState();
+        if (what & kSendCardInfo) sendCardInfo();
+        // The view says whether the phone has to deliver the aircraft, and a file
+        // on its way wants the link as quick as it gets: pace it to match. Asked
+        // again with every view, in case the phone did not agree the first time.
+        const Pace wanted = wantedPace();
+        if (wanted != pace || (what & kSendView)) {
+            pace = wanted;
+            setLinkPace(s_conn, pace);
         }
         char callsign[9];
         while (xQueueReceive(s_routeQueue, callsign, 0) == pdTRUE) {
@@ -339,7 +364,8 @@ void logLinkTiming(uint16_t conn) {
 // 30 ms Android picks by itself. While the phone delivers the aircraft the
 // link stays fairly quick (75-100 ms). While it has nothing to deliver we ask for a
 // quarter of a second: the radio wakes four times a second, and whatever the
-// phone sends waits a quarter of a second at most.
+// phone sends waits a quarter of a second at most. While it sends a file for
+// the card, for a few minutes, as quick as the phone allows (7.5-15 ms).
 //
 //
 // A slow link has fewer chances of being heard before it is given up for lost:
@@ -351,24 +377,43 @@ void logLinkTiming(uint16_t conn) {
 // (Asking for the right to skip events instead - "peripheral latency" - looked
 // better on paper and lost the link five seconds after every request, with
 // this controller and an Android 17 phone. Do not bring it back untested.)
-void setLinkPace(uint16_t conn, bool busy) {
+void setLinkPace(uint16_t conn, Pace pace) {
     ble_gap_conn_desc desc;
     if (ble_gap_conn_find(conn, &desc) != 0) return;
     ble_gap_upd_params params = {};
     const uint16_t idle = s_idlePaceMs * 4 / 5;  // in units of 1.25 ms
-    // Busy: 75-100 ms. A snapshot of thirty aircraft is six packets, which fit
-    // in one or two turns; at 30-50 ms the radio woke twice as often for nothing
-    // (measured: 20 wake-ups a second, 16% of the time awake).
-    params.itvl_min = busy ? 60 : idle;
-    params.itvl_max = busy ? 80 : uint16_t(idle + idle / 6);
+    // Traffic: 75-100 ms. A snapshot of thirty aircraft is six packets, which
+    // fit in one or two turns; at 30-50 ms the radio woke twice as often for
+    // nothing (measured: 20 wake-ups a second, 16% of the time awake).
+    switch (pace) {
+        case Pace::Files:
+            params.itvl_min = 6;
+            params.itvl_max = 12;
+            params.supervision_timeout = 400;  // 4 s, in units of 10 ms
+            break;
+        case Pace::Traffic:
+            params.itvl_min = 60;
+            params.itvl_max = 80;
+            params.supervision_timeout = 600;
+            break;
+        case Pace::Idle:
+            params.itvl_min = idle;
+            params.itvl_max = uint16_t(idle + idle / 6);
+            params.supervision_timeout = 2000;
+            break;
+    }
     params.latency = 0;
-    params.supervision_timeout = busy ? 600 : 2000;  // 6 s / 20 s, in units of 10 ms
     if (desc.conn_itvl >= params.itvl_min && desc.conn_itvl <= params.itvl_max && desc.conn_latency == params.latency &&
         desc.supervision_timeout == params.supervision_timeout) {
         return;
     }
     const int rc = ble_gap_update_params(conn, &params);
-    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "could not ask for a %s link (%d)", busy ? "quicker" : "slower", rc);
+    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "could not ask for another pace of the link (%d)", rc);
+}
+
+Pace wantedPace() {
+    if (cardFilesReceiving()) return Pace::Files;
+    return sourcesWantPhoneTraffic() ? Pace::Traffic : Pace::Idle;
 }
 
 void handleTraffic(const uint8_t* msg, size_t len) {
@@ -448,6 +493,23 @@ void handleMessage(const uint8_t* msg, size_t len) {
         case proto::Msg::ConfigGet:
             wake(kSendConfig);
             break;
+        case proto::Msg::FileBegin: {
+            proto::FileBeginMsg f;
+            if (proto::decodeFileBegin(msg, len, f)) cardFileBegin(f);
+            break;
+        }
+        case proto::Msg::FileData: {
+            uint32_t offset;
+            const uint8_t* data;
+            size_t n;
+            if (proto::decodeFileData(msg, len, offset, data, n)) cardFileData(offset, data, n);
+            break;
+        }
+        case proto::Msg::CardAsk: {
+            proto::CardAskMsg a;
+            if (proto::decodeCardAsk(msg, len, a)) cardAsk(a);
+            break;
+        }
         default:
             break;  // unknown: a newer app talking to an older device
     }
@@ -699,6 +761,14 @@ uint32_t blePasskey() {
 
 void bleSendView() {
     wake(kSendView);
+}
+
+void bleFileState() {
+    wake(kSendFileState);
+}
+
+void bleCardInfo() {
+    wake(kSendCardInfo);
 }
 
 void bleRequestRoute(const char* callsign) {

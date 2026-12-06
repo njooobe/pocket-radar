@@ -130,6 +130,31 @@ Il dispositivo le applica, le salva e risponde con Config.
 Va inviata quando View chiede di seguire il telefono: subito, poi a ogni
 spostamento apprezzabile.
 
+**`0x07` FileBegin** — annuncia un file per la scheda SD (vedi «File per la
+scheda» più avanti).
+
+| Offset | Tipo | Contenuto |
+|---|---|---|
+| 1 | 16 | nome del file nella cartella del dispositivo |
+| 17 | u32 | dimensione in byte |
+| 21 | u32 | CRC-32 di tutto il file, quello di zlib |
+
+**`0x08` FileData** — un pezzo del file annunciato.
+
+| Offset | Tipo | Contenuto |
+|---|---|---|
+| 1 | u32 | posizione del primo byte nel file |
+| 5 | … | i byte del file, fino alla fine del messaggio |
+
+**`0x09` CardAsk** — una richiesta sulla scheda.
+
+| Offset | Tipo | Contenuto |
+|---|---|---|
+| 1 | u8 | 0 = com'è la scheda (risponde CardInfo), 1 = interrompi il file in arrivo e butta via quanto ricevuto, 2 = cancella il file `nome`, 3 = formatta la scheda, 4 = smettila di usare (si può togliere), 5 = cerca di nuovo la scheda, 6 = installa il firmware che è sulla scheda (il dispositivo poi si riavvia) |
+| 2 | 16 | nome del file, solo per 2 |
+
+Dopo 2, 3, 4 e 5 il dispositivo manda CardInfo quando ha finito.
+
 ### Dal dispositivo al telefono
 
 **`0x81` Status**
@@ -160,6 +185,28 @@ Wi-Fi e il telefono non deve inviare Traffic.
 **`0x84` Config** — dal byte 1 in poi, tutte le impostazioni in formato TLV,
 seguite dai nomi delle reti Wi-Fi salvate (le password non escono mai).
 
+**`0x85` FileState** — come sta andando il file annunciato con FileBegin.
+
+| Offset | Tipo | Contenuto |
+|---|---|---|
+| 1 | 16 | nome del file |
+| 17 | u32 | dimensione |
+| 21 | u32 | il prossimo byte che il dispositivo aspetta |
+| 25 | u32 | byte già scritti sulla scheda |
+| 29 | u32 | finestra: il telefono può mandare fino a «scritti + finestra» |
+| 33 | u8 | 0 = ricevo, 1 = manca un pezzo: riprendi dal prossimo byte, 2 = fatto: il file è completo, controllato e al suo posto, 3 = il file arrivato non ha la somma annunciata (buttato), 4 = nessuna scheda, 5 = scheda piena, 6 = errore di scrittura, 7 = nome non valido, 8 = annullato, 9 = scheda occupata (un firmware in installazione, una formattazione), 10 = nessun file in arrivo |
+
+**`0x86` CardInfo** — la scheda SD.
+
+| Offset | Tipo | Contenuto |
+|---|---|---|
+| 1 | u8 | 0 = assente, 1 = c'è ma non è FAT32 (si può formattare), 2 = pronta, 3 = smontata su richiesta |
+| 2 | u32 | dimensione in MB (0 se non pronta) |
+| 6 | u32 | spazio libero in MB, `0xFFFFFFFF` = non noto |
+| 10 | 16 | versione del firmware che aspetta sulla scheda, vuoto se nessuno |
+| 26 | u8 | quanti file seguono (al massimo 10) |
+| 27 | 20 × n | file della cartella: nome (16), dimensione (u32) |
+
 ## Impostazioni (TLV)
 
 Ogni voce è `etichetta (u8)`, `lunghezza (u8)`, `valore`. Le etichette
@@ -189,6 +236,37 @@ nella memoria del dispositivo.
 
 L'ordine conta: per sostituire i luoghi si invia 8, poi un 9 per ogni luogo,
 poi 7. Si possono salvare al massimo 6 luoghi e 5 reti.
+
+## File per la scheda
+
+Il telefono può scrivere un file nella cartella `pocket-radar/` della scheda:
+la mappa dettagliata, un firmware nuovo. I nomi hanno da 1 a 16 caratteri tra
+lettere, cifre, punto, trattino e trattino basso, e non cominciano con un punto:
+nessun nome porta fuori dalla cartella.
+
+1. Il telefono manda **FileBegin** e aspetta la risposta.
+2. Il dispositivo prepara il file e risponde **FileState** «ricevo», con il
+   prossimo byte che aspetta (0 per un file nuovo) e la finestra.
+3. Il telefono manda **FileData** dal byte indicato in poi, senza mai superare
+   «scritti + finestra». Conviene un FileData per pacchetto: MTU − 9 byte di
+   file per pezzo.
+4. Ogni volta che scrive un blocco sulla scheda il dispositivo manda FileState
+   con i byte scritti: la finestra avanza.
+5. Se arriva un pezzo che non segue l'ultimo ricevuto (uno si è perso), il
+   dispositivo scarta quelli che seguono e manda **una volta** FileState
+   «riprendi»: il telefono torna al prossimo byte indicato. I pezzi già
+   ricevuti che arrivano di nuovo vengono ignorati.
+6. Quando ha tutto il file, il dispositivo controlla il CRC-32 e solo allora gli
+   dà il suo nome, sostituendo quello che c'era: FileState «fatto». Un file
+   interrotto o sbagliato non tocca quello vecchio.
+
+Se il collegamento cade, il telefono riannuncia lo stesso file (stesso nome,
+dimensione e somma) e riparte dal byte che il dispositivo indica. Un file
+diverso annunciato al suo posto lo sostituisce. Se il telefono non riceve
+FileState per qualche secondo, riannuncia il file: il dispositivo risponde
+dicendo dove è arrivato. Se il dispositivo si è riavviato risponde «nessun file
+in arrivo» e il file ricomincia da capo; i pezzi rimasti a metà sulla scheda
+vengono tolti all'accensione.
 
 ## Quando il Bluetooth riposa
 

@@ -4,12 +4,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "pr/adsb_json.h"
 #include "pr/basemap.h"
 #include "pr/canvas.h"
+#include "pr/file_receiver.h"
 #include "pr/format.h"
 #include "pr/geo.h"
 #include "pr/phone_link.h"
@@ -495,6 +498,376 @@ static void testProtocol() {
     LatLon p;
     CHECK(proto::decodeLocation(buf, proto::encodeLocation({41.9, 12.5}, buf), p));
     CHECK_NEAR(p.lat, 41.9, 1e-5);
+}
+
+// ---------------------------------------------------------- file messages ----
+
+static void testFileMessages() {
+    // The checksum is zlib's: the standard check value, and the same result in pieces.
+    const uint8_t digits[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    CHECK(proto::crc32(0, digits, sizeof digits) == 0xCBF43926u);
+    CHECK(proto::crc32(proto::crc32(0, digits, 4), digits + 4, 5) == 0xCBF43926u);
+    CHECK(proto::crc32(0, digits, 0) == 0);
+
+    CHECK(proto::plainFileName("basemap.prmap") && proto::plainFileName("firmware.bin"));
+    CHECK(proto::plainFileName("a-b_c.1234567890") && !proto::plainFileName("a-b_c.12345678901"));  // 16 at most
+    CHECK(!proto::plainFileName("") && !proto::plainFileName(".hidden") && !proto::plainFileName("../log.txt"));
+    CHECK(!proto::plainFileName("a/b") && !proto::plainFileName("a b") && !proto::plainFileName("caff\xc3\xa8"));
+
+    uint8_t buf[proto::kCardInfoBase + proto::kCardFilesMax * proto::kCardFileSize];
+    proto::FileBeginMsg fb, fb2;
+    std::strcpy(fb.name, "basemap.prmap");
+    fb.size = 21659900;
+    fb.crc = 0xDEADBEEF;
+    CHECK(proto::encodeFileBegin(fb, buf) == proto::kFileBeginSize);
+    CHECK(proto::decodeFileBegin(buf, proto::kFileBeginSize, fb2));
+    CHECK(!std::strcmp(fb2.name, "basemap.prmap") && fb2.size == 21659900 && fb2.crc == 0xDEADBEEF);
+    CHECK(!proto::decodeFileBegin(buf, proto::kFileBeginSize - 1, fb2));
+
+    CHECK(proto::encodeFileDataHeader(123456, buf) == proto::kFileDataHeader);
+    buf[5] = 7;
+    buf[6] = 8;
+    uint32_t offset = 0;
+    const uint8_t* data = nullptr;
+    size_t dataLen = 0;
+    CHECK(proto::decodeFileData(buf, 7, offset, data, dataLen) && offset == 123456 && dataLen == 2 && data[1] == 8);
+    CHECK(proto::decodeFileData(buf, 5, offset, data, dataLen) && dataLen == 0);
+    CHECK(!proto::decodeFileData(buf, 4, offset, data, dataLen));
+
+    proto::CardAskMsg ask, ask2;
+    ask.action = proto::CardAction::Delete;
+    std::strcpy(ask.name, "log.old");
+    CHECK(proto::encodeCardAsk(ask, buf) == proto::kCardAskSize);
+    CHECK(proto::decodeCardAsk(buf, proto::kCardAskSize, ask2));
+    CHECK(ask2.action == proto::CardAction::Delete && !std::strcmp(ask2.name, "log.old"));
+    CHECK(proto::decodeCardAsk(buf, 2, ask2) && ask2.name[0] == 0);  // an action without a name is enough
+
+    proto::FileStateMsg fs, fs2;
+    std::strcpy(fs.name, "firmware.bin");
+    fs.size = 1500000;
+    fs.next = 70000;
+    fs.written = 65536;
+    fs.window = 65536;
+    fs.status = proto::FileStatus::Resend;
+    CHECK(proto::encodeFileState(fs, buf) == proto::kFileStateSize);
+    CHECK(proto::decodeFileState(buf, proto::kFileStateSize, fs2));
+    CHECK(!std::strcmp(fs2.name, "firmware.bin") && fs2.size == 1500000 && fs2.next == 70000);
+    CHECK(fs2.written == 65536 && fs2.window == 65536 && fs2.status == proto::FileStatus::Resend);
+
+    proto::CardInfoMsg ci, ci2;
+    ci.state = proto::CardState::Ready;
+    ci.sizeMb = 3780;
+    ci.freeMb = 3749;
+    std::strcpy(ci.firmware, "0.9.1");
+    ci.fileCount = 3;
+    std::strcpy(ci.files[0].name, "basemap.prmap");
+    ci.files[0].size = 21659900;
+    std::strcpy(ci.files[1].name, "log.txt");
+    ci.files[1].size = 109000;
+    std::strcpy(ci.files[2].name, "a-b_c.1234567890");  // a name that fills its field
+    ci.files[2].size = 1;
+    const size_t n = proto::encodeCardInfo(ci, buf);
+    CHECK(n == proto::kCardInfoBase + 3 * proto::kCardFileSize);
+    CHECK(proto::decodeCardInfo(buf, n, ci2));
+    CHECK(ci2.state == proto::CardState::Ready && ci2.sizeMb == 3780 && ci2.freeMb == 3749);
+    CHECK(!std::strcmp(ci2.firmware, "0.9.1") && ci2.fileCount == 3);
+    CHECK(!std::strcmp(ci2.files[0].name, "basemap.prmap") && ci2.files[0].size == 21659900);
+    CHECK(!std::strcmp(ci2.files[2].name, "a-b_c.1234567890") && ci2.files[2].size == 1);
+    // A message cut short lists only the files it holds whole.
+    CHECK(proto::decodeCardInfo(buf, n - 1, ci2) && ci2.fileCount == 2);
+    CHECK(!proto::decodeCardInfo(buf, proto::kCardInfoBase - 1, ci2));
+    ci.fileCount = 40;  // more than fit: the first kCardFilesMax
+    CHECK(proto::encodeCardInfo(ci, buf) == sizeof buf);
+}
+
+// ----------------------------------------------------------- file receiver ----
+
+// The device's folder on the card, in memory.
+struct MemStore : FileStore {
+    std::map<std::string, std::vector<uint8_t>> files;
+    std::string openName;
+    bool present = true;
+    uint64_t free = UINT64_MAX;
+    int appendsBeforeFailure = -1;  // -1: they never fail
+    int creates = 0;
+    std::function<void()> onCreate, onReplace;  // to step in while the receiver works
+
+    bool ready() override { return present; }
+    uint64_t freeBytes() override { return free; }
+    int64_t sizeOf(const char* name) override {
+        const auto it = files.find(name);
+        return it == files.end() ? -1 : int64_t(it->second.size());
+    }
+    bool create(const char* name) override {
+        ++creates;
+        if (onCreate) onCreate();
+        if (!present) return false;
+        files[name].clear();
+        openName = name;
+        return true;
+    }
+    bool append(const uint8_t* data, uint32_t len) override {
+        if (appendsBeforeFailure == 0 || openName.empty()) return false;
+        if (appendsBeforeFailure > 0) --appendsBeforeFailure;
+        auto& f = files[openName];
+        f.insert(f.end(), data, data + len);
+        return true;
+    }
+    bool close() override {
+        openName.clear();
+        return true;
+    }
+    bool replace(const char* from, const char* to) override {
+        if (onReplace) onReplace();
+        const auto it = files.find(from);
+        if (it == files.end()) return false;
+        std::vector<uint8_t> bytes = std::move(it->second);
+        files.erase(it);
+        files[to] = std::move(bytes);
+        return true;
+    }
+    void remove(const char* name) override { files.erase(name); }
+};
+
+// The work the writer task does when woken: everything there is.
+static int workAll(FileReceiver& rx, FileStore& store, int* tells = nullptr) {
+    int steps = 0;
+    bool tell = false;
+    while (rx.work(store, tell)) {
+        ++steps;
+        if (tell && tells) ++*tells;
+    }
+    return steps;
+}
+
+static std::vector<uint8_t> someFile(size_t size) {
+    std::vector<uint8_t> f(size);
+    uint32_t x = 12345;
+    for (auto& b : f) b = uint8_t((x = x * 1103515245u + 12345u) >> 16);
+    return f;
+}
+
+// The phone's side, as the app does it: pieces of `piece` bytes from `next`,
+// never past `written + window`; back to `next` when told so. `lose` decides
+// which pieces never arrive (by their number since the start).
+static proto::FileStatus sendAll(FileReceiver& rx, MemStore& store, const char* name, const std::vector<uint8_t>& file,
+                                 uint32_t piece, const std::function<bool(int)>& lose, int* resends = nullptr) {
+    const uint32_t size = uint32_t(file.size());
+    rx.begin(name, size, proto::crc32(0, file.data(), file.size()));
+    workAll(rx, store);
+    proto::FileStateMsg st;
+    if (!rx.report(st) || st.status != proto::FileStatus::Receiving) return st.status;
+    uint32_t sent = st.next, written = st.written, window = st.window;
+    int count = 0;
+    for (int rounds = 0; rounds < 100000; ++rounds) {
+        bool tell = false;
+        while (sent < size && sent < written + window) {
+            const uint32_t len = std::min(piece, std::min(size - sent, written + window - sent));
+            const bool lost = lose(count++);
+            if (!lost) {
+                const FileReceiver::Next n = rx.data(sent, file.data() + sent, len);
+                tell |= n.tellPhone;
+                if (n.wakeWriter) {
+                    int tells = 0;
+                    workAll(rx, store, &tells);
+                    tell |= tells > 0;
+                }
+            }
+            sent += len;
+        }
+        int tells = 0;
+        workAll(rx, store, &tells);  // the writer catches up
+        if (!(tell || tells)) return proto::FileStatus::Unknown;  // the phone would wait for ever
+        if (!rx.report(st)) continue;
+        written = st.written;
+        if (st.status == proto::FileStatus::Resend) {
+            sent = st.next;
+            if (resends) ++*resends;
+        } else if (st.status != proto::FileStatus::Receiving) {
+            return st.status;
+        }
+    }
+    return proto::FileStatus::Unknown;
+}
+
+static void testFileReceiver() {
+    using proto::FileStatus;
+    constexpr uint32_t kCap = 2 * FileReceiver::kBlock;
+    static uint8_t buffer[kCap];
+    const std::vector<uint8_t> file = someFile(100000);  // six blocks and a bit
+    const uint32_t crc = proto::crc32(0, file.data(), file.size());
+    proto::FileStateMsg st;
+
+    {   // In order, and in pieces that cross the end of the buffer.
+        FileReceiver rx(buffer, kCap);
+        MemStore store;
+        CHECK(rx.idle() && rx.report(st) && st.status == FileStatus::Unknown);
+        CHECK(sendAll(rx, store, "basemap.prmap", file, 238, [](int) { return false; }) == FileStatus::Done);
+        CHECK(store.files.count("basemap.prmap") && store.files["basemap.prmap"] == file);
+        CHECK(!store.files.count("basemap.prmap.part") && rx.idle());
+        CHECK(rx.report(st) && st.written == 100000 && st.next == 100000 && st.window == kCap);
+        CHECK(!rx.progress().receiving && rx.progress().written == 100000 && rx.progress().status == FileStatus::Done);
+    }
+    {   // Lost pieces: the phone is told once per gap, goes back, and the file is whole.
+        FileReceiver rx(buffer, kCap);
+        MemStore store;
+        int resends = 0;
+        std::vector<bool> lostOnce(1000, false);
+        const auto lose = [&lostOnce](int i) { return (i % 37 == 5 || i % 101 == 0) && i < 1000 && !lostOnce[i] && (lostOnce[i] = true); };
+        CHECK(sendAll(rx, store, "map.prmap", file, 200, lose, &resends) == FileStatus::Done);
+        CHECK(store.files["map.prmap"] == file && resends >= 5);
+    }
+    {   // Pieces of the most awkward size: a whole block, and one byte.
+        FileReceiver rx(buffer, kCap);
+        MemStore store;
+        CHECK(sendAll(rx, store, "a.bin", file, FileReceiver::kBlock, [](int) { return false; }) == FileStatus::Done);
+        CHECK(sendAll(rx, store, "b.bin", someFile(3000), 1, [](int) { return false; }) == FileStatus::Done);
+        CHECK(store.files["a.bin"] == file && store.files["b.bin"] == someFile(3000));
+    }
+    {   // An empty file, and the same file announced again once whole: nothing travels twice.
+        FileReceiver rx(buffer, kCap);
+        MemStore store;
+        CHECK(sendAll(rx, store, "empty", {}, 238, [](int) { return false; }) == FileStatus::Done);
+        CHECK(store.files.count("empty") && store.files["empty"].empty());
+        CHECK(sendAll(rx, store, "x.bin", file, 238, [](int) { return false; }) == FileStatus::Done);
+        const int creates = store.creates;
+        rx.begin("x.bin", 100000, crc);
+        workAll(rx, store);
+        CHECK(rx.report(st) && st.status == FileStatus::Done && st.written == 100000 && store.creates == creates);
+        store.files.erase("x.bin");  // removed meanwhile (by hand, a format): it travels again
+        rx.begin("x.bin", 100000, crc);
+        workAll(rx, store);
+        CHECK(rx.report(st) && st.status == FileStatus::Receiving && st.next == 0 && store.creates == creates + 1);
+    }
+
+    // Step by step, as the device lives it.
+    FileReceiver rx(buffer, kCap);
+    MemStore store;
+    FileReceiver::Next n = rx.begin("basemap.prmap", 100000, crc);
+    CHECK(n.wakeWriter && !n.tellPhone && !rx.report(st));  // nothing to say until the file is ready
+    CHECK(!rx.data(0, file.data(), 238).tellPhone);           // too early: dropped without a word
+    bool tell = false;
+    CHECK(rx.work(store, tell) && tell && store.files.count("basemap.prmap.part"));
+    CHECK(!rx.work(store, tell));
+    CHECK(rx.report(st) && st.status == FileStatus::Receiving && st.next == 0 && st.written == 0);
+    CHECK(!rx.idle() && rx.progress().receiving && !std::strcmp(rx.progress().name, "basemap.prmap"));
+    CHECK(rx.progress().status == FileStatus::Receiving);
+    n = rx.data(0, file.data(), 1000);
+    CHECK(!n.tellPhone && !n.wakeWriter);
+    CHECK(!rx.data(0, file.data(), 1000).tellPhone);            // sent twice: ignored
+    n = rx.data(500, file.data() + 500, 1500);                  // half old, half new: the new half is taken
+    CHECK(!n.tellPhone && rx.report(st) && st.next == 2000);
+    n = rx.data(3000, file.data() + 3000, 100);                 // 2000-2999 never came
+    CHECK(n.tellPhone && rx.report(st) && st.status == FileStatus::Resend && st.next == 2000);
+    CHECK(!rx.data(3100, file.data() + 3100, 100).tellPhone);   // the phone already knows
+    CHECK(rx.report(st) && st.status == FileStatus::Receiving); // told once
+    n = rx.data(2000, file.data() + 2000, FileReceiver::kBlock);
+    CHECK(!n.tellPhone && n.wakeWriter);                        // a block is full
+    // Past the window (nothing written yet, the buffer holds two blocks): back to `next`.
+    n = rx.data(2000 + FileReceiver::kBlock, file.data() + 2000 + FileReceiver::kBlock, FileReceiver::kBlock);
+    CHECK(n.tellPhone && rx.report(st) && st.status == FileStatus::Resend && st.next == 2000 + FileReceiver::kBlock);
+    CHECK(rx.work(store, tell) && tell && rx.report(st) && st.written == FileReceiver::kBlock);
+    CHECK(store.files["basemap.prmap.part"].size() == FileReceiver::kBlock);
+    // The link drops; the phone comes back and announces the same file: on from `next`.
+    n = rx.begin("basemap.prmap", 100000, crc);
+    CHECK(n.tellPhone && !n.wakeWriter && rx.report(st) && st.status == FileStatus::Receiving);
+    CHECK(st.next == 2000 + FileReceiver::kBlock && st.written == FileReceiver::kBlock);
+    // Another file instead: the first one's piece goes, the new one starts.
+    n = rx.begin("firmware.bin", 3000, proto::crc32(0, file.data(), 3000));
+    CHECK(n.wakeWriter && !rx.report(st));
+    CHECK(!rx.data(st.next, file.data(), 10).tellPhone);  // pieces of the old file: dropped
+    workAll(rx, store);
+    CHECK(!store.files.count("basemap.prmap.part") && store.files.count("firmware.bin.part"));
+    CHECK(rx.report(st) && st.status == FileStatus::Receiving && !std::strcmp(st.name, "firmware.bin") && st.next == 0);
+    CHECK(rx.data(0, file.data(), 3000).wakeWriter);  // the end of the file
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::Done && store.files["firmware.bin"].size() == 3000);
+    CHECK(rx.idle());
+    // Pieces after the end: the phone hears once how things stand.
+    CHECK(rx.data(3000, file.data(), 10).tellPhone && !rx.data(3000, file.data(), 10).tellPhone);
+
+    // Cancelled half way: the piece on the card goes.
+    rx.begin("basemap.prmap", 100000, crc);
+    workAll(rx, store);
+    rx.data(0, file.data(), FileReceiver::kBlock);
+    workAll(rx, store);
+    CHECK(store.files["basemap.prmap.part"].size() == FileReceiver::kBlock);
+    n = rx.cancel();
+    CHECK(n.wakeWriter && !rx.idle());
+    workAll(rx, store);
+    CHECK(rx.idle() && !store.files.count("basemap.prmap.part"));
+    CHECK(rx.report(st) && st.status == FileStatus::Cancelled && !std::strcmp(st.name, "basemap.prmap"));
+    CHECK(rx.cancel().tellPhone);  // nothing left to stop: the phone hears how things stand
+    CHECK(rx.report(st) && st.status == FileStatus::Cancelled);
+    // Announced and cancelled before it started: the report names it.
+    rx.begin("other.bin", 10, 0);
+    rx.cancel();
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::Cancelled && !std::strcmp(st.name, "other.bin"));
+    CHECK(!store.files.count("other.bin.part"));
+
+    // Refusals: a name that could leave the folder, a busy card, no card, a full card.
+    const int creates = store.creates;
+    rx.begin("../x", 10, 0);
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::BadName && store.creates == creates);
+    rx.refuse("firmware.bin", 10, FileStatus::Busy);
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::Busy && !std::strcmp(st.name, "firmware.bin"));
+    store.present = false;
+    rx.begin("a.bin", 10, 0);
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::NoCard);
+    store.present = true;
+    store.free = 100000 + FileReceiver::kSpareBytes - 1;
+    rx.begin("basemap.prmap", 100000, crc);
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::CardFull && !store.files.count("basemap.prmap.part"));
+    store.free = 100000 + FileReceiver::kSpareBytes;
+    rx.begin("basemap.prmap", 100000, crc);
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::Receiving);
+
+    // The card stops taking data half way.
+    store.appendsBeforeFailure = 1;
+    rx.data(0, file.data(), 2 * FileReceiver::kBlock);
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::WriteError && st.written == FileReceiver::kBlock);
+    CHECK(!store.files.count("basemap.prmap.part") && rx.idle());
+    store.appendsBeforeFailure = -1;
+
+    // Not the file announced: thrown away.
+    rx.begin("basemap.prmap", 3000, crc);
+    workAll(rx, store);
+    rx.data(0, file.data(), 3000);
+    workAll(rx, store);
+    CHECK(rx.report(st) && st.status == FileStatus::BadChecksum && rx.progress().status == FileStatus::BadChecksum);
+    CHECK(!store.files.count("basemap.prmap.part") && !store.files.count("basemap.prmap"));
+
+    // Stepping in while the writer is busy with the card.
+    {   // A cancel while the file is being created: it is not received after all.
+        FileReceiver r2(buffer, kCap);
+        MemStore s2;
+        s2.onCreate = [&r2] { r2.cancel(); };
+        r2.begin("a.bin", 10, 0);
+        workAll(r2, s2);
+        CHECK(r2.report(st) && st.status == FileStatus::Cancelled && !s2.files.count("a.bin.part") && r2.idle());
+    }
+    {   // The same file announced again while it is being created: created once.
+        FileReceiver r2(buffer, kCap);
+        MemStore s2;
+        s2.onCreate = [&r2, crc] { r2.begin("a.bin", 100000, crc); };
+        r2.begin("a.bin", 100000, crc);
+        workAll(r2, s2);
+        CHECK(s2.creates == 1 && r2.report(st) && st.status == FileStatus::Receiving);
+    }
+    {   // A cancel while a complete file takes its name: it stays, and the phone hears so.
+        FileReceiver r2(buffer, kCap);
+        MemStore s2;
+        s2.onReplace = [&r2] { r2.cancel(); };
+        CHECK(sendAll(r2, s2, "a.bin", someFile(5000), 238, [](int) { return false; }) == FileStatus::Done);
+        CHECK(s2.files["a.bin"] == someFile(5000) && r2.idle());
+    }
 }
 
 // -------------------------------------------------------------- basemap ------
@@ -1535,6 +1908,8 @@ int main() {
     testTraffic();
     testSettings();
     testProtocol();
+    testFileMessages();
+    testFileReceiver();
     testBasemap();
     testDetailedMap();
     testMapFile();

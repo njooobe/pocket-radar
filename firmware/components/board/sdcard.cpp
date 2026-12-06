@@ -58,7 +58,21 @@ uint8_t slowByte(uint8_t out) {
     return in;
 }
 
-bool mountLocked() {
+// How the file system is used, and made when the owner asks for a format.
+esp_vfs_fat_mount_config_t mountConfig(bool formatIfNeeded) {
+    esp_vfs_fat_mount_config_t mount = VFS_FAT_MOUNT_DEFAULT_CONFIG();
+    mount.format_if_mount_failed = formatIfNeeded;  // only on request: the card is the owner's
+    // Open at once at most: the map, the log, a file from the phone or the
+    // computer, the firmware being read, and one to spare.
+    mount.max_files = 6;
+    // Clusters of 32 KB, as the SD association recommends from 4 to 32 GB:
+    // without it a format would make them as small as a sector, and the
+    // allocation table would grow 64 times larger and slower.
+    mount.allocation_unit_size = 32 * 1024;
+    return mount;
+}
+
+bool mountLocked(bool formatIfNeeded = false) {
     if (s_card) return true;
     if (!s_busUp) return false;
     s_info.ejected = false;
@@ -70,9 +84,7 @@ bool mountLocked() {
     sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
     dev.host_id = SPI2_HOST;
     dev.gpio_cs = kCs;
-    esp_vfs_fat_mount_config_t mount = VFS_FAT_MOUNT_DEFAULT_CONFIG();
-    mount.format_if_mount_failed = false;  // never: the card is the owner's
-    mount.max_files = 4;
+    const esp_vfs_fat_mount_config_t mount = mountConfig(formatIfNeeded);
     const esp_err_t err = esp_vfs_fat_sdspi_mount(kSdRoot, &host, &dev, &mount, &s_card);
     if (err != ESP_OK) {
         s_card = nullptr;
@@ -205,6 +217,39 @@ bool sdFreeMb(uint32_t& freeMb) {
     return ok;
 }
 
+bool sdFormat() {
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    if (!s_busUp) return false;
+    s_wanted = true;
+    if (!s_card && !mountLocked()) {
+        // A card without a FAT32 file system (exFAT, or none): mounting it with
+        // the permission to format formats it. (An ejected card mounts above,
+        // and is formatted below like any other.)
+        const bool ok = mountLocked(true);
+        if (ok) ESP_LOGI(TAG, "card formatted");
+        return ok;
+    }
+    if (s_unmountHook) s_unmountHook();  // the files in use are about to vanish
+    esp_vfs_fat_mount_config_t mount = mountConfig(false);
+    const esp_err_t err = esp_vfs_fat_sdcard_format_cfg(kSdRoot, s_card, &mount);
+    // If the new file system could not be mounted afterwards, the driver lets
+    // go of the card by itself and still says ESP_OK: look before trusting it.
+    struct stat info;
+    if (stat(kSdRoot, &info) != 0) {
+        ESP_LOGW(TAG, "the card is no longer mounted after the format");
+        s_card = nullptr;
+        s_info.state = SdState::NoCard;
+        return mountLocked();
+    }
+    if (err != ESP_OK) {
+        s_info.error = int(err);
+        ESP_LOGW(TAG, "format failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    ESP_LOGI(TAG, "card formatted");
+    return true;
+}
+
 #else  // no card slot on this board
 
 void sdEarly() {}
@@ -218,6 +263,7 @@ void sdOnUnmount(void (*)()) {}
 bool sdUse() { return false; }
 void sdDone() {}
 bool sdFreeMb(uint32_t&) { return false; }
+bool sdFormat() { return false; }
 
 #endif
 

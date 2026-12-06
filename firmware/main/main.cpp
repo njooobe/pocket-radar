@@ -166,11 +166,25 @@ void uiTask(void*) {
             st.lcdPeek = false;
             cardChanged = true;
         }
-        if (st.cardAction) {  // from the console; mounting takes a while: not under the mutex
-            if (st.cardAction == 1) board::sdMount();
-            else board::sdUnmount();
+        // Asked by the console or the phone. Mounting and formatting take a
+        // while: not under the mutex.
+        CardRequest request;
+        {
             std::lock_guard<std::mutex> lock(st.mutex);
-            st.cardAction = 0;
+            request = st.cardRequest;
+        }
+        if (request != CardRequest::None) {
+            bool formatted = false;
+            if (request == CardRequest::Look) {
+                board::sdMount();
+            } else {
+                cardFilesStop();  // a file arriving from the phone goes: the card is about to change
+                if (request == CardRequest::Eject) board::sdUnmount();
+                else formatted = board::sdFormat();
+            }
+            std::lock_guard<std::mutex> lock(st.mutex);
+            if (st.cardRequest == request) st.cardRequest = CardRequest::None;  // a newer one waits for the next round
+            if (request == CardRequest::Format) st.cardFormatted = formatted;
             cardChanged = true;
         }
         if (cardChanged) {
@@ -178,7 +192,8 @@ void uiTask(void*) {
                 std::lock_guard<std::mutex> lock(st.mutex);
                 chooseMap(st);
             }
-            updateLook();  // a new firmware may have arrived with the card
+            updateLook();       // a new firmware may have arrived with the card
+            cardInfoChanged();  // and the phone hears about it
         } else if (st.mapOnCard && cardMapFailed()) {
             // The card was pulled out, or stopped answering: do not keep asking.
             ESP_LOGW(TAG, "the map on the card cannot be read any more: back to the one in flash");
@@ -270,6 +285,7 @@ extern "C" void app_main(void) {
     net::wifiInit();
     net::wifiSetNetworks(st.wifi, st.wifiCount);
     net::clockInit(st.settings.timezone);
+    cardFilesInit();  // before Bluetooth, which hands it what the phone sends
     bleInit();
     sourcesInit();
     consoleInit();

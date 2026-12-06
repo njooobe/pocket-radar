@@ -131,6 +131,11 @@ void sdOnUnmount(void (*hook)());
 bool sdUse();
 void sdDone();
 bool sdFreeMb(uint32_t& freeMb);  // slow on a large card: it reads the whole allocation table
+// Erases everything on the card and gives it a new FAT32 file system, then
+// keeps it mounted. Works on a card that could not be read or was ejected, too.
+// Takes a few seconds on a 4 GB card, more on larger ones. Only from the task
+// that draws.
+bool sdFormat();
 
 // ---- battery ---------------------------------------------------------------
 

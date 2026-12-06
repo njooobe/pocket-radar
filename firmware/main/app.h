@@ -8,12 +8,22 @@
 
 #include "board/board.h"
 #include "pr/basemap.h"
+#include "pr/protocol.h"
 #include "pr/settings.h"
 #include "pr/traffic.h"
 #include "pr/ui.h"
 #include "storage/storage.h"
 
 namespace app {
+
+// What the task that draws is asked to do with the SD card. It does it because
+// the card shares the display's bus (see board::sdMount).
+enum class CardRequest : uint8_t {
+    None,
+    Look,    // mount it if it is not, and look at its files again (a new map, a new firmware)
+    Eject,   // stop using it, so that it can be taken out
+    Format,  // erase it and give it a new FAT32 file system
+};
 
 // Everything the tasks share. Take `mutex` before touching any other member.
 struct State {
@@ -41,7 +51,8 @@ struct State {
     uint32_t drawLastUs = 0, drawMaxUs = 0;       // how long drawing a frame took: the latest, the longest since asked
 
     bool mapOnCard = false;                       // the map in use is the one on the SD card
-    uint8_t cardAction = 0;                       // from the console: 1 mount the card, 2 unmount it
+    CardRequest cardRequest = CardRequest::None;
+    bool cardFormatted = false;                   // the latest format went well (for whoever asked)
 };
 
 State& state();
@@ -79,6 +90,8 @@ bool bleRadio(int& rateMbit, int& packetBytes);  // how the radio carries what t
 int blePhoneRssi();                        // how strongly the phone is heard, dBm (0: no phone)
 uint32_t bleLastTrafficMs();
 void bleTraffic(uint32_t& packets, uint32_t& bytes);  // received from the phone since the start
+void bleFileState();                       // tell the phone how the file it sends is doing
+void bleCardInfo();                        // tell the phone what is on the card
 
 // ---- journal.cpp: the latest warnings, kept in memory ---------------------------
 void journalInit();                        // first thing at start: hooks the log
@@ -102,6 +115,34 @@ bool cardRemove(const char* name);
 void cardLogNow();                         // writes the waiting warnings to the card now (before a restart)
 void cardList();                           // for the console
 void cardPrintLog(int lines);
+void cardMapClose();                       // with the state mutex held: lets go of the map file, to replace it
+// Asks the task that draws to do something with the card (with the state mutex
+// held). Looking again never replaces an eject or a format: they look anyway.
+void askCard(CardRequest request);
+// The same, taking the mutex, then waiting up to `waitMs` for it to be done.
+// True when done (or not waited for).
+bool cardRequest(CardRequest request, uint32_t waitMs);
+
+// ---- card_files.cpp: the SD card from the phone -----------------------------------
+void cardFilesInit();
+// From Bluetooth: a file announced, a piece of it, a question about the card.
+void cardFileBegin(const pr::proto::FileBeginMsg& f);
+void cardFileData(uint32_t offset, const uint8_t* data, size_t len);
+void cardAsk(const pr::proto::CardAskMsg& a);
+// For Bluetooth: what to tell the phone.
+bool cardFileReport(pr::proto::FileStateMsg& out);
+void cardInfoGet(pr::proto::CardInfoMsg& out);
+void cardInfoChanged();                    // the card was mounted, ejected or formatted: the phone hears about it
+bool cardFilesReceiving();                 // pieces of a file are coming: the link should be quick
+void cardFilesUnmounting();                // from the unmount hook: closes the file being written
+bool cardFilesStop();                      // before a format or an eject: the file arriving goes. True when none is open
+struct CardTransfer {
+    bool active = false;                   // a file is being received
+    bool quiet = false;                    // ... but no piece came for a while (the phone left)
+    char name[pr::proto::kFileNameField + 1] = {};
+    uint32_t size = 0, written = 0, bytesPerSec = 0;
+};
+CardTransfer cardFilesProgress();          // for the screen and the console
 
 // ---- update.cpp: a new firmware from the card -----------------------------------
 // True when pocket-radar/firmware.bin is a Pocket Radar firmware other than the one running.

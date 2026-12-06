@@ -35,9 +35,37 @@ void path(char* out, size_t cap, const char* name) {
     snprintf(out, cap, "%s/%s%s%s", board::kSdRoot, kCardFolder, name[0] ? "/" : "", name);
 }
 
-// Called by the board just before the card is unmounted.
+// Called by the board just before the card is unmounted, with the card held.
 void beforeUnmount() {
     if (s_map) s_map->close();
+    cardFilesUnmounting();
+}
+
+// Files left half written by a transfer that never ended (the device was
+// switched off): nobody will finish them.
+void removeLeftovers() {
+    char dir[64];
+    path(dir, sizeof dir, "");
+    if (!board::sdUse()) return;
+    if (DIR* d = opendir(dir)) {
+        char doomed[4][96];  // whole paths
+        const size_t dirLen = strlen(dir);
+        int n = 0;
+        while (dirent* e = readdir(d)) {
+            const size_t len = strlen(e->d_name);
+            if (n < 4 && len > 5 && dirLen + 1 + len < sizeof doomed[0] && !strcmp(e->d_name + len - 5, ".part")) {
+                memcpy(doomed[n], dir, dirLen);
+                doomed[n][dirLen] = '/';
+                memcpy(doomed[n] + dirLen + 1, e->d_name, len + 1);
+                ++n;
+            }
+        }
+        closedir(d);
+        for (int i = 0; i < n; ++i) {
+            if (unlink(doomed[i]) == 0) ESP_LOGI(TAG, "removed %s, left by a transfer that never ended", doomed[i]);
+        }
+    }
+    board::sdDone();
 }
 
 // Appends the warnings that arrived since the last time. With the card in use.
@@ -89,6 +117,7 @@ void cardLogNow() {
 void cardInit() {
     board::sdOnUnmount(beforeUnmount);
     board::sdMount();
+    removeLeftovers();
     xTaskCreate(logTask, "cardlog", 4096, nullptr, 1, nullptr);
 }
 
@@ -102,6 +131,28 @@ pr::MapSource* cardMapOpen() {
 
 bool cardMapFailed() {
     return s_map && s_map->failed();
+}
+
+void cardMapClose() {
+    if (s_map) s_map->close();
+}
+
+void askCard(CardRequest request) {
+    CardRequest& pending = state().cardRequest;
+    if (pending == CardRequest::None || request != CardRequest::Look) pending = request;
+}
+
+bool cardRequest(CardRequest request, uint32_t waitMs) {
+    {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        askCard(request);
+    }
+    for (uint32_t waited = 0; waited < waitMs; waited += 50) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+        std::lock_guard<std::mutex> lock(state().mutex);
+        if (state().cardRequest == CardRequest::None) return true;
+    }
+    return waitMs == 0;
 }
 
 void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory) {
@@ -206,7 +257,7 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
         if (s_map) s_map->close();
         unlink(file);
         ok = rename(part, file) == 0;
-        state().cardAction = 1;  // the task that draws looks at the card again
+        askCard(CardRequest::Look);  // the task that draws looks at the card again
     }
     const uint32_t ms = nowMs() - t0;
     if (ok) {
@@ -225,7 +276,7 @@ bool cardRemove(const char* name) {
     std::lock_guard<std::mutex> lock(state().mutex);
     if (s_map) s_map->close();
     const bool ok = unlink(file) == 0;
-    state().cardAction = 1;
+    askCard(CardRequest::Look);
     return ok;
 }
 

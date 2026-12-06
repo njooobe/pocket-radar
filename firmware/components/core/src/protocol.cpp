@@ -250,5 +250,141 @@ bool decodeLocation(const uint8_t* msg, size_t len, LatLon& p) {
     return true;
 }
 
+// ------------------------------------------------------------------ files ----
+
+namespace {
+
+struct CrcTable {
+    uint32_t v[256];
+    constexpr CrcTable() : v() {
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            v[i] = c;
+        }
+    }
+};
+constexpr CrcTable kCrcTable;
+
+}  // namespace
+
+uint32_t crc32(uint32_t crc, const uint8_t* data, size_t len) {
+    crc = ~crc;
+    for (size_t i = 0; i < len; ++i) crc = kCrcTable.v[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+bool plainFileName(const char* name) {
+    const size_t n = std::strlen(name);
+    if (n == 0 || n > kFileNameField || name[0] == '.') return false;
+    for (size_t i = 0; i < n; ++i) {
+        const char c = name[i];
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' ||
+                        c == '-' || c == '_';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+size_t encodeFileBegin(const FileBeginMsg& f, uint8_t* out) {
+    out[0] = uint8_t(Msg::FileBegin);
+    putText(out + 1, f.name, kFileNameField);
+    put32(out + 17, f.size);
+    put32(out + 21, f.crc);
+    return kFileBeginSize;
+}
+
+bool decodeFileBegin(const uint8_t* msg, size_t len, FileBeginMsg& f) {
+    if (len < kFileBeginSize || msg[0] != uint8_t(Msg::FileBegin)) return false;
+    getText(msg + 1, f.name, kFileNameField);
+    f.size = get32(msg + 17);
+    f.crc = get32(msg + 21);
+    return true;
+}
+
+size_t encodeFileDataHeader(uint32_t offset, uint8_t* out) {
+    out[0] = uint8_t(Msg::FileData);
+    put32(out + 1, offset);
+    return kFileDataHeader;
+}
+
+bool decodeFileData(const uint8_t* msg, size_t len, uint32_t& offset, const uint8_t*& data, size_t& dataLen) {
+    if (len < kFileDataHeader || msg[0] != uint8_t(Msg::FileData)) return false;
+    offset = get32(msg + 1);
+    data = msg + kFileDataHeader;
+    dataLen = len - kFileDataHeader;
+    return true;
+}
+
+size_t encodeCardAsk(const CardAskMsg& a, uint8_t* out) {
+    out[0] = uint8_t(Msg::CardAsk);
+    out[1] = uint8_t(a.action);
+    putText(out + 2, a.name, kFileNameField);
+    return kCardAskSize;
+}
+
+bool decodeCardAsk(const uint8_t* msg, size_t len, CardAskMsg& a) {
+    if (len < 2 || msg[0] != uint8_t(Msg::CardAsk)) return false;
+    a.action = CardAction(msg[1]);
+    if (len >= kCardAskSize) getText(msg + 2, a.name, kFileNameField);
+    else a.name[0] = 0;
+    return true;
+}
+
+size_t encodeFileState(const FileStateMsg& s, uint8_t* out) {
+    out[0] = uint8_t(Msg::FileState);
+    putText(out + 1, s.name, kFileNameField);
+    put32(out + 17, s.size);
+    put32(out + 21, s.next);
+    put32(out + 25, s.written);
+    put32(out + 29, s.window);
+    out[33] = uint8_t(s.status);
+    return kFileStateSize;
+}
+
+bool decodeFileState(const uint8_t* msg, size_t len, FileStateMsg& s) {
+    if (len < kFileStateSize || msg[0] != uint8_t(Msg::FileState)) return false;
+    getText(msg + 1, s.name, kFileNameField);
+    s.size = get32(msg + 17);
+    s.next = get32(msg + 21);
+    s.written = get32(msg + 25);
+    s.window = get32(msg + 29);
+    s.status = FileStatus(msg[33]);
+    return true;
+}
+
+size_t encodeCardInfo(const CardInfoMsg& c, uint8_t* out) {
+    const int n = std::min<int>(c.fileCount, kCardFilesMax);
+    out[0] = uint8_t(Msg::CardInfo);
+    out[1] = uint8_t(c.state);
+    put32(out + 2, c.sizeMb);
+    put32(out + 6, c.freeMb);
+    putText(out + 10, c.firmware, kFileNameField);
+    out[26] = uint8_t(n);
+    uint8_t* p = out + kCardInfoBase;
+    for (int i = 0; i < n; ++i, p += kCardFileSize) {
+        putText(p, c.files[i].name, kFileNameField);
+        put32(p + kFileNameField, c.files[i].size);
+    }
+    return size_t(p - out);
+}
+
+bool decodeCardInfo(const uint8_t* msg, size_t len, CardInfoMsg& c) {
+    if (len < kCardInfoBase || msg[0] != uint8_t(Msg::CardInfo)) return false;
+    c = CardInfoMsg();
+    c.state = CardState(msg[1]);
+    c.sizeMb = get32(msg + 2);
+    c.freeMb = get32(msg + 6);
+    getText(msg + 10, c.firmware, kFileNameField);
+    const size_t fit = (len - kCardInfoBase) / kCardFileSize;  // a shorter message lists fewer files
+    c.fileCount = uint8_t(std::min<size_t>({msg[26], size_t(kCardFilesMax), fit}));
+    const uint8_t* p = msg + kCardInfoBase;
+    for (int i = 0; i < c.fileCount; ++i, p += kCardFileSize) {
+        getText(p, c.files[i].name, kFileNameField);
+        c.files[i].size = get32(p + kFileNameField);
+    }
+    return true;
+}
+
 }  // namespace proto
 }  // namespace pr

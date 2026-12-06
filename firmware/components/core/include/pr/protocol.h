@@ -27,11 +27,16 @@ enum class Msg : uint8_t {
     ConfigSet = 0x04,
     ConfigGet = 0x05,
     Location = 0x06,
+    FileBegin = 0x07,
+    FileData = 0x08,
+    CardAsk = 0x09,
     // device -> phone
     Status = 0x81,
     View = 0x82,
     RouteReq = 0x83,
     Config = 0x84,
+    FileState = 0x85,
+    CardInfo = 0x86,
 };
 
 // ---- packet layer: one byte of flags, then a slice of the message ----------
@@ -126,6 +131,101 @@ bool decodeRoute(const uint8_t* msg, size_t len, Route& r);
 
 size_t encodeLocation(const LatLon& p, uint8_t* out);
 bool decodeLocation(const uint8_t* msg, size_t len, LatLon& p);
+
+// ---- files for the SD card ----------------------------------------------------
+// The phone sends a file in pieces; the device writes it to its folder on the
+// card under another name, and gives it its own only when it is complete and
+// its checksum matches (see FileReceiver in pr/file_receiver.h).
+
+// CRC-32 as zlib computes it: crc32(0, file) for a whole file, or chained
+// piece by piece, each call taking the result of the previous one.
+uint32_t crc32(uint32_t crc, const uint8_t* data, size_t len);
+
+constexpr size_t kFileNameField = 16;
+// What a file on the card may be called: 1-16 letters, digits, '.', '-', '_',
+// not starting with a dot. Nothing can lead out of the device's folder.
+bool plainFileName(const char* name);
+
+struct FileBeginMsg {
+    char name[kFileNameField + 1] = {};
+    uint32_t size = 0;
+    uint32_t crc = 0;  // of the whole file, see crc32()
+};
+constexpr size_t kFileBeginSize = 1 + kFileNameField + 4 + 4;
+size_t encodeFileBegin(const FileBeginMsg& f, uint8_t* out);
+bool decodeFileBegin(const uint8_t* msg, size_t len, FileBeginMsg& f);
+
+// FileData: type, offset (u32), then the bytes of the file from that offset.
+constexpr size_t kFileDataHeader = 5;
+size_t encodeFileDataHeader(uint32_t offset, uint8_t* out);  // the bytes go right after it
+bool decodeFileData(const uint8_t* msg, size_t len, uint32_t& offset, const uint8_t*& data, size_t& dataLen);
+
+enum class CardAction : uint8_t {
+    Info = 0,     // answer with CardInfo
+    Cancel = 1,   // stop the file being received and throw away what arrived
+    Delete = 2,   // remove the file `name` from the device's folder
+    Format = 3,   // erase the whole card and give it a new FAT32 file system
+    Eject = 4,    // stop using the card, so that it can be taken out
+    Mount = 5,    // look for a card again (after putting one in)
+    Install = 6,  // install the firmware waiting on the card (the device restarts)
+};
+struct CardAskMsg {
+    CardAction action = CardAction::Info;
+    char name[kFileNameField + 1] = {};  // for Delete
+};
+constexpr size_t kCardAskSize = 1 + 1 + kFileNameField;
+size_t encodeCardAsk(const CardAskMsg& a, uint8_t* out);
+bool decodeCardAsk(const uint8_t* msg, size_t len, CardAskMsg& a);
+
+enum class FileStatus : uint8_t {
+    Receiving = 0,    // send from `next`, without going past `written` + `window`
+    Resend = 1,       // a piece went missing: go back to `next`
+    Done = 2,         // complete, checked and in place on the card
+    BadChecksum = 3,  // complete, but not the file announced: thrown away
+    NoCard = 4,
+    CardFull = 5,
+    WriteError = 6,
+    BadName = 7,
+    Cancelled = 8,
+    Busy = 9,         // the card is in use: a firmware being installed, a format
+    Unknown = 10,     // no file is being received (pieces came without FileBegin)
+};
+struct FileStateMsg {
+    char name[kFileNameField + 1] = {};
+    uint32_t size = 0;
+    uint32_t next = 0;     // the next byte the device expects
+    uint32_t written = 0;  // bytes already on the card
+    uint32_t window = 0;   // how far beyond `written` the phone may send
+    FileStatus status = FileStatus::Receiving;
+};
+constexpr size_t kFileStateSize = 1 + kFileNameField + 4 * 4 + 1;
+size_t encodeFileState(const FileStateMsg& s, uint8_t* out);
+bool decodeFileState(const uint8_t* msg, size_t len, FileStateMsg& s);
+
+enum class CardState : uint8_t {
+    None = 0,        // no card, or nobody answers on its wires
+    Unreadable = 1,  // a card without a FAT32 file system: it can be formatted
+    Ready = 2,
+    Ejected = 3,     // stopped on request: it can be taken out
+};
+constexpr uint32_t kCardFreeUnknown = 0xFFFFFFFFu;
+constexpr int kCardFilesMax = 10;
+struct CardFile {
+    char name[kFileNameField + 1] = {};
+    uint32_t size = 0;
+};
+struct CardInfoMsg {
+    CardState state = CardState::None;
+    uint32_t sizeMb = 0;
+    uint32_t freeMb = kCardFreeUnknown;
+    char firmware[kFileNameField + 1] = {};  // version of the firmware waiting on the card, "" none
+    uint8_t fileCount = 0;                   // files in the device's folder (the first kCardFilesMax)
+    CardFile files[kCardFilesMax];
+};
+constexpr size_t kCardInfoBase = 1 + 1 + 4 + 4 + kFileNameField + 1;
+constexpr size_t kCardFileSize = kFileNameField + 4;
+size_t encodeCardInfo(const CardInfoMsg& c, uint8_t* out);  // at most kCardInfoBase + kCardFilesMax * kCardFileSize
+bool decodeCardInfo(const uint8_t* msg, size_t len, CardInfoMsg& c);
 
 }  // namespace proto
 }  // namespace pr

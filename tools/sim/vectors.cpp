@@ -86,6 +86,66 @@ std::string build() {
     o << "  \"location\": {\"lat\": -33.94615, \"lon\": 151.17722, \"bytes\": \""
       << hex(buf, proto::encodeLocation({-33.94615, 151.17722}, buf)) << "\"},\n";
 
+    const uint8_t digits[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    char crc[16];
+    std::snprintf(crc, sizeof crc, "%08x", unsigned(proto::crc32(0, digits, sizeof digits)));
+    o << "  \"crc32\": {\"text\": \"123456789\", \"crc\": \"" << crc << "\"},\n";
+
+    proto::FileBeginMsg fileBegin;
+    std::strcpy(fileBegin.name, "basemap.prmap");
+    fileBegin.size = 21659900;
+    fileBegin.crc = 0x1A2B3C4D;
+    o << "  \"fileBegin\": {\"name\": \"basemap.prmap\", \"size\": 21659900, \"crc\": \"1a2b3c4d\", \"bytes\": \""
+      << hex(buf, proto::encodeFileBegin(fileBegin, buf)) << "\"},\n";
+
+    const size_t header = proto::encodeFileDataHeader(65536, buf);
+    const uint8_t piece[] = {1, 2, 3, 4, 5};
+    std::memcpy(buf + header, piece, sizeof piece);
+    o << "  \"fileData\": {\"offset\": 65536, \"data\": \"0102030405\", \"bytes\": \""
+      << hex(buf, header + sizeof piece) << "\"},\n";
+
+    proto::CardAskMsg ask;
+    ask.action = proto::CardAction::Delete;
+    std::strcpy(ask.name, "log.old");
+    o << "  \"cardAskDelete\": {\"action\": 2, \"name\": \"log.old\", \"bytes\": \""
+      << hex(buf, proto::encodeCardAsk(ask, buf)) << "\"},\n";
+    ask = proto::CardAskMsg();
+    ask.action = proto::CardAction::Format;
+    o << "  \"cardAskFormat\": {\"action\": 3, \"name\": \"\", \"bytes\": \""
+      << hex(buf, proto::encodeCardAsk(ask, buf)) << "\"},\n";
+
+    proto::FileStateMsg fileState;
+    std::strcpy(fileState.name, "firmware.bin");
+    fileState.size = 1500000;
+    fileState.next = 70000;
+    fileState.written = 65536;
+    fileState.window = 65536;
+    fileState.status = proto::FileStatus::Resend;
+    o << "  \"fileState\": {\"name\": \"firmware.bin\", \"size\": 1500000, \"next\": 70000, \"written\": 65536, "
+         "\"window\": 65536, \"status\": 1, \"bytes\": \""
+      << hex(buf, proto::encodeFileState(fileState, buf)) << "\"},\n";
+
+    proto::CardInfoMsg card;
+    card.state = proto::CardState::Ready;
+    card.sizeMb = 3780;
+    card.freeMb = 3749;
+    std::strcpy(card.firmware, "0.9.1");
+    card.fileCount = 2;
+    std::strcpy(card.files[0].name, "basemap.prmap");
+    card.files[0].size = 21659900;
+    std::strcpy(card.files[1].name, "log.txt");
+    card.files[1].size = 109000;
+    o << "  \"cardInfo\": {\"state\": 2, \"sizeMb\": 3780, \"freeMb\": 3749, \"firmware\": \"0.9.1\", "
+         "\"files\": [{\"name\": \"basemap.prmap\", \"size\": 21659900}, {\"name\": \"log.txt\", \"size\": 109000}], "
+         "\"bytes\": \""
+      << hex(buf, proto::encodeCardInfo(card, buf)) << "\"},\n";
+    card = proto::CardInfoMsg();
+    card.state = proto::CardState::Unreadable;
+    card.sizeMb = 61000;
+    o << "  \"cardInfoUnreadable\": {\"state\": 1, \"sizeMb\": 61000, \"freeMb\": null, \"firmware\": \"\", "
+         "\"files\": [], \"bytes\": \""
+      << hex(buf, proto::encodeCardInfo(card, buf)) << "\"},\n";
+
     Aircraft a;
     a.hex = 0x4CA82E;
     std::strcpy(a.callsign, "ITY064");

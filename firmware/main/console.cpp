@@ -47,6 +47,7 @@ const char kHelp[] =
     "  sd [ls|log [righe]|free|mount|eject]  la scheda SD: stato, file, registro, spazio\n"
     "  sd fetch <url> <nome> [crc32]  scarica un file nella cartella della scheda (vedi radarctl.py sd put)\n"
     "  sd rm <nome>                toglie un file dalla cartella della scheda\n"
+    "  sd format si                cancella tutta la scheda e la riformatta FAT32\n"
     "  buttons [secondi]           controlla i fili dei tasti: stato delle linee e pressioni viste\n"
     "  warnings                    gli ultimi avvisi, con l'ora\n"
     "  log <none|error|warn|info|debug>\n"
@@ -140,6 +141,12 @@ void printCard(bool onCard, bool mapOk) {
                unsigned(inMemory / 1024));
     } else {
         printf("mappa         %s\n", mapOk ? "quella interna" : "assente");
+    }
+    const CardTransfer t = cardFilesProgress();
+    if (t.active) {
+        printf("dal telefono  %s: %u%%, %u KB di %u, %u KB/s%s\n", t.name,
+               unsigned(t.size ? uint64_t(t.written) * 100 / t.size : 100), unsigned(t.written / 1024),
+               unsigned(t.size / 1024), unsigned(t.bytesPerSec / 1024), t.quiet ? " (fermo: il telefono non manda)" : "");
     }
 }
 
@@ -375,12 +382,21 @@ void cmdCard(int argc, char** argv) {
         if (board::sdFreeMb(freeMb)) printf("liberi %u MB\n", unsigned(freeMb));
         else printf("nessuna scheda montata\n");
     } else if (!strcmp(sub, "mount") || !strcmp(sub, "eject")) {
+        cardRequest(sub[0] == 'm' ? CardRequest::Look : CardRequest::Eject, 5000);
+        printCard();
+    } else if (!strcmp(sub, "format")) {
+        if (argc < 3 || strcmp(argv[2], "si") != 0) {
+            printf("cancella tutto quello che c'è sulla scheda: per farlo davvero, 'sd format si'\n");
+            return;
+        }
+        const uint32_t t0 = nowMs();
+        const bool done = cardRequest(CardRequest::Format, 120000);  // a large card takes a while
+        bool ok;
         {
             std::lock_guard<std::mutex> lock(state().mutex);
-            state().cardAction = sub[0] == 'm' ? 1 : 2;
+            ok = done && state().cardFormatted;
         }
-        // Done by the task that draws, which shares the bus with the card.
-        for (int i = 0; i < 100 && state().cardAction; ++i) vTaskDelay(pdMS_TO_TICKS(50));
+        printf("%s in %u s\n", ok ? "formattata" : "formattazione non riuscita", unsigned((nowMs() - t0) / 1000));
         printCard();
     } else {
         printCard();
