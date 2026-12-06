@@ -55,7 +55,7 @@ void Settings::sanitize() {
         Place& p = places[i];
         p.name[sizeof p.name - 1] = 0;
         if (!std::isfinite(p.pos.lat) || !std::isfinite(p.pos.lon)) p.pos = {0, 0};
-        p.pos.lat = std::max(-85.0, std::min(85.0, p.pos.lat));
+        p.pos.lat = std::max(-kMaxLat, std::min(kMaxLat, p.pos.lat));
         p.pos.lon = wrap180(p.pos.lon);
     }
     if (activePlace != kFollowPhone && activePlace >= placeCount) activePlace = 0;

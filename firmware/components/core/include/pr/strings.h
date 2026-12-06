@@ -64,6 +64,18 @@ enum class Str : uint8_t {
     FilterHigh,
     FilterLow,
     LanguageLabel,  // menu: the language of the interface
+    MoveMap,        // menu: move the map with the keys
+    SavePlace,      // menu: keep the middle of the moved map as a place
+    Moved,          // the place row while the map is away from the place
+    PlaceSaved,
+    PlacesFull,     // no room for another place
+    // moving the map: where the side keys take it, and what OK changes to
+    West,
+    East,
+    North,
+    South,
+    AxisWestEast,
+    AxisNorthSouth,
     // info
     Link,
     LinkWifi,

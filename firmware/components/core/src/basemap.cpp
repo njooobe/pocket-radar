@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace pr {
 
@@ -64,6 +65,13 @@ uint32_t walkRank(MapSource& src, uint32_t offset, uint32_t count, uint32_t size
 }
 
 LatLon recordPos(const uint8_t* record) { return {rdi32(record) / 1e5, rdi32(record + 4) / 1e5}; }
+
+// The window of the world's lists worth looking at for the clip rectangle.
+Window around(const Canvas& canvas, const View& view) {
+    return {int32_t(std::lround(view.center.lat * 1e5)), int32_t(std::lround(view.center.lon * 1e5)),
+            int32_t(std::min(18e6, (canvas.clipY1() - canvas.clipY0()) / view.pxPerDegLat() * 1e5)),
+            int32_t(std::min(18e6, (canvas.clipX1() - canvas.clipX0()) / view.pxPerDegLon() * 1e5))};
+}
 
 // A place's names (FORMAT.md): the English one, then, after a zero, the
 // Italian one when it is another name. Copies the one for `language` into
@@ -410,9 +418,7 @@ void Basemap::renderLabels(Canvas& canvas, const View& view, const MapStyle& sty
     if (!src_) return;
     collectNames(canvas, view, style);
     int airportRoom = kMaxAirportLabels, cityRoom = kMaxPlaceLabels;
-    const Window window{int32_t(std::lround(view.center.lat * 1e5)), int32_t(std::lround(view.center.lon * 1e5)),
-                        int32_t(std::min(18e6, (canvas.clipY1() - canvas.clipY0()) / view.pxPerDegLat() * 1e5)),
-                        int32_t(std::min(18e6, (canvas.clipX1() - canvas.clipX0()) / view.pxPerDegLon() * 1e5))};
+    const Window window = around(canvas, view);
     auto airport = [&](const uint8_t* p) {
         int x, y;
         char code[5];
@@ -461,6 +467,37 @@ void Basemap::renderLabels(Canvas& canvas, const View& view, const MapStyle& sty
                                    airportRoom, airport);
         }
     }
+}
+
+bool Basemap::nearestName(const Canvas& canvas, const View& view, const MapStyle& style, char* out, size_t cap) {
+    if (!src_ || cap == 0) return false;
+    int64_t best = -1;  // squared pixels from the middle
+    auto offer = [&](int x, int y, const char* name) {
+        const int64_t dx = x - view.cx, dy = y - view.cy;
+        if (best >= 0 && dx * dx + dy * dy >= best) return;
+        best = dx * dx + dy * dy;
+        const size_t n = utf8Fit(name, std::strlen(name), cap - 1);
+        std::memcpy(out, name, n);
+        out[n] = 0;
+    };
+    collectNames(canvas, view, style);
+    if (span(canvas, view).lod->flags & kLodHasNames) {  // the towns, as in renderLabels()
+        for (int i = 0; i < townCount_; ++i) offer(towns_[i].x, towns_[i].y, towns_[i].text);
+        return best >= 0;
+    }
+    const Window window = around(canvas, view);
+    int room = std::numeric_limits<int>::max();  // every one is looked at: none is "placed"
+    uint32_t next = 0;
+    for (int rank = 0; rank <= style.maxPlaceRank; ++rank) {
+        next = walkRank(*src_, placesOffset_, placesCount_, kPlaceSize, next, rank, window, room, [&](const uint8_t* p) {
+            int x, y;
+            char name[23];
+            pickName(p + kPlaceText, kPlaceSize - kPlaceText, style.language, name, sizeof name);
+            if (name[0] && onScreen(canvas, view, recordPos(p), x, y)) offer(x, y, name);
+            return false;
+        });
+    }
+    return best >= 0;
 }
 
 // Where `pos` falls on the screen, when it falls inside the clip rectangle.

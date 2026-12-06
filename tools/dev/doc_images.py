@@ -31,6 +31,7 @@ DEVICE = [
     ("lcd-selection", "select", False),
     ("lcd-detail", "detail", False),
     ("lcd-menu", "menu", False),
+    ("lcd-move", "move", False),
     ("lcd-info", "info", False),
     ("lcd-sd-card", "card", True),
     ("lcd-map-card", "zoom4", True),

@@ -26,6 +26,7 @@ enum class Units : uint8_t {
 };
 
 constexpr int kZoomCount = 6;
+constexpr double kMaxLat = 85.0;  // how far north or south a place, or the view, may be
 float zoomWidthKm(int zoom);  // 0 = widest
 int zoomScaleBarKm(int zoom);
 

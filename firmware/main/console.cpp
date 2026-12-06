@@ -29,6 +29,7 @@ const char kHelp[] =
     "  shot                        sends the screen (for radarctl.py shot)\n"
     "  wifi list | add <network> <password> | del <network> | clear\n"
     "  place <lat> <lon> [name]    sets the first place\n"
+    "  place del <n>               removes place n (counted from 1, as status does)\n"
     "  zoom <0..5>\n"
     "  set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <value>\n"
     "  tz <POSIX string>           time zone, e.g. CET-1CEST,M3.5.0,M10.5.0/3\n"
@@ -166,7 +167,7 @@ void printStatus() {
     std::lock_guard<std::mutex> lock(st.mutex);
     const pr::LatLon c = st.ui->center();
     static const char* const kLink[] = {"none", "wifi", "phone"};
-    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card"};  // as in Ui::Screen
+    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card", "move"};  // as in Ui::Screen
     printf("version       %s\n", version());
     printf("link          %s\n", kLink[int(sourcesLink())]);
     static const char* const kSleep[] = {"deep sleep", "light sleep", "no sleep"};
@@ -211,11 +212,13 @@ void printStatus() {
            st.settings.brightness, st.ui->backlightNow(), st.settings.dimAfterSec, st.settings.screenTimeoutSec,
            st.settings.refreshSec, int(st.settings.filter), int(st.settings.units), st.settings.volume,
            pr::languageName(st.settings.language));
+    const char* moved = st.ui->moved() ? ", the map moved away with the keys" : "";
     if (st.settings.activePlace == pr::Settings::kFollowPhone) {
-        printf("place         follows the phone\n");
+        printf("place         follows the phone%s\n", moved);
     } else {
-        printf("place         %d of %d (%s)\n", st.settings.activePlace + 1, st.settings.placeCount,
-               st.settings.placeCount ? st.settings.places[st.settings.activePlace % pr::Settings::kMaxPlaces].name : "-");
+        printf("place         %d of %d (%s)%s\n", st.settings.activePlace + 1, st.settings.placeCount,
+               st.settings.placeCount ? st.settings.places[st.settings.activePlace % pr::Settings::kMaxPlaces].name : "-",
+               moved);
     }
     printf("bluetooth     %s\n", st.settings.phoneAlways ? "always on" : "only when the phone is needed");
     printf("drawing       last %.1f ms, longest since last asked %.1f ms\n", st.drawLastUs / 1000.0,
@@ -465,6 +468,21 @@ void run(int argc, char** argv) {
         sendScreenshot();
     } else if (!strcmp(cmd, "wifi")) {
         cmdWifi(argc, argv);
+    } else if (!strcmp(cmd, "place") && argc == 3 && !strcmp(argv[1], "del")) {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        pr::Settings& s = st.settings;
+        const int n = atoi(argv[2]) - 1;
+        if (n < 0 || n >= s.placeCount || s.placeCount == 1) {
+            printf("no place %s, or it is the only one\n", argv[2]);
+        } else {
+            for (int i = n; i + 1 < s.placeCount; ++i) s.places[i] = s.places[i + 1];
+            --s.placeCount;
+            if (s.activePlace != pr::Settings::kFollowPhone && s.activePlace >= n) {
+                s.activePlace = s.activePlace == n ? 0 : s.activePlace - 1;
+            }
+            settingsApplied();
+            printf("ok\n");
+        }
     } else if (!strcmp(cmd, "place") && argc >= 3) {
         std::lock_guard<std::mutex> lock(st.mutex);
         pr::Place& p = st.settings.places[0];

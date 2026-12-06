@@ -177,7 +177,7 @@ Hello e a ogni cambiamento.
 | 5 | i32 | longitudine del centro |
 | 9 | u16 | raggio da coprire, miglia nautiche |
 | 11 | u8 | intervallo tra le fotografie, secondi; 0 = non inviare nulla (display spento) |
-| 12 | u8 | bit 0 = servono gli aerei dal telefono, bit 1 = il centro segue il telefono |
+| 12 | u8 | bit 0 = servono gli aerei dal telefono, bit 1 = il luogo è il telefono: al dispositivo serve la sua posizione (il centro è lì, a meno che la mappa non sia stata spostata con i tasti) |
 
 Se il bit 0 è spento il dispositivo sta scaricando gli aerei da solo con il
 Wi-Fi e il telefono non deve inviare Traffic.

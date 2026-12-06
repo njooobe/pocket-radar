@@ -1245,6 +1245,27 @@ static void testDetailedMap() {
         c.traceText(nullptr);
     }
 
+    // The name for a place made where the view is: of the towns or cities the
+    // view shows, the nearest to the middle, in the style's language.
+    {
+        char name[Place::kNameMax + 1];
+        v.widthKm = 20;  // the towns of the close level: TOWN is nearer the middle than ALTRO
+        CHECK(map.nearestName(c, v, style, name, sizeof name) && !std::strcmp(name, "TOWN"));
+        style.language = Language::Italian;
+        CHECK(map.nearestName(c, v, style, name, sizeof name) && !std::strcmp(name, "PAESE"));
+        style.language = Language::English;
+        View off = v;
+        off.center = {-10 * unit, 90 - 14 * unit};  // over ALTRO
+        CHECK(map.nearestName(c, off, style, name, sizeof name) && !std::strcmp(name, "ALTRO"));
+        CHECK(map.nearestName(c, v, style, name, 4) && !std::strcmp(name, "TOW"));  // cut to the room given
+        v.widthKm = 600;  // the world's list
+        CHECK(map.nearestName(c, v, style, name, sizeof name) && !std::strcmp(name, "CENTRE"));
+        style.maxPlaceRank = -1;  // a view that shows no city
+        CHECK(!map.nearestName(c, v, style, name, sizeof name));
+        style.maxPlaceRank = MapStyle().maxPlaceRank;
+        v.widthKm = 20;
+    }
+
     // Many towns in view: at most six names, and they are the most important.
     {
         const std::vector<uint8_t> many = detailedMap(30);
@@ -1560,10 +1581,178 @@ static void testUi() {
     ui.key(Key::Ok, now += 100);
     CHECK(s.activePlace == Settings::kFollowPhone);
     CHECK_NEAR(ui.center().lat, s.places[0].pos.lat, 1e-9);  // no fix yet: first place
-    ui.setPhoneLocation({48.85, 2.35});
-    CHECK_NEAR(ui.center().lat, 48.85, 1e-9);
+    {
+        // The view follows the phone: its aircraft are asked for at the first
+        // position, and again for a shift that shows (two pixels), not for less.
+        const int asked = host.viewChanges;
+        ui.setPhoneLocation({48.85, 2.35});
+        CHECK_NEAR(ui.center().lat, 48.85, 1e-9);
+        CHECK(host.viewChanges == asked + 1);
+        const double pixel = zoomWidthKm(s.zoom) / kScreenW / 111.2;  // degrees of latitude
+        ui.setPhoneLocation({48.85 + pixel, 2.35});
+        CHECK(host.viewChanges == asked + 1);
+        ui.setPhoneLocation({48.85 + 4 * pixel, 2.35});
+        CHECK(host.viewChanges == asked + 2);
+        ui.setPhoneLocation({48.85, 2.35});
+    }
     ui.key(Key::Ok, now += 100);
     CHECK(s.activePlace == 0);
+
+    // Moving the map, from the menu's second row: a side key moves it a
+    // quarter of the screen along one axis, OK goes to the next axis.
+    {
+        s.zoom = 2;
+        s.filter = Filter::All;
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Move && !ui.moved());
+        ui.render(fb, st, now);
+        const LatLon home = ui.here();
+        const View start = ui.view();
+        const int asked = host.viewChanges;
+        float x, y;
+        ui.key(Key::Right, now += 100);  // east
+        ui.view().toScreen(home, x, y);
+        CHECK(ui.moved() && std::fabs(x - (start.cx - kScreenW / 4.0f)) < 0.01f && std::fabs(y - start.cy) < 0.01f);
+        CHECK(ui.here().lat == home.lat && ui.here().lon == home.lon);  // the place stays where it is
+        ui.key(Key::Ok, now += 100);     // north and south
+        ui.key(Key::Left, now += 100);   // north
+        ui.view().toScreen(home, x, y);
+        CHECK(std::fabs(y - (start.cy + kScreenW / 4.0f)) < 0.01f);
+        ui.render(fb, st, now += 100);
+        CHECK(host.viewChanges == asked);      // the keys may go on: nothing is asked for yet
+        CHECK(ui.framePeriodMs() <= 900);      // but the frame comes when it is time
+        ui.render(fb, st, now += 900);
+        CHECK(host.viewChanges == asked + 1);  // the keys rested: the aircraft of the new view
+        ui.render(fb, st, now += 1000);
+        CHECK(host.viewChanges == asked + 1);  // once
+        // Back the same way: over the place again, so not moved any more.
+        ui.key(Key::Right, now += 100);  // south
+        ui.key(Key::Ok, now += 100);     // zoom
+        ui.key(Key::Ok, now += 100);     // west and east
+        ui.key(Key::Left, now += 100);   // west
+        CHECK(!ui.moved());
+        // Zoom: the left key widens, as on the map, and the zoom is kept.
+        ui.key(Key::Ok, now += 100);
+        ui.key(Key::Ok, now += 100);
+        const int saves = host.saves;
+        ui.key(Key::Left, now += 100);
+        CHECK(s.zoom == 1 && host.saves == saves + 1);
+        for (int i = 0; i < kZoomCount; ++i) ui.key(Key::Left, now += 100);
+        CHECK(s.zoom == 0);
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Right, now += 100);
+        CHECK(s.zoom == 2);
+        // OK held: back to the map, and its aircraft asked for without waiting.
+        ui.key(Key::Ok, now += 100);     // west and east
+        ui.key(Key::Right, now += 100);
+        const int before = host.viewChanges;
+        ui.key(Key::OkLong, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Map && ui.moved() && host.viewChanges == before + 1);
+        ui.render(fb, st, now += 2000);
+        CHECK(host.viewChanges == before + 1);
+
+        // Moved away, "overhead" still means over the place.
+        const LatLon middle = ui.center();
+        Aircraft overMiddle = plane(0xC1, middle.lat, middle.lon, 300, 90);
+        overMiddle.altFt = 3000;
+        Aircraft overHome = plane(0xC2, home.lat + 0.01, home.lon, 300, 90);
+        overHome.altFt = 3000;
+        const int overheads = host.overheads;
+        t.beginSnapshot();
+        t.add(overMiddle, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.overheads == overheads);
+        t.beginSnapshot();
+        t.add(overMiddle, 0);
+        t.add(overHome, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.overheads == overheads + 1);
+        now += 4000;  // the note goes
+
+        // Another setting from outside leaves the map where it is; the place
+        // changed, or another one chosen, brings it back.
+        s.brightness = 30;
+        ui.invalidate();
+        CHECK(ui.moved());
+        s.places[0].pos.lat += 0.5;
+        ui.invalidate();
+        CHECK(!ui.moved());
+        s.places[0].pos.lat -= 0.5;
+        ui.invalidate();
+        auto moveEast = [&]() {
+            ui.key(Key::OkLong, now += 100);  // the menu
+            ui.key(Key::Right, now += 100);   // move the map
+            ui.key(Key::Ok, now += 100);
+            ui.key(Key::Right, now += 100);   // east
+            ui.key(Key::OkLong, now += 100);  // done
+        };
+        moveEast();
+        CHECK(ui.moved());
+        s.activePlace = 1;
+        ui.invalidate();
+        CHECK(!ui.moved());
+        s.activePlace = 0;
+        ui.invalidate();
+
+        // Moved away from the phone: its positions move its marker, not the view.
+        s.activePlace = Settings::kFollowPhone;
+        ui.invalidate();
+        moveEast();
+        const LatLon moved = ui.center();
+        const int fetched = host.viewChanges;
+        ui.setPhoneLocation({48.95, 2.45});
+        CHECK(host.viewChanges == fetched && ui.center().lat == moved.lat && ui.center().lon == moved.lon);
+        CHECK(ui.here().lat == 48.95);
+        s.activePlace = 0;
+        ui.invalidate();
+        CHECK(!ui.moved());
+
+        // The menu's first row says the map was moved, and brings it back.
+        moveEast();
+        ui.key(Key::OkLong, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(!ui.moved() && s.activePlace == 0 && ui.screen() == Ui::Screen::Menu);
+        ui.key(Key::OkLong, now += 100);
+
+        // Kept as a place: named (here without a map) by its coordinates, and
+        // chosen, so that the view stays where it is.
+        moveEast();
+        const LatLon there = ui.center();
+        ui.key(Key::OkLong, now += 100);  // the menu, which offers to keep it on its third row
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Right, now += 100);
+        const int kept = host.saves;
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.placeCount == 3 && s.activePlace == 2 && !ui.moved() && host.saves == kept + 1);
+        CHECK(std::fabs(s.places[2].pos.lat - there.lat) < 1e-5 && std::fabs(s.places[2].pos.lon - there.lon) < 1e-5);
+        CHECK(std::fabs(ui.center().lat - there.lat) < 1e-5 && std::fabs(ui.center().lon - there.lon) < 1e-5);
+        char coordinates[24];
+        std::snprintf(coordinates, sizeof coordinates, "%.2fN %.2fE", there.lat, there.lon);
+        CHECK(!std::strcmp(s.places[2].name, coordinates));
+        CHECK(ui.screen() == Ui::Screen::Menu && !std::strcmp(ui.toastText(), tr(Str::PlaceSaved)));
+        now += 2000;
+        ui.key(Key::OkLong, now += 100);
+
+        // Six places already: a note says there is no room for another.
+        s.placeCount = Settings::kMaxPlaces;
+        moveEast();
+        ui.key(Key::OkLong, now += 100);
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.placeCount == Settings::kMaxPlaces && ui.moved() && !std::strcmp(ui.toastText(), tr(Str::PlacesFull)));
+        now += 2000;
+
+        // As before, for what follows: two places, the first, the menu on "move map".
+        s.placeCount = 2;
+        s.activePlace = 0;
+        ui.invalidate();
+        CHECK(!ui.moved());
+        ui.key(Key::Left, now += 100);
+    }
 
     ui.key(Key::Right, now += 100);  // brightness
     s.brightness = 70;
@@ -2270,7 +2459,7 @@ static void testTextFits() {
             st.updateVersion = v.update;
             for (Units u : {Units::Aviation, Units::Metric, Units::Nautical}) {
                 s.units = u;
-                for (int row = 0; row < 16; ++row) {  // more than there are: every row comes round
+                for (int row = 0; row < 18; ++row) {  // more than there are: every row comes round
                     look("menu");
                     ui.key(Key::Right, now += 100);
                 }
@@ -2279,10 +2468,38 @@ static void testTextFits() {
         s.activePlace = 0;
         st.updateVersion = "";
 
+        // Moving the map: the hints of each axis, at both ends of the zoom;
+        // then the menu of a moved map.
+        ui.key(Key::OkLong, now += 100);  // back to the map...
+        ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Move);
+        for (int axis = 0; axis < 3; ++axis) {
+            for (uint8_t zoom : {uint8_t(0), uint8_t(kZoomCount - 1)}) {
+                s.zoom = zoom;
+                look("moving the map");
+            }
+            ui.key(Key::Right, now += 100);
+            ui.key(Key::Ok, now += 100);
+        }
+        ui.key(Key::OkLong, now += 100);
+        CHECK(ui.moved());
+        look("a moved map");
+        ui.key(Key::OkLong, now += 100);
+        for (int row = 0; row < 3; ++row) {
+            look("menu, a moved map");
+            ui.key(Key::Right, now += 100);
+        }
+        for (int row = 0; row < 3; ++row) ui.key(Key::Left, now += 100);
+        ui.key(Key::Ok, now += 100);  // back to the place
+        CHECK(!ui.moved());
+        s.zoom = 2;
+
         // Info, in each state of what it shows.
         ui.key(Key::OkLong, now += 100);  // back to the map...
         ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
-        for (int i = 0; i < 10; ++i) ui.key(Key::Right, now += 100);
+        for (int i = 0; i < 11; ++i) ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Info);
         for (LinkKind link : {LinkKind::Wifi, LinkKind::Phone, LinkKind::None}) {

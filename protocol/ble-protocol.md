@@ -178,7 +178,7 @@ every change.
 | 5 | i32 | longitude of the center |
 | 9 | u16 | radius to cover, nautical miles |
 | 11 | u8 | interval between snapshots, seconds; 0 = send nothing (display off) |
-| 12 | u8 | bit 0 = aircraft from the phone are needed, bit 1 = the center follows the phone |
+| 12 | u8 | bit 0 = aircraft from the phone are needed, bit 1 = the place is the phone: the device needs its position (the center is there, unless the map was moved with the keys) |
 
 When bit 0 is off the device is downloading the aircraft by itself over Wi-Fi
 and the phone must not send Traffic.

@@ -154,6 +154,10 @@ public:
     // True when the area touches none of the labels drawn by the last
     // renderLabels(): lets the caller add its own text without covering them.
     bool labelAreaFree(int x0, int y0, int x1, int y1) const;
+    // Of the cities and towns the view shows (inside the clip rectangle, at
+    // the style's ranks, whether or not they found room for their name), the
+    // name of the one nearest the middle, in `out`. False when it shows none.
+    bool nearestName(const Canvas& canvas, const View& view, const MapStyle& style, char* out, size_t cap);
 
     uint32_t placeCount() const { return placesCount_; }
     uint32_t airportCount() const { return airportsCount_; }

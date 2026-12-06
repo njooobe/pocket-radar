@@ -31,6 +31,10 @@ T nextStep(const T (&steps)[N], T now) {
 constexpr uint32_t kRouteTimeoutMs = 15000;  // an unanswered route request is dropped after this
 constexpr uint32_t kRouteRetryMs = 5000;     // and a missing route is asked again at most this often
 constexpr uint8_t kBrightnessSteps[] = {30, 70, 100};
+// Moving the map: a quarter of the screen a press; the aircraft of the new view
+// are asked for once the keys have rested this long, not at every step.
+constexpr float kMoveStepPx = kScreenW / 4.0f;
+constexpr uint32_t kSettleMs = 1000;
 }  // namespace
 
 Ui::Ui(Settings& settings, Traffic& traffic, RouteCache& routes, Basemap* map, Host& host)
@@ -52,9 +56,13 @@ bool Ui::followingPhone() const {
     return s_.activePlace == Settings::kFollowPhone;
 }
 
-LatLon Ui::center() const {
+LatLon Ui::here() const {
     if (followingPhone()) return havePhonePos_ ? phonePos_ : s_.places[0].pos;
     return s_.places[std::min<int>(s_.activePlace, s_.placeCount - 1)].pos;
+}
+
+LatLon Ui::center() const {
+    return moved_ ? movedTo_ : here();
 }
 
 View Ui::view() const {
@@ -75,10 +83,16 @@ float Ui::queryRadiusKm() const {
 }
 
 void Ui::setPhoneLocation(const LatLon& p) {
-    phonePos_ = p;
+    const LatLon before = center();
     const bool first = !havePhonePos_;
+    phonePos_ = p;
     havePhonePos_ = true;
-    if (followingPhone() && first) host_.viewChanged();
+    // A view that follows the phone asks for its aircraft at the first
+    // position, and again once it has moved a couple of pixels (the map itself
+    // follows from half a pixel).
+    if (followingPhone() && !moved_ && (first || distanceKm(before, p) > zoomWidthKm(s_.zoom) / 64.0)) {
+        host_.viewChanged();
+    }
 }
 
 void Ui::clearPhoneLocation() {
@@ -97,6 +111,7 @@ uint8_t Ui::backlightNow() const {
 void Ui::invalidate() {
     s_.sanitize();
     bgValid_ = false;
+    if (moved_ && !samePlace()) moved_ = false;  // a place chosen from outside: the map goes to it
 }
 
 // ----------------------------------------------------------- selection ------
@@ -203,7 +218,7 @@ void Ui::lookForAlerts(uint32_t nowMs) {
     alertGeneration_ = traffic_.generation();
     if (!s_.alertOverhead && !s_.alertEmergency) return;
     constexpr double kCloseKm = 5.0;
-    const LatLon here = center();
+    const LatLon me = here();
     const Aircraft* found = nullptr;
     Alert kind = Alert::Overhead;
     for (int i = 0; i < traffic_.count(); ++i) {
@@ -213,7 +228,7 @@ void Ui::lookForAlerts(uint32_t nowMs) {
             kind = Alert::Emergency;
             break;
         }
-        if (s_.alertOverhead && !found && !a.onGround && passes(a) && distanceKm(here, a.pos) <= kCloseKm &&
+        if (s_.alertOverhead && !found && !a.onGround && passes(a) && distanceKm(me, a.pos) <= kCloseKm &&
             alertOnce(a.hex, nowMs)) {
             found = &a;
         }
@@ -244,6 +259,8 @@ void Ui::toast(const char* text, uint32_t nowMs) {
 int Ui::menuItems(MenuItem* out) const {
     int n = 0;
     out[n++] = MenuItem::Place;
+    out[n++] = MenuItem::Move;
+    if (moved_) out[n++] = MenuItem::SavePlace;
     out[n++] = MenuItem::Brightness;
     out[n++] = MenuItem::Filter;
     out[n++] = MenuItem::DimAfter;
@@ -265,12 +282,23 @@ void Ui::menuAction() {
     const int count = menuItems(items);
     if (menuIndex_ >= count) menuIndex_ = count - 1;
     switch (items[menuIndex_]) {
-        case MenuItem::Place:  // saved places first, then "follow phone" when a phone is there
-            if (followingPhone()) s_.activePlace = 0;
+        case MenuItem::Place:
+            // Back to the place the map was moved away from; then the saved
+            // places, then "follow phone" when a phone is there.
+            if (moved_) moved_ = false;
+            else if (followingPhone()) s_.activePlace = 0;
             else if (s_.activePlace + 1 < s_.placeCount) ++s_.activePlace;
             else s_.activePlace = phoneConnected_ ? Settings::kFollowPhone : 0;
+            settleAtMs_ = 0;  // asked for below
             sel_ = 0;
             changed(true);
+            break;
+        case MenuItem::Move:
+            screen_ = Screen::Move;
+            axis_ = Axis::WestEast;
+            break;
+        case MenuItem::SavePlace:
+            savePlace();
             break;
         case MenuItem::Brightness:
             s_.brightness = nextStep(kBrightnessSteps, s_.brightness);
@@ -436,6 +464,16 @@ void Ui::key(Key k, uint32_t nowMs) {
         case Screen::Info:
             screen_ = Screen::Menu;
             break;
+        case Screen::Move:
+            if (k == Key::OkLong) {
+                screen_ = Screen::Map;
+                if (settleAtMs_) settle();  // where it stopped: no need to wait
+            } else if (k == Key::Ok) {
+                axis_ = Axis((uint8_t(axis_) + 1) % uint8_t(Axis::Count));
+            } else {
+                moveStep(k == Key::Left ? -1 : 1);
+            }
+            break;
         case Screen::Card: {
             CardDo actions[3];
             const int count = cardActions(actions);
@@ -453,25 +491,99 @@ void Ui::key(Key k, uint32_t nowMs) {
     }
 }
 
+// --------------------------------------------------------------- moving ------
+
+// One press of a side key while moving the map: a quarter of the screen west
+// or east, north or south, or a step of zoom (wider on the left, as on the map).
+void Ui::moveStep(int dir) {
+    if (axis_ == Axis::Zoom) {
+        const int zoom = int(s_.zoom) + dir;
+        if (zoom < 0 || zoom >= kZoomCount) return;
+        s_.zoom = uint8_t(zoom);
+        host_.settingsChanged();
+    } else {
+        View v = view();
+        LatLon c = v.center;
+        if (axis_ == Axis::WestEast) {
+            c.lon = wrap180(c.lon + dir * kMoveStepPx / v.pxPerDegLon());
+        } else {  // the left key goes north: up the list, as in the menu
+            c.lat = std::max(-kMaxLat, std::min(kMaxLat, c.lat - dir * kMoveStepPx / v.pxPerDegLat()));
+        }
+        if (!moved_) {
+            movedFrom_ = s_.activePlace;
+            movedFromPos_ = here();
+        }
+        // Back over the place it started from: not moved any more.
+        v.center = c;
+        float x, y;
+        v.toScreen(here(), x, y);
+        moved_ = std::fabs(x - float(v.cx)) >= 0.5f || std::fabs(y - float(v.cy)) >= 0.5f;
+        movedTo_ = c;
+    }
+    settleAtMs_ = nowMs_ + kSettleMs;
+    if (!settleAtMs_) settleAtMs_ = 1;  // 0 means that nothing waits
+}
+
+bool Ui::samePlace() const {
+    if (s_.activePlace != movedFrom_) return false;
+    if (followingPhone()) return true;
+    const LatLon p = here();  // the place itself may have been changed in the app
+    return std::lround(p.lat * 1e5) == std::lround(movedFromPos_.lat * 1e5) &&
+           std::lround(p.lon * 1e5) == std::lround(movedFromPos_.lon * 1e5);
+}
+
+// The view has rested: its aircraft are asked for.
+void Ui::settle() {
+    settleAtMs_ = 0;
+    host_.viewChanged();
+}
+
+// Keeps the middle of the moved map as a new place, and makes it the place:
+// the view stays where it is, and the menu's first row shows the name it got.
+void Ui::savePlace() {
+    static_assert(Settings::kMaxPlaces == 6, "the note says six");
+    if (s_.placeCount >= Settings::kMaxPlaces) {
+        toast(tr(Str::PlacesFull), nowMs_);
+        return;
+    }
+    const bool wasFollowing = followingPhone();
+    Place& p = s_.places[s_.placeCount];
+    p = Place();
+    nameOfCenter(p.name, sizeof p.name);
+    // As the settings keep it: the same place after a trip through the phone.
+    p.pos = {std::round(movedTo_.lat * 1e5) / 1e5, std::round(movedTo_.lon * 1e5) / 1e5};
+    s_.activePlace = s_.placeCount++;
+    moved_ = false;
+    menuIndex_ = menuTop_ = 0;
+    toast(tr(Str::PlaceSaved), nowMs_);
+    changed(false);
+    if (wasFollowing) host_.viewChanged();  // the phone stops sending where it is
+}
+
 // --------------------------------------------------------------- frame ------
 
 uint32_t Ui::framePeriodMs() const {
-    if (asleep_) return 1000;
-    if (toastUntil_ || updating_) return 200;  // the toast has to go away on time, the percentage has to move
-    if (screen_ != Screen::Map) return 500;  // lists and numbers change with the data, not by themselves
-    // On the map only the aircraft move: the next frame is due when the fastest
-    // one in the picture has covered half a pixel. With an empty sky, or a slow
-    // one, the processor sleeps longer.
-    const View v = view();
-    float fastestKt = 0;
-    for (int i = 0; i < traffic_.count(); ++i) {
-        const Aircraft& a = traffic_.at(i);
-        if (a.gsKt > fastestKt && passes(a) && onScreen(a, v)) fastestKt = a.gsKt;
-    }
-    if (fastestKt < 1) return 1000;
-    const float metersPerPx = zoomWidthKm(s_.zoom) * 1000.0f / kScreenW;
-    const float ms = 0.5f * metersPerPx / (fastestKt * 0.5144f) * 1000.0f;
-    return uint32_t(ms < 200 ? 200 : ms > 1000 ? 1000 : ms);
+    const uint32_t period = [&]() -> uint32_t {
+        if (asleep_) return 1000;
+        if (toastUntil_ || updating_) return 200;  // the toast has to go away on time, the percentage has to move
+        if (screen_ != Screen::Map && screen_ != Screen::Move) return 500;  // lists change with the data only
+        // On the map only the aircraft move: the next frame is due when the
+        // fastest one in the picture has covered half a pixel. With an empty
+        // sky, or a slow one, the processor sleeps longer.
+        const View v = view();
+        float fastestKt = 0;
+        for (int i = 0; i < traffic_.count(); ++i) {
+            const Aircraft& a = traffic_.at(i);
+            if (a.gsKt > fastestKt && passes(a) && onScreen(a, v)) fastestKt = a.gsKt;
+        }
+        if (fastestKt < 1) return 1000;
+        const float metersPerPx = zoomWidthKm(s_.zoom) * 1000.0f / kScreenW;
+        const float ms = 0.5f * metersPerPx / (fastestKt * 0.5144f) * 1000.0f;
+        return uint32_t(ms < 200 ? 200 : ms > 1000 ? 1000 : ms);
+    }();
+    if (!settleAtMs_) return period;
+    const int32_t left = int32_t(settleAtMs_ - nowMs_);  // the aircraft of a view that came to rest, on time
+    return left <= 0 ? 0 : std::min(period, uint32_t(left));
 }
 
 void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
@@ -489,6 +601,7 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         host_.setBacklight(s_.brightness);
     }
     lookForAlerts(nowMs);  // also with the display dark: the sound still tells
+    if (settleAtMs_ && int32_t(nowMs - settleAtMs_) >= 0) settle();
     if (!asleep_ && s_.screenTimeoutSec && nowMs - lastKeyMs_ > uint32_t(s_.screenTimeoutSec) * 1000u) {
         asleep_ = true;
         dimmed_ = false;
@@ -533,7 +646,8 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         drawPairing(fb, st);
     } else {
         switch (screen_) {
-            case Screen::Map: drawMap(fb, st); break;
+            case Screen::Map:
+            case Screen::Move: drawMap(fb, st); break;
             case Screen::Detail: drawDetail(fb); break;
             case Screen::Menu: drawMenu(fb, st); break;
             case Screen::Info: drawInfo(fb, st); break;

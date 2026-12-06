@@ -468,14 +468,8 @@ void handleMessage(const uint8_t* msg, size_t len) {
             pr::LatLon p;
             if (!proto::decodeLocation(msg, len, p)) break;
             std::lock_guard<std::mutex> lock(st.mutex);
-            const pr::LatLon before = st.ui->center();
-            st.ui->setPhoneLocation(p);
+            st.ui->setPhoneLocation(p);  // which asks for the aircraft again when the view follows it
             s_posThisLink = true;
-            // Moving the map costs a redraw: do it only for a visible shift.
-            if (st.ui->followingPhone() && pr::distanceKm(before, p) > pr::zoomWidthKm(st.settings.zoom) / 64.0) {
-                st.ui->invalidate();
-                sourcesViewChanged();
-            }
             break;
         }
         case proto::Msg::ConfigSet: {

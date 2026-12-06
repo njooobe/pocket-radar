@@ -54,6 +54,24 @@ void hints(Canvas& c, const char* leftRight, const char* ok) {
     }
 }
 
+// "You are here": the place chosen, or the phone.
+void youMarker(Canvas& c, int x, int y) {
+    c.circle(x, y, 4, kYou);
+    c.fillRect(x - 1, y - 1, 3, 3, kYou);
+}
+
+// The middle of a view moved away from the place: a cross, dark-edged so that
+// it shows over any part of the map.
+void cross(Canvas& c, int x, int y) {
+    for (const Color col : {kBar, kWhite}) {
+        const int t = col == kBar ? 1 : 0;  // the edge is one pixel wider all round
+        c.fillRect(x - 6 - t, y - t, 4 + 2 * t, 1 + 2 * t, col);
+        c.fillRect(x + 3 - t, y - t, 4 + 2 * t, 1 + 2 * t, col);
+        c.fillRect(x - t, y - 6 - t, 1 + 2 * t, 4 + 2 * t, col);
+        c.fillRect(x - t, y + 3 - t, 1 + 2 * t, 4 + 2 * t, col);
+    }
+}
+
 void row(Canvas& c, int y, const char* label, const char* value) {
     c.text(6, y, label, kDim);
     c.text(W - 6, y, value, kText, kFontRegular, Align::Right);
@@ -101,6 +119,30 @@ void title(Canvas& c, const char* text) {
 
 // ----------------------------------------------------------------- map ------
 
+MapStyle Ui::mapStyle() const {
+    MapStyle style;
+    style.maxPlaceRank = kPlaceRank[s_.zoom];
+    style.maxAirportRank = kAirportRank[s_.zoom];
+    style.showUrban = s_.zoom >= 2;
+    style.maxRoadRank = kRoadRank[s_.zoom];
+    style.showRail = kRail[s_.zoom];
+    style.language = s_.language;
+    return style;
+}
+
+// What to call the middle of the view: the city or town nearest to it among
+// those the map shows at this zoom, else its coordinates.
+void Ui::nameOfCenter(char* out, size_t cap) {
+    const View v = view();
+    bg_.setClip(0, kBarH, W, H - kBarH);  // the part of the screen the map is drawn in
+    const bool named = map_ && map_->ok() && map_->nearestName(bg_, v, mapStyle(), out, cap);
+    bg_.resetClip();
+    if (!named) {
+        std::snprintf(out, cap, "%.2f%c %.2f%c", std::fabs(v.center.lat), v.center.lat < 0 ? 'S' : 'N',
+                      std::fabs(v.center.lon), v.center.lon < 0 ? 'W' : 'E');
+    }
+}
+
 void Ui::refreshBackground() {
     const View v = view();
     if (bgValid_ && bgZoom_ == s_.zoom && bgLanguage_ == s_.language) {
@@ -109,13 +151,7 @@ void Ui::refreshBackground() {
         const double dx = std::fabs(wrap180(v.center.lon - bgCenter_.lon)) * v.pxPerDegLon();
         if (dx < 0.5 && dy < 0.5) return;
     }
-    MapStyle style;
-    style.maxPlaceRank = kPlaceRank[s_.zoom];
-    style.maxAirportRank = kAirportRank[s_.zoom];
-    style.showUrban = s_.zoom >= 2;
-    style.maxRoadRank = kRoadRank[s_.zoom];
-    style.showRail = kRail[s_.zoom];
-    style.language = s_.language;
+    const MapStyle style = mapStyle();
     bg_.resetClip();
     bg_.clear(style.water);
     bg_.setClip(0, kBarH, W, H - kBarH);
@@ -126,9 +162,6 @@ void Ui::refreshBackground() {
         map_->reserve(0, H - 12, 80, H);                        // ... and the scale bar in its corner
         map_->renderLabels(bg_, v, style);
     }
-    // "You are here": the place this view is centred on.
-    bg_.circle(v.cx, v.cy, 4, kYou);
-    bg_.fillRect(v.cx - 1, v.cy - 1, 3, 3, kYou);
     bg_.resetClip();
     bgValid_ = true;
     bgCenter_ = v.center;
@@ -142,6 +175,16 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
     fb.setClip(0, kBarH, W, H - kBarH);
     const View v = view();
     const Aircraft* sel = current();
+
+    // The place (or the phone) is in the middle, unless the map was moved
+    // away from it: then it is wherever it falls, and a cross is in the middle.
+    // Drawn over the background at every frame: the phone may move.
+    {
+        float fx, fy;
+        v.toScreen(here(), fx, fy);
+        if (fx > -8 && fx < W + 8 && fy > kBarH - 8 && fy < H + 8) youMarker(fb, int(std::lround(fx)), int(std::lround(fy)));
+        if (moved_) cross(fb, v.cx, v.cy);
+    }
 
     int visible = 0;
     for (int i = 0; i < traffic_.count(); ++i) {
@@ -182,6 +225,7 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
     if (sel) plane(*sel, true);
 
     if (labelAll) {
+        const int lowest = screen_ == Screen::Move ? H - 15 : H - 10;  // above the scale, or the keys' hints
         auto overlaps = [](const Box& p, const Box& q) {
             return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
         };
@@ -197,7 +241,7 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
             const int tries[4][2] = {{x + 8, y + 3}, {x - 8 - w, y + 3}, {x - w / 2, y - 8}, {x - w / 2, y + 15}};
             for (const auto& t : tries) {
                 const Box b{t[0] - 1, t[1] - 6, t[0] + w + 1, t[1] + 2};
-                if (b.x0 < 0 || b.x1 > W || b.y0 < kBarH || b.y1 > H - 10) continue;
+                if (b.x0 < 0 || b.x1 > W || b.y0 < kBarH || b.y1 > lowest) continue;
                 bool clash = map_ && map_->ok() && !map_->labelAreaFree(b.x0, b.y0, b.x1, b.y1);
                 for (int i = 0; i < placedCount && !clash; ++i) clash = overlaps(b, placed[i]);
                 for (int i = 0; i < spotCount && !clash; ++i) {
@@ -230,12 +274,14 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         char t[20];
         fmt::altitudeShort(*sel, s_.units, t, sizeof t);
         const int left = 4 + fb.text(4, H - 4, t, kText);
-        fmt::distance(distanceKm(v.center, sel->pos), s_.units, t, sizeof t);
+        fmt::distance(distanceKm(here(), sel->pos), s_.units, t, sizeof t);
         const int right = W - 4 - fb.text(W - 4, H - 4, t, kText, kFontRegular, Align::Right);
         fmt::speed(*sel, s_.units, t, sizeof t);
         if (Canvas::textWidth(t) + 2 * kGap <= right - left) {
             fb.text((left + right) / 2, H - 4, t, kText, kFontRegular, Align::Center);
         }
+    } else if (screen_ == Screen::Move) {
+        drawMoveHints(fb);  // where the scale goes
     } else {
         const bool nm = s_.units == Units::Nautical;
         const int bar = zoomScaleBarKm(s_.zoom);
@@ -254,6 +300,35 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         fb.fillRect(0, kBarH, W * st.cardIncomingPct / 100, 2, kAmber);
     }
     fb.resetClip();
+}
+
+// The keys while moving the map: where each side key takes it, and what OK
+// changes them to.
+void Ui::drawMoveHints(Canvas& fb) {
+    const char* back = "ZOOM -";
+    const char* forward = "ZOOM +";
+    const char* next = tr(Str::AxisWestEast);
+    bool canBack = s_.zoom > 0, canForward = s_.zoom < kZoomCount - 1;
+    if (axis_ == Axis::WestEast) {
+        back = tr(Str::West);
+        forward = tr(Str::East);
+        next = tr(Str::AxisNorthSouth);
+        canBack = canForward = true;
+    } else if (axis_ == Axis::NorthSouth) {
+        back = tr(Str::North);
+        forward = tr(Str::South);
+        next = "ZOOM";
+        canBack = canForward = true;
+    }
+    fb.fillRect(0, H - 13, W, 13, kBar);
+    fb.hline(0, H - 13, W, kRule);
+    arrow(fb, 5, H - 7, -1, kDim);
+    fb.text(10, H - 4, back, canBack ? kText : kDim);
+    arrow(fb, W - 6, H - 7, 1, kDim);
+    fb.text(W - 10, H - 4, forward, canForward ? kText : kDim, kFontRegular, Align::Right);
+    const int x = (W - Canvas::textWidth(next) - 7) / 2;  // the dot, a gap and the text, centred together
+    fb.fillCircle(x + 2, H - 7, 2, kAmber);
+    fb.text(x + 7, H - 4, next, kDim);
 }
 
 void Ui::drawToast(Canvas& fb) {
@@ -339,7 +414,7 @@ void Ui::drawDetail(Canvas& fb) {
     row(fb, y += 11, tr(Str::Track), v);
     fmt::verticalRate(*a, s_.units, v, sizeof v);
     row(fb, y += 11, tr(a->vrateFpm < -25 ? Str::Descent : Str::Climb), v);
-    fmt::distance(distanceKm(center(), a->pos), s_.units, v, sizeof v);
+    fmt::distance(distanceKm(here(), a->pos), s_.units, v, sizeof v);
     row(fb, y += 11, tr(Str::Distance), v);
     row(fb, y += 11, tr(Str::Registration), a->reg[0] ? a->reg : "--");
 
@@ -365,9 +440,11 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
         switch (items[i]) {
             case MenuItem::Place:
                 label = tr(Str::Place);
-                std::snprintf(value, sizeof value, "%s", followingPhone() ? tr(Str::FollowPhone)
+                std::snprintf(value, sizeof value, "%s", moved_ ? tr(Str::Moved) : followingPhone() ? tr(Str::FollowPhone)
                               : s_.places[std::min<int>(s_.activePlace, s_.placeCount - 1)].name);
                 break;
+            case MenuItem::Move: label = tr(Str::MoveMap); break;
+            case MenuItem::SavePlace: label = tr(Str::SavePlace); break;
             case MenuItem::Brightness:
                 label = tr(Str::Screen);
                 std::snprintf(value, sizeof value, "%d%%", s_.brightness);

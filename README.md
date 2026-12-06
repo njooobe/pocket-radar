@@ -63,6 +63,7 @@ same code as the device.
 | Flight card | another aircraft | back to the map | back to the map without a selection |
 | Menu | previous / next item | changes the item | leaves |
 | SD card (from the menu) | previous / next action | does it (*Format* asks for a second OK) | back to the menu |
+| Moving the map (from the menu) | west / east, north / south, or zoom; held, they keep going | changes which of the three | back to the map |
 
 Holding ● for three seconds switches the device off; pressing ● switches it on
 again. The menu changes the place, the brightness, the filter (all, airborne
@@ -73,6 +74,14 @@ when to keep Bluetooth on (*Phone*: always, or when needed) and the language;
 SD card; *SD card* shows the space and lets you eject the card, mount it (also
 one put in while the device is on) and format it. When the card holds a new
 firmware, *Update* appears too.
+
+*Move map* moves the view with the keys, a quarter of the screen a press, and
+a cross marks its middle: the map stays there, with the aircraft around it,
+until a place is chosen again (from the menu or the app). *Save place* then
+keeps it among the places (at most six), named after the nearest city or town
+the map shows, or by its coordinates when there is none.
+
+![Moving the map: a cross in the middle, Rome to its left, and at the bottom what the keys do](docs/img/lcd-move.png)
 
 The dot at the top left says where the data come from: green Wi-Fi, blue the
 phone, orange no link.

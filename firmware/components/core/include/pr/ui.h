@@ -66,7 +66,8 @@ class PlaneSprites;
 
 class Ui {
 public:
-    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card };
+    // Move: the map, with the side keys moving it (from the menu).
+    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card, Move };
 
     Ui(Settings& settings, Traffic& traffic, RouteCache& routes, Basemap* map, Host& host);
     ~Ui();
@@ -74,7 +75,12 @@ public:
     void key(Key k, uint32_t nowMs);
     void render(Canvas& fb, const Status& status, uint32_t nowMs);
 
+    // The place chosen, or where the phone is: what "overhead" and a flight's
+    // distance refer to.
+    LatLon here() const;
+    // The middle of the view: here(), unless the map was moved away with the keys.
     LatLon center() const;
+    bool moved() const { return moved_; }
     View view() const;
     // Radius the data source has to cover to fill the screen.
     float queryRadiusKm() const;
@@ -126,6 +132,8 @@ private:
     void drawUpdating(Canvas& fb, const Status& st);
     void drawStatusBar(Canvas& fb, const Status& st);
     void drawBanner(Canvas& fb, const Status& st);
+    void drawMoveHints(Canvas& fb);
+    MapStyle mapStyle() const;
     void refreshBackground();
 
     Settings& s_;
@@ -138,10 +146,10 @@ private:
     uint32_t sel_ = 0;
     // The menu is a list that depends on what is there (a firmware to install).
     enum class MenuItem : uint8_t {
-        Place, Brightness, Filter, DimAfter, SleepAfter, Units, DataEvery, Sound, Phone, Language, Info, Card, Update,
-        PowerOff
+        Place, Move, SavePlace, Brightness, Filter, DimAfter, SleepAfter, Units, DataEvery, Sound, Phone, Language,
+        Info, Card, Update, PowerOff
     };
-    static constexpr int kMenuMax = 16;
+    static constexpr int kMenuMax = int(MenuItem::PowerOff) + 1;  // each item at most once
     int menuItems(MenuItem* out) const;
     // The card screen: what can be done with the card as it is.
     enum class CardDo : uint8_t { Eject, Mount, Format };
@@ -161,6 +169,22 @@ private:
     bool updating_ = false;        // a firmware is being installed: the screen says so and the keys wait
     bool havePhonePos_ = false;
     LatLon phonePos_;
+
+    // Moving the map with the keys. The side keys move it along one axis, or
+    // zoom; OK goes to the next. The view stays where it was taken until a
+    // place is chosen again, here or in the app.
+    enum class Axis : uint8_t { WestEast, NorthSouth, Zoom, Count };
+    void moveStep(int dir);
+    bool samePlace() const;  // still the place (or the phone) the map was moved away from
+    void savePlace();
+    void nameOfCenter(char* out, size_t cap);
+    void settle();
+    Axis axis_ = Axis::WestEast;
+    bool moved_ = false;
+    LatLon movedTo_;
+    uint8_t movedFrom_ = 0;       // settings.activePlace when the map was moved
+    LatLon movedFromPos_;         // and where that place was
+    uint32_t settleAtMs_ = 0;     // the view stopped moving: ask for its aircraft then (0: nothing waits)
     uint32_t lastKeyMs_ = 0;
     uint32_t nowMs_ = 0;           // time of the latest key or frame
     uint32_t lastRouteAskMs_ = 0;  // limits how often a missing route is asked again

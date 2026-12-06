@@ -205,12 +205,13 @@ const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
     {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
     {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
-    {"detail-noroute", "ORO", 2, ""}, {"menu", "H", 2, ""},  {"menu-filter", "HRRO", 2, ""},
-    {"menu-down", "HRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
+    {"detail-noroute", "ORO", 2, ""}, {"menu", "H", 2, ""},  {"menu-filter", "HRRRO", 2, ""},
+    {"menu-down", "HRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
     {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
     {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
-    {"card", "HRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRORO", 2, ""},
-    {"card-incoming", "HRRRRRRRRRRRO", 2, "incoming"},
+    {"card", "HRRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRRORO", 2, ""},
+    {"card-incoming", "HRRRRRRRRRRRRO", 2, "incoming"},
+    {"move", "HROR", 2, ""},      {"menu-moved", "HRORHH", 2, ""},
 };
 const int kSceneCount = int(sizeof(kScenes) / sizeof(kScenes[0]));
 
