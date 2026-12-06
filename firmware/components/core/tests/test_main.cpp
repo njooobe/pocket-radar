@@ -1143,7 +1143,16 @@ static void testUi() {
     ui.key(Key::Right, now += 100);  // info
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Info);
+    CHECK(ui.doorOpen());            // also here the phone is let in
     ui.render(fb, st, now);
+    {
+        // The line about the phone changes when it comes in.
+        std::vector<uint16_t> waiting(fb.data(), fb.data() + kScreenW * kScreenH);
+        Status in = st;
+        in.phoneConnected = !st.phoneConnected;
+        ui.render(fb, in, now += 100);
+        CHECK(!std::equal(waiting.begin(), waiting.end(), fb.data()));
+    }
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Menu);
     ui.key(Key::Right, now += 100);  // power off (no firmware waiting: no "update" row)

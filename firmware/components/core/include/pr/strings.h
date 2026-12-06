@@ -52,6 +52,8 @@ enum class Str : uint8_t {
     PhoneLabel,     // menu: when Bluetooth is on
     PhoneAlways,
     PhoneWhenNeeded,
+    PhoneConnected, // info: the phone link right now
+    PhoneWaiting,
     Update,         // menu: install the firmware found on the card
     FollowPhone,
     HintItem,

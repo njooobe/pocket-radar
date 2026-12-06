@@ -387,19 +387,21 @@ void Ui::drawInfo(Canvas& fb, const Status& st) {
     // Long network names are cut so they never run into the label.
     std::snprintf(v, sizeof v, "%s", st.ssid[0] ? st.ssid : "--");
     while (Canvas::textWidth(v) > 86 && std::strlen(v) > 1) v[std::strlen(v) - 1] = 0;
-    row(fb, y += 11, tr(Str::Network), v);
-    row(fb, y += 11, tr(Str::Address), st.ip[0] ? st.ip : "--");
+    row(fb, y += 10, tr(Str::Network), v);
+    row(fb, y += 10, tr(Str::Address), st.ip[0] ? st.ip : "--");
+    // With this screen open Bluetooth is on: the line says when the phone has come in.
+    row(fb, y += 10, tr(Str::PhoneLabel), tr(st.phoneConnected ? Str::PhoneConnected : Str::PhoneWaiting));
     if (st.batteryPct >= 0) std::snprintf(v, sizeof v, "%d%%", st.batteryPct);
     else std::snprintf(v, sizeof v, "--");
-    row(fb, y += 11, tr(Str::Battery), v);
-    row(fb, y += 11, tr(Str::MapData), tr(!st.mapOk ? Str::Missing : st.mapOnCard ? Str::MapOnCard : Str::Present));
+    row(fb, y += 10, tr(Str::Battery), v);
+    row(fb, y += 10, tr(Str::MapData), tr(!st.mapOk ? Str::Missing : st.mapOnCard ? Str::MapOnCard : Str::Present));
     if (st.cardMb >= 1000) std::snprintf(v, sizeof v, "%d.%d GB", int(st.cardMb / 1000), int(st.cardMb % 1000 / 100));
     else if (st.cardMb >= 0) std::snprintf(v, sizeof v, "%d MB", int(st.cardMb));
     else std::snprintf(v, sizeof v, "%s", st.cardMb == -2 ? tr(Str::CardBad) : "--");
-    row(fb, y += 11, tr(Str::Card), v);
+    row(fb, y += 10, tr(Str::Card), v);
     std::snprintf(v, sizeof v, "%d", traffic_.count());
-    row(fb, y += 11, tr(Str::Aircraft), v);
-    row(fb, y += 11, tr(Str::Version), st.version);
+    row(fb, y += 10, tr(Str::Aircraft), v);
+    row(fb, y += 10, tr(Str::Version), st.version);
     hints(fb, nullptr, tr(Str::HintBack));
 }
 

@@ -31,14 +31,6 @@ collegamento Bluetooth sveglia la radio a ogni appuntamento con il telefono
 deve svegliarsi a ogni segnale del router invece che a uno su tre. Allungare
 l'intervallo tra gli appuntamenti (da 270 ms a 1 s) non cambia quasi nulla.
 
-Fuori casa il conto è diverso, perché il Wi-Fi non è collegato a niente: il
-telefono porta gli aerei con un appuntamento ogni 100 ms (a 50 ms il chip
-consumava 2 mA in più senza che i dati arrivassero prima), e il Wi-Fi si
-accende solo per cercare le reti conosciute: spesso nei primi minuti, poi
-una volta ogni tre minuti, per due secondi e mezzo. Queste prove sono fatte
-con il computer al posto del telefono, a un metro: con un telefono lontano
-le ripetizioni costano qualcosa in più.
-
 Per questo il Bluetooth è acceso **solo quando serve il telefono**:
 
 - quando il Wi-Fi non porta gli aerei (fuori casa: li porta il telefono);
@@ -57,11 +49,22 @@ dispositivo torna a chiamare; in sottofondo può volerci un minuto (con il
 telefono vero, lontano, ne sono serviti 45 secondi). Per questo l'app, quando
 viene aperta o si tocca *Collega adesso*, fa un tentativo diretto, che è
 questione di un paio di secondi: questo passaggio è scritto ma **non ancora
-provato su un telefono**. Chi
-preferisce il collegamento sempre pronto mette *Telefono* su **Sempre** nel
-menu (o *Bluetooth sempre acceso* nell'app): costa circa 11 mA in più. Prima
+provato su un telefono**.
+
+Chi preferisce il collegamento sempre pronto mette *Telefono* su **Sempre**
+nel menu (o *Bluetooth sempre acceso* nell'app): costa circa 11 mA in più. Prima
 di spegnere il Bluetooth il dispositivo lo dice all'app, che scrive «Il
 dispositivo fa da solo» invece di cercarlo.
+
+### Fuori casa
+
+Senza Wi-Fi il conto è diverso, perché la radio Wi-Fi non è collegata a
+niente: il telefono porta gli aerei con un appuntamento ogni 100 ms (a 50 ms il chip
+consumava 2 mA in più senza che i dati arrivassero prima), e il Wi-Fi si
+accende solo per cercare le reti conosciute: spesso nei primi minuti, poi
+una volta ogni tre minuti, per due secondi e mezzo. Queste prove sono fatte
+con il computer al posto del telefono, a un metro: con un telefono lontano
+le ripetizioni costano qualcosa in più.
 
 ### Le altre cose che contano
 

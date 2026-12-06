@@ -231,7 +231,15 @@ void senderTask(void*) {
         if (!ready()) {
             xQueueReset(s_routeQueue);  // the interface asks again by itself (see Ui::render)
             // If advertising could not be restarted when the phone left, try again.
-            if (s_synced && s_conn == kNoConn && !ble_gap_adv_active()) startAdvertising();
+            // Not at the first look: advertising also stops the instant a phone
+            // connects, a moment before we are told, and calling out then is an
+            // error in the log at every connection.
+            static int silentTicks = 0;
+            silentTicks = (s_synced && s_conn == kNoConn && !ble_gap_adv_active()) ? silentTicks + 1 : 0;
+            if (silentTicks >= 2) {
+                silentTicks = 0;
+                startAdvertising();
+            }
             // After a minute of calling often, call rarely.
             if (s_synced && s_conn == kNoConn && s_advEager && nowMs() - s_advSinceMs >= kEagerAdvMs &&
                 ble_gap_adv_active()) {

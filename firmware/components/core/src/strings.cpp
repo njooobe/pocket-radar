@@ -54,6 +54,8 @@ const char* const kItalian[] = {
     "TELEFONO",
     "SEMPRE",
     "SE SERVE",
+    "COLLEGATO",
+    "IN ATTESA",
     "AGGIORNA",
     "SEGUI TEL.",
     "VOCE",
