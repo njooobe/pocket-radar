@@ -67,6 +67,7 @@ computer. It holds everything that decides *what you see*:
 | `basemap` | reading and drawing the map ([format](../tools/basemap/FORMAT.md)) |
 | `traffic` | the table of aircraft and of the routes already asked for |
 | `adsb_json` | reads the services' answer by walking through the text, without building a copy of it in memory |
+| `gzip` | the answer comes compressed, a quarter of the text: this finds the compressed bytes and the checksum, and the chip's ROM inflates them |
 | `protocol`, `settings` | Bluetooth messages and settings ([protocol](../protocol/ble-protocol.md)) |
 | `phone_link` | when Bluetooth must stay on and when it can rest |
 | `map_file` | the map read from a file (the SD card) through a small cache |

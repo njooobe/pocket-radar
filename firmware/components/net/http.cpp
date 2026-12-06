@@ -1,5 +1,6 @@
 // HTTPS GET with a persistent connection and a body buffer in external RAM.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <strings.h>
 
@@ -7,7 +8,10 @@
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_rom_crc.h"
+#include "miniz.h"  // the inflater in the chip's ROM
 #include "net/net.h"
+#include "pr/gzip.h"
 
 namespace net {
 
@@ -24,6 +28,8 @@ struct HttpEvents {
                 snprintf(self->retryAfter_, sizeof self->retryAfter_, "%s", e->header_value);
             } else if (!strcasecmp(e->header_key, "X-RateLimit-Reset")) {
                 snprintf(self->rateLimitReset_, sizeof self->rateLimitReset_, "%s", e->header_value);
+            } else if (!strcasecmp(e->header_key, "Content-Encoding")) {
+                self->gzip_ = !strcasecmp(e->header_value, "gzip");
             }
         }
         if (e->event_id == HTTP_EVENT_ON_DATA && e->data_len > 0) {
@@ -46,6 +52,47 @@ HttpSession::~HttpSession() {
 void HttpSession::close() {
     if (client_) esp_http_client_cleanup(static_cast<esp_http_client_handle_t>(client_));
     client_ = nullptr;
+}
+
+// The answer as the caller takes it: whole, inflated if it came compressed,
+// followed by a zero. A compressed answer is about a quarter of the text
+// (39 KB of aircraft come as 10): it is inflated into the rest of the buffer.
+bool HttpSession::finish(const char*& body, size_t& len) {
+    if (!overflow_ && !gzip_) {
+        buf_[len_] = 0;
+        body = buf_;
+        len = len_;
+        return true;
+    }
+    pr::GzipMember m;
+    if (!overflow_ && !pr::gzipMember(reinterpret_cast<const uint8_t*>(buf_), len_, m)) {
+        ESP_LOGW(TAG, "compressed answer not understood");
+        return false;
+    }
+    // (Not "len_ + m.size + 1 > cap_": a size near 4 GB in a damaged trailer
+    // would wrap the sum around. len_ < cap_ always, for the closing zero.)
+    if (overflow_ || m.size >= cap_ - len_) {
+        ESP_LOGW(TAG, "answer larger than %u bytes: dropped", unsigned(cap_));
+        return false;
+    }
+    // About 11 KB of tables, only while inflating.
+    auto* inflater = static_cast<tinfl_decompressor*>(heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_SPIRAM));
+    if (!inflater) inflater = static_cast<tinfl_decompressor*>(malloc(sizeof(tinfl_decompressor)));
+    if (!inflater) return false;
+    tinfl_init(inflater);
+    auto* out = reinterpret_cast<uint8_t*>(buf_) + len_;
+    size_t in = m.deflatedLen, made = m.size;
+    const tinfl_status status =
+        tinfl_decompress(inflater, m.deflated, &in, out, out, &made, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+    free(inflater);
+    if (status != TINFL_STATUS_DONE || made != m.size || esp_rom_crc32_le(0, out, made) != m.crc) {
+        ESP_LOGW(TAG, "compressed answer damaged (%d)", int(status));
+        return false;
+    }
+    out[made] = 0;
+    body = reinterpret_cast<const char*>(out);
+    len = made;
+    return true;
 }
 
 int HttpSession::get(const char* url, const char*& body, size_t& len) {
@@ -77,23 +124,21 @@ int HttpSession::get(const char* url, const char*& body, size_t& len) {
             cfg.user_agent = "pocket-radar/0.2";
             client_ = esp_http_client_init(&cfg);
             if (!client_) return 0;
+            esp_http_client_set_header(static_cast<esp_http_client_handle_t>(client_), "Accept-Encoding", "gzip");
         } else {
             esp_http_client_set_url(static_cast<esp_http_client_handle_t>(client_), url);
         }
         len_ = 0;
-        overflow_ = false;
+        overflow_ = gzip_ = false;
         retryAfter_[0] = rateLimitReset_[0] = 0;
         auto h = static_cast<esp_http_client_handle_t>(client_);
         const esp_err_t err = esp_http_client_perform(h);
         if (err == ESP_OK) {
-            if (overflow_) {
-                ESP_LOGW(TAG, "answer larger than %u bytes: dropped", unsigned(cap_));
-                return 0;
-            }
-            buf_[len_] = 0;
-            body = buf_;
-            len = len_;
-            return esp_http_client_get_status_code(h);
+            const int status = esp_http_client_get_status_code(h);
+            // Only the body of a 200 is read: another one (a 429, say) is
+            // known by its status and headers.
+            if (status != 200) return status;
+            return finish(body, len) ? status : 0;
         }
         ESP_LOGW(TAG, "GET failed (%s)%s", esp_err_to_name(err), attempt + 1 < attempts ? ", reconnecting" : "");
         close();

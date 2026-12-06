@@ -80,13 +80,16 @@ bool adsbPretendDown(const char* name, bool down);
 bool fetchRoute(const char* callsign, pr::Route& out);
 
 // Plain HTTPS GET into a reusable buffer; keeps one connection per session.
+// Answers may come compressed (gzip): they are inflated in the same buffer,
+// after the compressed bytes, so the largest one accepted is a little smaller.
 class HttpSession {
 public:
     // `bodyCap`: the largest answer accepted. The buffer is taken from the
     // external RAM at the first request.
     explicit HttpSession(size_t bodyCap) : wanted_(bodyCap) {}
     ~HttpSession();
-    // Returns the HTTP status (0 on transport errors). The body is NUL-terminated.
+    // Returns the HTTP status (0 on transport errors, or when the answer is too
+    // large or damaged). The body comes only with a 200, and ends with a zero.
     int get(const char* url, const char*& body, size_t& len);
     // Two headers of the last answer, "" when it had none: how long to wait
     // before asking again, after a 429.
@@ -95,11 +98,13 @@ public:
 
 private:
     void close();
+    bool finish(const char*& body, size_t& len);
     void* client_ = nullptr;
     char* buf_ = nullptr;
     size_t wanted_;
     size_t cap_ = 0, len_ = 0;
     bool overflow_ = false;
+    bool gzip_ = false;  // the answer is compressed
     char retryAfter_[16] = "";
     char rateLimitReset_[16] = "";
     friend struct HttpEvents;

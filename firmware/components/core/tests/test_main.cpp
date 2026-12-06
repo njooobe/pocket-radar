@@ -15,6 +15,7 @@
 #include "pr/file_receiver.h"
 #include "pr/format.h"
 #include "pr/geo.h"
+#include "pr/gzip.h"
 #include "pr/phone_link.h"
 #include "pr/protocol.h"
 #include "pr/providers.h"
@@ -2555,6 +2556,53 @@ static void testTextFits() {
     setLanguage(Language::English);
 }
 
+// ----------------------------------------------------------------- gzip ------
+
+static void testGzip() {
+    // "hello" in a stored deflate block (final, type 0, its length and the
+    // complement), then the trailer: the CRC-32 of "hello" and 5 bytes.
+    const uint8_t deflated[] = {0x01, 0x05, 0x00, 0xfa, 0xff, 'h', 'e', 'l', 'l', 'o'};
+    const uint8_t trailer[] = {0x86, 0xa6, 0x10, 0x36, 5, 0, 0, 0};
+    auto member = [&](std::vector<uint8_t> v) {
+        v.insert(v.end(), deflated, deflated + sizeof deflated);
+        v.insert(v.end(), trailer, trailer + sizeof trailer);
+        return v;
+    };
+    const std::vector<uint8_t> plain = {0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3};
+    GzipMember m;
+    std::vector<uint8_t> v = member(plain);
+    CHECK(gzipMember(v.data(), v.size(), m));
+    CHECK(m.deflated == v.data() + plain.size() && m.deflatedLen == sizeof deflated);
+    CHECK(m.crc == 0x3610a686u && m.size == 5);
+
+    // Every optional field: three extra bytes, a name, a comment, the header's checksum.
+    const std::vector<uint8_t> every = {0x1f, 0x8b, 8, 2 | 4 | 8 | 16, 0, 0, 0, 0, 0, 3, 3,   0,   'a',  'b',
+                                        'c',  'x',  '.', 'j', 's', 'o', 'n', 0, 'h', 'i', 0, 0x56, 0x58};
+    v = member(every);
+    CHECK(gzipMember(v.data(), v.size(), m));
+    CHECK(m.deflated == v.data() + every.size() && m.deflatedLen == sizeof deflated && m.size == 5);
+
+    // Not gzip, another method, a newer format, too short to be anything.
+    for (int which = 1; which <= 3; ++which) {
+        v = member(plain);
+        v[size_t(which)] = which == 1 ? 0x8c : which == 2 ? 7 : 0x20;
+        CHECK(!gzipMember(v.data(), v.size(), m));
+    }
+    v = member(plain);
+    CHECK(!gzipMember(v.data(), 17, m));
+    // A header and a trailer with nothing between them.
+    v = plain;
+    v.insert(v.end(), trailer, trailer + sizeof trailer);
+    CHECK(!gzipMember(v.data(), v.size(), m));
+    // Fields that would run into the trailer: a name without its zero, 255
+    // extra bytes announced and 10 there.
+    v = {0x1f, 0x8b, 8, 8, 0, 0, 0, 0, 0, 3, 'x'};
+    v.insert(v.end(), trailer, trailer + sizeof trailer);
+    CHECK(!gzipMember(v.data(), v.size(), m));
+    v = member({0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 3, 0xff, 0x00});
+    CHECK(!gzipMember(v.data(), v.size(), m));
+}
+
 int main() {
     testGeo();
     testCanvas();
@@ -2573,6 +2621,7 @@ int main() {
     testPhoneLink();
     testProviders();
     testFormat();
+    testGzip();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }
