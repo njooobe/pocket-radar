@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,11 +27,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -58,6 +63,20 @@ internal fun placeName(text: String): String =
 private val fieldDialog = DialogProperties(usePlatformDefaultWidth = false)
 private val fieldDialogMargins = Modifier.padding(horizontal = 16.dp)
 
+/** A place's name, typed in capitals as the display shows it. */
+@Composable
+private fun PlaceNameField(value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValueChange(it.copy(text = it.text.take(40))) },
+        label = { Text(stringResource(R.string.place_name)) },
+        supportingText = { Text(stringResource(R.string.place_name_hint)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
 internal fun parseCoordinate(text: String, limit: Double): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in -limit..limit }
 
@@ -66,7 +85,7 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // What was typed survives turning the phone. `busy` does not: the search it stands for is cancelled.
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var lat by rememberSaveable { mutableStateOf("") }
     var lon by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,7 +103,7 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
         } else {
             lat = String.format(Locale.US, "%.4f", position.first)
             lon = String.format(Locale.US, "%.4f", position.second)
-            if (name.isBlank()) name = here
+            if (name.text.isBlank()) name = TextFieldValue(here, TextRange(here.length))
             message = null
         }
     }
@@ -102,22 +121,14 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
         title = { Text(stringResource(R.string.places_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(40) },
-                    label = { Text(stringResource(R.string.place_name)) },
-                    supportingText = { Text(stringResource(R.string.place_name_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                PlaceNameField(name, { name = it })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
-                        enabled = !busy && name.isNotBlank(),
+                        enabled = !busy && name.text.isNotBlank(),
                         onClick = {
                             scope.launch {
                                 busy = true
-                                val found = findCity(context, name)
+                                val found = findCity(context, name.text)
                                 busy = false
                                 if (found == null) {
                                     message = notFound
@@ -162,9 +173,37 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
         },
         confirmButton = {
             TextButton(
-                enabled = placeName(name).isNotEmpty() && latValue != null && lonValue != null,
-                onClick = { onAdd(Place(placeName(name), latValue!!, lonValue!!)) },
+                enabled = placeName(name.text).isNotEmpty() && latValue != null && lonValue != null,
+                onClick = { onAdd(Place(placeName(name.text), latValue!!, lonValue!!)) },
             ) { Text(stringResource(R.string.add)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Another name for a saved place, which stays where it is. */
+@Composable
+fun RenamePlaceDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    // The old name starts selected, so what is typed replaces it.
+    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(current, TextRange(0, current.length)))
+    }
+    val focus = remember { FocusRequester() }
+    val result = placeName(name.text)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = fieldDialogMargins,
+        properties = fieldDialog,
+        title = { Text(stringResource(R.string.place_rename)) },
+        text = {
+            PlaceNameField(name, { name = it }, Modifier.focusRequester(focus))
+            LaunchedEffect(Unit) { focus.requestFocus() }  // here, once the field is in the dialog
+        },
+        confirmButton = {
+            TextButton(enabled = result.isNotEmpty() && result != current, onClick = { onRename(result) }) {
+                Text(stringResource(R.string.rename))
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

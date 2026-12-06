@@ -32,6 +32,7 @@
     <string name="cancel">Annulla</string>
     <string name="add">Aggiungi</string>
     <string name="delete">Elimina</string>
+    <string name="rename">Rinomina</string>
     <string name="show">Mostra</string>
     <string name="hide">Nascondi</string>
     <string name="permission_grant">Consenti</string>
@@ -83,6 +84,7 @@
     <string name="places_follow_explain">La mappa si sposta con te, finché il telefono è collegato.</string>
     <string name="places_location_needed">Per seguirti l\'app deve poter leggere la posizione del telefono.</string>
     <string name="places_add">Aggiungi luogo</string>
+    <string name="place_rename">Rinomina luogo</string>
     <string name="place_name">Nome</string>
     <string name="place_name_hint">Fino a 22 lettere, come comparirà sul display</string>
     <string name="place_search">Cerca la città</string>

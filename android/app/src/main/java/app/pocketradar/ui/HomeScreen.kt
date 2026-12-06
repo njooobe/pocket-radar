@@ -50,6 +50,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -316,9 +317,10 @@ private fun StatusCard(state: RadarState) {
 // ----------------------------------------------------------------- places ----
 
 @Composable
-private fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
+internal fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
     val context = LocalContext.current
     var adding by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableIntStateOf(-1) }  // the place whose name is being changed
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (Permissions.hasLocation(context)) GatewayService.start(context)  // lets the bridge read the position
     }
@@ -331,6 +333,7 @@ private fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
                 title = place.name,
                 subtitle = String.format(Locale.US, "%.3f, %.3f", place.lat, place.lon),
                 onSelect = { Radar.configure { activePlace(index) } },
+                onRename = { renaming = index },
                 onDelete = if (config.places.size > 1) {
                     {
                         val remaining = config.places.filterIndexed { i, _ -> i != index }
@@ -353,7 +356,6 @@ private fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
                 Radar.configure { activePlace(Proto.FOLLOW_PHONE) }
                 if (!Permissions.hasLocation(context)) locationPermission.launch(Permissions.location)
             },
-            onDelete = null,
         )
         if (following && locationNeeded) {
             Notice(stringResource(R.string.places_location_needed))
@@ -372,6 +374,17 @@ private fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
             onAdd = { place: Place ->
                 adding = false
                 Radar.configure { places(config.places + place, config.places.size) }
+            },
+        )
+    }
+    config.places.getOrNull(renaming)?.let { place ->
+        RenamePlaceDialog(
+            current = place.name,
+            onDismiss = { renaming = -1 },
+            onRename = { name ->
+                val renamed = config.places.mapIndexed { i, p -> if (i == renaming) p.copy(name = name) else p }
+                renaming = -1
+                Radar.configure { places(renamed, config.activePlace) }
             },
         )
     }
@@ -718,7 +731,14 @@ private fun Section(title: Int, explain: Int?, content: @Composable () -> Unit) 
 }
 
 @Composable
-private fun ChoiceRow(selected: Boolean, title: String, subtitle: String, onSelect: () -> Unit, onDelete: (() -> Unit)?) {
+private fun ChoiceRow(
+    selected: Boolean,
+    title: String,
+    subtitle: String,
+    onSelect: () -> Unit,
+    onRename: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
     Row(
         Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
@@ -727,6 +747,11 @@ private fun ChoiceRow(selected: Boolean, title: String, subtitle: String, onSele
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onRename != null) {
+            IconButton(onClick = onRename) {
+                Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.rename))
+            }
         }
         if (onDelete != null) {
             IconButton(onClick = onDelete) {

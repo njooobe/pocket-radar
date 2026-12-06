@@ -79,7 +79,7 @@ firmware, *Update* appears too.
 a cross marks its middle: the map stays there, with the aircraft around it,
 until a place is chosen again (from the menu or the app). *Save place* then
 keeps it among the places (at most six), named after the nearest city or town
-the map shows, or by its coordinates when there is none.
+the map shows, or by its coordinates when there is none; the app can rename it.
 
 ![Moving the map: a cross in the middle, Rome to its left, and at the bottom what the keys do](docs/img/lcd-move.png)
 

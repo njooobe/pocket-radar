@@ -80,7 +80,8 @@ formattarla. Se sulla scheda c'è un firmware nuovo compare anche *Aggiorna*.
 una croce ne segna il centro: la mappa resta lì, con gli aerei intorno, finché
 non si sceglie di nuovo un luogo (dal menu o dall'app). *Salva luogo* la tiene
 poi tra i luoghi (al massimo sei), con il nome della città o del paese più
-vicino tra quelli della mappa, o con le coordinate se non ce n'è.
+vicino tra quelli della mappa, o con le coordinate se non ce n'è; l'app può
+rinominarlo.
 
 ![La mappa spostata: una croce al centro, Roma alla sua sinistra, e in basso cosa fanno i tasti](docs/img/lcd-move.it.png)
 

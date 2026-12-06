@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +39,7 @@ import app.pocketradar.ui.BatteryCard
 import app.pocketradar.ui.CardSection
 import app.pocketradar.ui.DisplayCard
 import app.pocketradar.ui.HomeScreen
+import app.pocketradar.ui.PlacesCard
 import app.pocketradar.ui.RadarTheme
 import app.pocketradar.ui.SetupScreen
 import app.pocketradar.ui.SoundCard
@@ -172,6 +174,25 @@ class ScreensTest(private val language: String) {
         compose.onNodeWithText(plural(R.plurals.card_minutes, 5), substring = true).assertExists()
         compose.onAllNodesWithText(text(R.string.card_format)).assertCountEquals(2)  // not while a file is coming
         compose.onNodeWithText(text(R.string.card_unreadable)).assertExists()
+    }
+
+    /** A place gets another name from its row; where it is, and which place is chosen, stay. */
+    @Test
+    fun renamePlace() {
+        Radar.startDemo()
+        val before = Radar.state.value.config!!
+        show { Column(Modifier.padding(16.dp)) { PlacesCard(before, locationNeeded = false) } }
+        compose.onAllNodesWithContentDescription(text(R.string.rename))[1].performClick()
+        compose.onNodeWithText(text(R.string.place_rename)).assertExists()
+        compose.onNodeWithText(text(R.string.rename)).assertIsNotEnabled()  // still the same name
+        compose.onNode(hasSetTextAction()).performTextInput("casa al mare ")  // over the old name, selected
+        compose.onNodeWithText(text(R.string.rename)).performClick()
+        compose.onNodeWithText(text(R.string.place_rename)).assertDoesNotExist()
+        val after = Radar.state.value.config!!
+        assertEquals(listOf("ROME", "CASA AL MARE"), after.places.map { it.name })
+        assertEquals(before.places[1].lat, after.places[1].lat, 1e-9)
+        assertEquals(before.places[1].lon, after.places[1].lon, 1e-9)
+        assertEquals(before.activePlace, after.activePlace)
     }
 
     /** A place typed by hand: Add waits for a name and coordinates that exist; the name comes in capitals. */
