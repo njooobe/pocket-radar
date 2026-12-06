@@ -15,6 +15,7 @@ namespace pr {
 namespace {
 constexpr int kMenuRows = 6;   // rows of the menu on screen at once
 constexpr uint16_t kSleepSteps[] = {0, 30, 60, 300};  // seconds; 0 = never
+constexpr uint8_t kDimSteps[] = {0, 15, 30, 60};      // seconds; 0 = never
 constexpr uint8_t kRefreshSteps[] = {5, 8, 15, 30};
 constexpr uint8_t kVolumeSteps[] = {0, 30, 60, 100};
 
@@ -81,6 +82,15 @@ void Ui::setPhoneLocation(const LatLon& p) {
 
 void Ui::clearPhoneLocation() {
     havePhonePos_ = false;
+}
+
+uint8_t Ui::backlightNow() const {
+    if (asleep_) return 0;
+    if (!dimmed_) return s_.brightness;
+    // Half as bright to the eye: with the squared curve of the light it is a
+    // quarter of the current, and still easy to read indoors.
+    const int low = s_.brightness / 2;
+    return uint8_t(low < 5 ? 5 : low);
 }
 
 void Ui::invalidate() {
@@ -212,8 +222,8 @@ void Ui::lookForAlerts(uint32_t nowMs) {
     const char* name = found->label(buf, sizeof buf);  // the callsign itself, or `buf` filled with a fallback
     if (kind == Alert::Emergency) {
         std::snprintf(text, sizeof text, "%s %s", name, tr(Str::Emergency));
-        if (asleep_) {  // worth waking the display for
-            asleep_ = false;
+        if (asleep_ || dimmed_) {  // worth waking the display for, and the full light
+            asleep_ = dimmed_ = false;
             lastKeyMs_ = nowMs;
             host_.setBacklight(s_.brightness);
         }
@@ -235,6 +245,7 @@ int Ui::menuItems(MenuItem* out) const {
     out[n++] = MenuItem::Place;
     out[n++] = MenuItem::Brightness;
     out[n++] = MenuItem::Filter;
+    out[n++] = MenuItem::DimAfter;
     out[n++] = MenuItem::SleepAfter;
     out[n++] = MenuItem::Units;
     out[n++] = MenuItem::DataEvery;
@@ -265,6 +276,10 @@ void Ui::menuAction() {
             break;
         case MenuItem::Filter:
             s_.filter = Filter((uint8_t(s_.filter) + 1) % uint8_t(Filter::Count));
+            changed(false);
+            break;
+        case MenuItem::DimAfter:
+            s_.dimAfterSec = nextStep(kDimSteps, s_.dimAfterSec);
             changed(false);
             break;
         case MenuItem::SleepAfter:
@@ -306,9 +321,13 @@ void Ui::key(Key k, uint32_t nowMs) {
     nowMs_ = nowMs;
     lastKeyMs_ = nowMs;
     if (asleep_) {  // the first press only wakes the display
-        asleep_ = false;
+        asleep_ = dimmed_ = false;
         host_.setBacklight(s_.brightness);
         return;
+    }
+    if (dimmed_) {  // the light comes back, and the key does its job
+        dimmed_ = false;
+        host_.setBacklight(s_.brightness);
     }
     if (updating_) return;  // nothing to do but wait
     switch (screen_) {
@@ -391,17 +410,24 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     updating_ = st.updatePercent != -1;
     updateWaiting_ = st.updateVersion[0] != 0;
     std::snprintf(updateVersion_, sizeof updateVersion_, "%s", st.updateVersion);
-    if (asleep_ && (st.passkey || updating_)) {  // pairing must be visible, and so must an installation
-        asleep_ = false;
+    if ((asleep_ || dimmed_) && (st.passkey || updating_)) {  // pairing must be visible, and so must an installation
+        asleep_ = dimmed_ = false;
         lastKeyMs_ = nowMs;
         host_.setBacklight(s_.brightness);
     }
     lookForAlerts(nowMs);  // also with the display dark: the sound still tells
     if (!asleep_ && s_.screenTimeoutSec && nowMs - lastKeyMs_ > uint32_t(s_.screenTimeoutSec) * 1000u) {
         asleep_ = true;
+        dimmed_ = false;
         host_.setBacklight(0);
     }
     if (asleep_) return;
+    // The light is what draws most: lowered when nobody has touched a key for a while.
+    const bool idle = s_.dimAfterSec && nowMs - lastKeyMs_ > uint32_t(s_.dimAfterSec) * 1000u && !st.passkey && !updating_;
+    if (idle != dimmed_) {
+        dimmed_ = idle;
+        host_.setBacklight(backlightNow());
+    }
 
     if (sel_) {
         const Aircraft* a = current();

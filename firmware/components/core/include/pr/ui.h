@@ -85,6 +85,9 @@ public:
     uint32_t framePeriodMs() const;
 
     bool displayOn() const { return !asleep_; }
+    // What the light should be at now: off asleep, lowered after a while
+    // without keys, otherwise the brightness of the settings.
+    uint8_t backlightNow() const;
     // With the menu or the information screen open, the phone is let in even
     // when Bluetooth is otherwise resting: opening the menu is how one says
     // "I want to use the app now".
@@ -125,13 +128,16 @@ private:
     Screen screen_ = Screen::Map;
     uint32_t sel_ = 0;
     // The menu is a list that depends on what is there (a firmware to install).
-    enum class MenuItem : uint8_t { Place, Brightness, Filter, SleepAfter, Units, DataEvery, Sound, Phone, Info, Update, PowerOff };
+    enum class MenuItem : uint8_t {
+        Place, Brightness, Filter, DimAfter, SleepAfter, Units, DataEvery, Sound, Phone, Info, Update, PowerOff
+    };
     int menuItems(MenuItem* out) const;
     int menuIndex_ = 0;
     int menuTop_ = 0;              // first row shown
     bool updateWaiting_ = false;
     char updateVersion_[12] = {};
     bool asleep_ = false;
+    bool dimmed_ = false;  // the light is lowered: nobody has touched a key for a while
     bool phoneConnected_ = false;
     bool updating_ = false;        // a firmware is being installed: the screen says so and the keys wait
     bool havePhonePos_ = false;

@@ -197,7 +197,7 @@ int runSheet(const Options& o) {
         {"zoom 3", "", 3, ""},        {"zoom 4", "", 4, ""},     {"zoom 5", "", 5, ""},
         {"select", "O", 2, "route"},  {"select 2", "OR", 2, ""}, {"detail", "OO", 2, "route"},
         {"detail no route", "ORO", 2, ""}, {"menu", "H", 2, ""}, {"menu filter", "HRRO", 2, ""},
-        {"menu, further down", "HRRRRRR", 2, ""}, {"info", "HRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
+        {"menu, further down", "HRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
         {"no link", "", 2, "nolink"}, {"wifi connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
         {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
     };

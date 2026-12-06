@@ -38,6 +38,9 @@ struct Settings {
     Filter filter = Filter::All;
     Units units = Units::Aviation;
     uint16_t screenTimeoutSec = 0; // 0 = never
+    // Without a key pressed for this long the light drops to half the
+    // brightness (a quarter of its current): it is what draws most. 0 = never.
+    uint8_t dimAfterSec = 30;
     uint8_t refreshSec = 8;
     uint8_t volume = 60;           // percent; 0 = silent
     bool alertOverhead = true;     // a sound when an aircraft passes close overhead
@@ -68,6 +71,7 @@ constexpr uint8_t kTimezone = 10;      // POSIX TZ string, 1..39 bytes
 constexpr uint8_t kVolume = 11;        // u8 percent, 0 = silent
 constexpr uint8_t kAlerts = 12;        // u8 bits: 1 overhead, 2 emergency
 constexpr uint8_t kPhoneLink = 13;     // u8: 0 = Bluetooth only when needed, 1 = always on
+constexpr uint8_t kDimAfter = 14;      // u8 seconds without keys before the light is lowered; 0 = never
 constexpr uint8_t kWifiClear = 16;     // empty
 constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password
 constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)

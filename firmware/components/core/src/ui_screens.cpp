@@ -330,6 +330,12 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
                 label = tr(Str::FilterLabel);
                 std::snprintf(value, sizeof value, "%s", tr(kFilterNames[uint8_t(s_.filter)]));
                 break;
+            case MenuItem::DimAfter:
+                label = tr(Str::DimAfter);
+                if (s_.dimAfterSec == 0) std::snprintf(value, sizeof value, "%s", tr(Str::Never));
+                else if (s_.dimAfterSec % 60 == 0) std::snprintf(value, sizeof value, "%d MIN", s_.dimAfterSec / 60);
+                else std::snprintf(value, sizeof value, "%d S", s_.dimAfterSec);
+                break;
             case MenuItem::SleepAfter:
                 label = tr(Str::SleepAfter);
                 if (s_.screenTimeoutSec == 0) std::snprintf(value, sizeof value, "%s", tr(Str::Never));

@@ -218,7 +218,7 @@ void settingsFlush() {
 void settingsApplied() {
     State& st = state();
     st.ui->invalidate();
-    if (st.ui->displayOn()) board::backlightSet(st.settings.brightness);  // not over a sleeping panel
+    board::backlightSet(st.ui->backlightNow());  // off over a sleeping panel, lowered when nobody touches it
     net::clockSetTimezone(st.settings.timezone);
     settingsTouched();
     sourcesViewChanged();

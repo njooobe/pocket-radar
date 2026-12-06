@@ -134,9 +134,10 @@ std::string build() {
     s.alertOverhead = false;
     s.alertEmergency = true;
     s.phoneAlways = true;
+    s.dimAfterSec = 15;
     const size_t n = encodeSettings(s, buf, sizeof buf);
     o << "  \"settings\": {\"brightness\": 30, \"screenTimeoutSec\": 300, \"refreshSec\": 10, \"volume\": 30, "
-         "\"alertOverhead\": false, \"alertEmergency\": true, \"phoneAlways\": true, \"units\": 1, "
+         "\"alertOverhead\": false, \"alertEmergency\": true, \"phoneAlways\": true, \"dimAfterSec\": 15, \"units\": 1, "
          "\"filter\": 1, \"zoom\": 4, \"timezone\": \"GMT0BST,M3.5.0/1,M10.5.0\", \"activePlace\": 1, "
          "\"places\": [{\"name\": \"MILANO\", \"lat\": 45.4642, \"lon\": 9.19}, "
          "{\"name\": \"SYDNEY\", \"lat\": -33.8688, \"lon\": 151.2093}], \"bytes\": \""

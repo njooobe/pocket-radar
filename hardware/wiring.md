@@ -41,7 +41,9 @@ MOSFET a canale P collegato allo stesso modo.
 
 Con questo schema il segnale è invertito: attiva *Retroilluminazione accesa
 con il pin basso* nel menuconfig. Finché il pin LED resta su 3V3, la voce
-*Schermo* del menu cambia solo il valore salvato.
+*Schermo* del menu cambia solo il valore salvato, e lo stesso vale per
+*Attenua* (la luce che si abbassa da sola dopo un po' senza tasti) e per il
+riposo del display: il firmware li comanda, ma la luce resta accesa.
 
 ## Tasti
 

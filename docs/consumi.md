@@ -75,6 +75,12 @@ le ripetizioni costano qualcosa in più.
   larghe, o con il cielo vuoto, una volta al secondo.
 - **Il riposo del display** (*Riposo* nel menu): a display spento gli aerei
   non vengono più chiesti.
+- **La luce abbassata** (*Attenua* nel menu, 30 secondi se non si cambia):
+  dopo un po' senza toccare i tasti la retroilluminazione scende a metà
+  luminosità, che per l'occhio è la metà ma per la batteria è un quarto della
+  corrente. Qualsiasi tasto la riporta su (e fa comunque il suo lavoro); un
+  codice di abbinamento o un aereo in emergenza anche. Serve il transistor
+  descritto qui sotto: senza, la luce non si regola.
 
 ## Il resto (ipotesi)
 
@@ -88,8 +94,10 @@ le ripetizioni costano qualcosa in più.
 Oggi il pin LED del display è collegato fisso a 3V3: **la luce resta accesa
 anche con il display a riposo e a dispositivo spento**. Con il transistor sul
 GPIO 7 (vedi [hardware/wiring.md](../hardware/wiring.md)) il riposo e lo
-spegnimento la tolgono davvero, e la luminosità al 70% dimezza il suo
-consumo: è la modifica che conta di più.
+spegnimento la tolgono davvero, la luminosità al 70% dimezza il suo consumo
+e la luce abbassata lo porta a un quarto: è la modifica che conta di più.
+La corrente segue il quadrato della luminosità scelta, perché l'occhio non è
+lineare: al 50% la luce consuma un quarto, al 70% la metà.
 
 ## Quanto dura
 
@@ -100,12 +108,16 @@ regolatore non tiene più i 3,3 V).
 |---|---|---|---|---|
 | A casa con il Wi-Fi, display sempre acceso al 100% | 49 mA | 19 ore | 35 ore | 52 ore |
 | Lo stesso al 70% (serve il transistor) | 33 mA | 28 ore | 51 ore | 77 ore |
+| A casa, luce abbassata quasi sempre (serve il transistor) | 27 mA | 35 ore | **64 ore** | 96 ore |
 | Fuori casa con il telefono, display acceso al 100% | 51 mA | 18 ore | 33 ore | 50 ore |
+| Fuori casa, luce abbassata quasi sempre (serve il transistor) | 29 mA | 33 ore | 60 ore | 89 ore |
 | Display a riposo, Wi-Fi (serve il transistor) | 17 mA | 55 ore | 100 ore | 150 ore |
 | Display a riposo senza transistor (luce accesa) | 46 mA | 20 ore | 37 ore | 55 ore |
 
-L'incertezza è del 30% in più o in meno, quasi tutta nella retroilluminazione
-e nella scheda.
+«Luce abbassata quasi sempre» è il dispositivo appoggiato che si guarda senza
+toccarlo: la luce torna piena per mezzo minuto a ogni tasto. L'incertezza è
+del 30% in più o in meno, quasi tutta nella retroilluminazione e nella
+scheda.
 
 ## Cosa comprare
 

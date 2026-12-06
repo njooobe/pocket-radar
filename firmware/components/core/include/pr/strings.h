@@ -37,6 +37,7 @@ enum class Str : uint8_t {
     FilterLabel,
     Info,
     PowerOff,
+    DimAfter,       // menu: lower the light after a while without keys
     SleepAfter,     // menu: the display goes dark after...
     Never,
     UnitsLabel,

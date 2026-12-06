@@ -174,9 +174,10 @@ void printStatus() {
            double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
     printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
            unsigned(st.ui->selected()), st.ui->displayOn() ? "acceso" : "spento");
-    printf("impostazioni  luminosità %d%%, riposo %d s, aggiornamento %d s, filtro %d, unità %d, volume %d%%\n",
-           st.settings.brightness, st.settings.screenTimeoutSec, st.settings.refreshSec, int(st.settings.filter),
-           int(st.settings.units), st.settings.volume);
+    printf("impostazioni  luminosità %d%% (ora %d%%), attenua dopo %d s, riposo %d s, aggiornamento %d s, filtro %d, "
+           "unità %d, volume %d%%\n",
+           st.settings.brightness, st.ui->backlightNow(), st.settings.dimAfterSec, st.settings.screenTimeoutSec,
+           st.settings.refreshSec, int(st.settings.filter), int(st.settings.units), st.settings.volume);
     if (st.settings.activePlace == pr::Settings::kFollowPhone) {
         printf("luogo         segue il telefono\n");
     } else {
@@ -363,13 +364,14 @@ void cmdCard(int argc, char** argv) {
 
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
-        printf("uso: set <brightness|timeout|refresh|units|filter|volume|alerts|phone|place> <valore>\n");
+        printf("uso: set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place> <valore>\n");
         return;
     }
     State& st = state();
     std::lock_guard<std::mutex> lock(st.mutex);
     const int v = atoi(argv[2]);
     if (!strcmp(argv[1], "brightness")) st.settings.brightness = uint8_t(v);
+    else if (!strcmp(argv[1], "dim")) st.settings.dimAfterSec = uint8_t(v);  // seconds without keys; 0 = never
     else if (!strcmp(argv[1], "timeout")) st.settings.screenTimeoutSec = uint16_t(v);
     else if (!strcmp(argv[1], "refresh")) st.settings.refreshSec = uint8_t(v);
     else if (!strcmp(argv[1], "units")) st.settings.units = pr::Units(v);

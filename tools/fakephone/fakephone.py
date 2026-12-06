@@ -38,9 +38,9 @@ STATUS, VIEW, ROUTE_REQ, CONFIG = 0x81, 0x82, 0x83, 0x84
 FIRST, LAST = 1, 2
 
 TLV = {"brightness": (1, "B"), "timeout": (2, "<H"), "refresh": (3, "B"), "units": (4, "B"),
-       "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B"), "phone": (13, "B")}
+       "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B"), "phone": (13, "B"), "dim": (14, "B")}
 TLV_NAMES = {1: "luminosità", 2: "spegnimento", 3: "aggiornamento", 4: "unità", 5: "filtro", 6: "zoom",
-             7: "luogo attivo", 8: "(svuota luoghi)", 9: "luogo", 10: "fuso", 11: "volume", 12: "avvisi", 13: "bluetooth sempre", 18: "rete"}
+             7: "luogo attivo", 8: "(svuota luoghi)", 9: "luogo", 10: "fuso", 11: "volume", 12: "avvisi", 13: "bluetooth sempre", 14: "attenua", 18: "rete"}
 
 
 def log(*a):
@@ -427,7 +427,7 @@ def self_test(path: str) -> int:
     lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", bytes.fromhex(v["view"]["bytes"]), 1)
     if (lat, lon, radius, refresh, flags) != (e5(v["view"]["lat"]), e5(v["view"]["lon"]), 66, 8, 3):
         failed.append("view")
-    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 14:
+    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 15:
         failed.append("settings")
     print("vettori del protocollo:", "tutti uguali" if not failed else f"DIVERSI: {failed}")
     return 1 if failed else 0

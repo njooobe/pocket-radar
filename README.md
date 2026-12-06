@@ -26,9 +26,10 @@ codice del dispositivo.
 - Avvisa quando un aereo passa entro 5 km e quando uno dichiara un'emergenza
   (lo disegna in rosso); con un piccolo altoparlante lo fa anche sentire.
 - Pensato per la batteria: tra un disegno e l'altro il processore dorme, le
-  radio si svegliano solo quando serve e il Bluetooth resta spento finché il
+  radio si svegliano solo quando serve, il Bluetooth resta spento finché il
   telefono non serve (per collegare l'app a casa si apre il menu del
-  dispositivo). Conti e scelta della batteria in
+  dispositivo) e la luce del display si abbassa quando nessuno tocca i
+  tasti. Conti e scelta della batteria in
   [docs/consumi.md](docs/consumi.md).
 
 ## Stato
@@ -56,11 +57,12 @@ codice del dispositivo.
 
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
 Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, solo in volo,
-sopra 6000 m, sotto 3000 m), dopo quanto il display va a riposo, le unità di
-misura, ogni quanto chiedere gli aerei, il volume e quando tenere acceso il
-Bluetooth (*Telefono*: sempre, o solo se serve); *Info* mostra il
-collegamento, se il telefono è collegato, la mappa in uso e la scheda SD. Se sulla scheda c'è un firmware
-nuovo compare anche *Aggiorna*.
+sopra 6000 m, sotto 3000 m), dopo quanto la luce si abbassa (*Attenua*) e dopo
+quanto il display va a riposo, le unità di misura, ogni quanto chiedere gli
+aerei, il volume e quando tenere acceso il Bluetooth (*Telefono*: sempre, o
+solo se serve); *Info* mostra il collegamento, se il telefono è collegato, la
+mappa in uso e la scheda SD. Se sulla scheda c'è un firmware nuovo compare
+anche *Aggiorna*.
 
 Il puntino in alto a sinistra dice da dove arrivano i dati: verde Wi-Fi,
 azzurro telefono, arancione nessun collegamento.

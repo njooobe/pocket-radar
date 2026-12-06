@@ -404,6 +404,7 @@ private fun WifiCard(config: DeviceConfig, wifiUp: Boolean) {
 // ---------------------------------------------------------------- display ----
 
 private val timeoutSeconds = listOf(0, 30, 60, 120, 300, 600)
+private val dimSeconds = listOf(0, 15, 30, 60)
 
 @Composable
 internal fun DisplayCard(config: DeviceConfig) {
@@ -414,6 +415,12 @@ internal fun DisplayCard(config: DeviceConfig) {
             range = 5..100,
             valueText = { "$it%" },
             onChange = { Radar.configure { brightness(it) } },
+        )
+        MenuRow(
+            label = stringResource(R.string.display_dim),
+            options = stringArrayResource(R.array.dim_options).toList(),
+            selected = dimSeconds.indexOf(config.dimAfterSec).coerceAtLeast(0),
+            onSelect = { Radar.configure { dimAfter(dimSeconds[it]) } },
         )
         MenuRow(
             label = stringResource(R.string.display_timeout),

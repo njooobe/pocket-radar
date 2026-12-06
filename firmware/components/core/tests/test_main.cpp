@@ -347,6 +347,7 @@ static void testSettings() {
     s.filter = Filter::High;
     s.units = Units::Metric;
     s.screenTimeoutSec = 90;
+    s.dimAfterSec = 60;
     s.refreshSec = 12;
     std::strcpy(s.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
 
@@ -358,7 +359,7 @@ static void testSettings() {
     CHECK(applySettings(t, buf, n));
     CHECK(t.placeCount == 2 && t.activePlace == 1 && t.zoom == 4 && t.brightness == 30);
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
-    CHECK(t.screenTimeoutSec == 90 && t.refreshSec == 12);
+    CHECK(t.screenTimeoutSec == 90 && t.refreshSec == 12 && t.dimAfterSec == 60);
     CHECK(!std::strcmp(t.timezone, "GMT0BST,M3.5.0/1,M10.5.0"));
     CHECK(!std::strcmp(t.places[1].name, "LAVORO"));
     CHECK_NEAR(t.places[1].pos.lat, 45.4642, 1e-5);
@@ -1111,6 +1112,12 @@ static void testUi() {
     s.filter = Filter::All;
     ui.key(Key::Ok, now += 100);
     CHECK(s.filter == Filter::Airborne);
+    ui.key(Key::Right, now += 100);  // lower the light after a while
+    s.dimAfterSec = 30;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.dimAfterSec == 60);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.dimAfterSec == 0);       // round to "never"
     ui.key(Key::Right, now += 100);  // display sleep
     s.screenTimeoutSec = 0;
     ui.key(Key::Ok, now += 100);
@@ -1283,6 +1290,56 @@ static void testUi() {
     ui.render(fb, st, now += 100);
     CHECK(ui.displayOn());
     st.passkey = 0;
+
+    // The light is lowered after a while without keys; a key brings it back and still does its job.
+    s.screenTimeoutSec = 0;
+    s.dimAfterSec = 15;
+    s.brightness = 100;
+    s.zoom = 2;
+    ui.key(Key::OkLong, now += 100);  // into the menu and out again: a known place, and the keys counted from here
+    ui.key(Key::OkLong, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map);
+    ui.render(fb, st, now += 1000);
+    CHECK(ui.backlightNow() == 100);  // (the platform applies a brightness changed from outside)
+    ui.render(fb, st, now += 15000);
+    CHECK(host.backlight == 50 && ui.backlightNow() == 50 && ui.displayOn());
+    ui.key(Key::Right, now += 100);
+    CHECK(host.backlight == 100 && s.zoom != 2);
+    s.dimAfterSec = 0;                // never
+    ui.render(fb, st, now += 60000);
+    CHECK(host.backlight == 100);
+    s.dimAfterSec = 15;               // a low brightness is not lowered to nothing
+    s.brightness = 6;
+    ui.render(fb, st, now += 100);
+    CHECK(host.backlight == 5);
+    st.passkey = 123456;              // a code to read: full light
+    ui.render(fb, st, now += 100);
+    CHECK(host.backlight == 6);
+    st.passkey = 0;
+    s.brightness = 100;
+    s.screenTimeoutSec = 30;          // sleeping wins over the lowered light, and waking gives it all back
+    ui.render(fb, st, now += 20000);
+    CHECK(host.backlight == 50 && ui.displayOn());
+    ui.render(fb, st, now += 15000);
+    CHECK(host.backlight == 0 && !ui.displayOn() && ui.backlightNow() == 0);
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.backlight == 100 && ui.displayOn());
+    s.screenTimeoutSec = 0;
+    {
+        // An emergency is worth the full light.
+        ui.render(fb, st, now += 20000);
+        CHECK(host.backlight == 50);
+        Aircraft mayday;
+        mayday.hex = 0xE3;
+        std::strcpy(mayday.callsign, "MAYDAY3");
+        mayday.pos = {ui.center().lat + 1.0, ui.center().lon};
+        mayday.emergency = 3;
+        t.beginSnapshot();
+        t.add(mayday, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.backlight == 100);
+    }
 
     // Every screen draws with an empty world too (no map, no aircraft, no link).
     t.clear();

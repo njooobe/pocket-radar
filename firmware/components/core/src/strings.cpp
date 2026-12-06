@@ -39,6 +39,7 @@ const char* const kItalian[] = {
     "FILTRO",
     "INFO",
     "SPEGNI",
+    "ATTENUA",
     "RIPOSO",
     "MAI",
     "UNITÀ",
