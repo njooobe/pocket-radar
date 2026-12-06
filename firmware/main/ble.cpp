@@ -156,6 +156,7 @@ void sendView() {
 
 void sendConfig() {
     uint8_t buf[512];
+    static_assert(sizeof buf >= 1 + pr::kSettingsMaxBytes + storage::kMaxWifi * (2 + 32), "every setting and network name fits");
     size_t n = 0;
     buf[n++] = uint8_t(proto::Msg::Config);
     {

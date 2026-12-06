@@ -11,7 +11,9 @@
 namespace pr {
 
 struct Place {
-    char name[13] = {};
+    // As long as a name on the map: a place can be named after one.
+    static constexpr size_t kNameMax = 22;  // bytes of UTF-8
+    char name[kNameMax + 1] = {};
     LatLon pos;
 };
 
@@ -68,7 +70,7 @@ constexpr uint8_t kFilter = 5;         // u8
 constexpr uint8_t kZoom = 6;           // u8
 constexpr uint8_t kActivePlace = 7;    // u8, 0xFF = follow phone
 constexpr uint8_t kPlacesClear = 8;    // empty
-constexpr uint8_t kPlace = 9;          // i32 lat*1e5, i32 lon*1e5, name (1..12 bytes)
+constexpr uint8_t kPlace = 9;          // i32 lat*1e5, i32 lon*1e5, name (1..22 bytes)
 constexpr uint8_t kTimezone = 10;      // POSIX TZ string, 1..39 bytes
 constexpr uint8_t kVolume = 11;        // u8 percent, 0 = silent
 constexpr uint8_t kAlerts = 12;        // u8 bits: 1 overhead, 2 emergency
@@ -92,6 +94,9 @@ public:
 
 // Writes the settings as TLVs. Returns the number of bytes, or 0 if `cap` is too small.
 size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap);
+// Room enough for any settings: six places with the longest names, the longest
+// time zone (a test holds encodeSettings() to it).
+constexpr size_t kSettingsMaxBytes = 320;
 // Applies TLVs to `s`. Returns false if the data is malformed (settings stay sane either way).
 bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi = nullptr);
 

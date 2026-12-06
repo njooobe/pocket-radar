@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "pr/font.h"
+
 namespace pr {
 
 void put16(uint8_t* p, uint16_t v) {
@@ -107,7 +109,7 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
     out[n++] = 0;
     for (int i = 0; i < s.placeCount; ++i) {
         const Place& p = s.places[i];
-        const size_t nameLen = std::min<size_t>(std::strlen(p.name), 12);
+        const size_t nameLen = utf8Fit(p.name, std::strlen(p.name), Place::kNameMax);
         if (n + 2 + 8 + nameLen > cap) return 0;
         out[n++] = tlv::kPlace;
         out[n++] = uint8_t(8 + nameLen);
@@ -161,7 +163,7 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
                     Place& p = s.places[s.placeCount++];
                     p.pos.lat = int32_t(get32(v)) / 1e5;
                     p.pos.lon = int32_t(get32(v + 4)) / 1e5;
-                    const size_t nameLen = std::min<size_t>(l - 8, 12);
+                    const size_t nameLen = utf8Fit(reinterpret_cast<const char*>(v + 8), l - 8, Place::kNameMax);
                     std::memcpy(p.name, v + 8, nameLen);
                     p.name[nameLen] = 0;
                 }

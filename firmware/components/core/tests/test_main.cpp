@@ -373,6 +373,32 @@ static void testSettings() {
     CHECK(encodeSettings(s, buf, 10) == 0);  // too small: refuse, never overflow
     CHECK(encodeSettings(s, buf, 40) == 0);
 
+    // A place's name is as long as a name on the map, 22 bytes; a longer one
+    // that comes in is cut, never in the middle of a letter.
+    CHECK(utf8Fit("CITTÀ", 6, 5) == 4 && utf8Fit("CITTÀ", 6, 6) == 6 && utf8Fit("ABC", 3, 2) == 2);
+    {
+        Settings big;
+        big.setDefaults();
+        big.placeCount = Settings::kMaxPlaces;
+        for (Place& place : big.places) std::strcpy(place.name, "REGGIO NELL'EMILIA 123");  // 22 bytes
+        std::memset(big.timezone, 'X', sizeof big.timezone - 1);
+        big.timezone[sizeof big.timezone - 1] = 0;
+        uint8_t room[kSettingsMaxBytes];
+        const size_t used = encodeSettings(big, room, sizeof room);
+        CHECK(used > 0);
+        Settings back;
+        back.setDefaults();
+        CHECK(applySettings(back, room, used) && back.placeCount == Settings::kMaxPlaces);
+        CHECK(!std::strcmp(back.places[5].name, "REGGIO NELL'EMILIA 123"));
+
+        // 21 letters, then À (two bytes) across the limit.
+        const char tooLong[] = "AAAAAAAAAAAAAAAAAAAAAÀ";
+        uint8_t places[2 + 2 + 8 + sizeof tooLong - 1] = {tlv::kPlacesClear, 0, tlv::kPlace, uint8_t(sizeof places - 4)};
+        std::memcpy(places + 12, tooLong, sizeof tooLong - 1);
+        CHECK(applySettings(back, places, sizeof places));
+        CHECK(back.placeCount == 1 && !std::strcmp(back.places[0].name, "AAAAAAAAAAAAAAAAAAAAA"));
+    }
+
     // Hostile values are made legal; unknown tags are ignored.
     const uint8_t odd[] = {tlv::kZoom, 1, 200, tlv::kBrightness, 1, 255, 99, 2, 1, 2,
                            tlv::kFilter, 1, 77, tlv::kActivePlace, 1, 9, tlv::kRefresh, 1, 0};

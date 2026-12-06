@@ -48,6 +48,7 @@ RECEIVING, RESEND, DONE, UNKNOWN = 0, 1, 2, 10
 FILE_STATUS = ["receiving", "resend", "done", "checksum differs", "no card", "card full", "write error",
                "bad name", "cancelled", "busy", "unknown"]
 CARD_STATES = ["none", "unreadable (not FAT32)", "ready", "ejected"]
+PLACE_NAME_BYTES = 22  # as long as a name on the device's map
 
 TLV = {"brightness": (1, "B"), "timeout": (2, "<H"), "refresh": (3, "B"), "units": (4, "B"),
        "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B"), "phone": (13, "B"), "dim": (14, "B"),
@@ -59,6 +60,17 @@ TLV_NAMES = {1: "brightness", 2: "sleep after", 3: "refresh", 4: "units", 5: "fi
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def utf8_prefix(text: str, size: int) -> bytes:
+    """text in UTF-8, cut to at most size bytes without cutting a letter in half."""
+    out = b""
+    for ch in text:
+        enc = ch.encode("utf-8")
+        if len(out) + len(enc) > size:
+            break
+        out += enc
+    return out
 
 
 def e5(deg: float) -> int:
@@ -259,7 +271,7 @@ def decode_config(body: bytes) -> list[str]:
         name = TLV_NAMES.get(tag, f"tag {tag}")
         if tag == 9 and n >= 9:
             lat, lon = struct.unpack_from("<ii", v)
-            out.append(f"{name}: {v[8:].decode('ascii', 'replace')} {lat / 1e5:.4f} {lon / 1e5:.4f}")
+            out.append(f"{name}: {v[8:].decode('utf-8', 'replace')} {lat / 1e5:.4f} {lon / 1e5:.4f}")
         elif tag in (10, 18):
             out.append(f"{name}: {v.decode('utf-8', 'replace')}")
         elif tag == 2:
@@ -285,7 +297,7 @@ def config_set(args) -> bytes | None:
     if args.place:
         body += bytes([8, 0])
         for lat, lon, name in args.place:
-            raw = struct.pack("<ii", e5(float(lat)), e5(float(lon))) + name.upper().encode("ascii", "replace")[:12]
+            raw = struct.pack("<ii", e5(float(lat)), e5(float(lon))) + utf8_prefix(name.upper(), PLACE_NAME_BYTES)
             body += bytes([9, len(raw)]) + raw
         body += bytes([7, 1, 0])
     if args.wifi_clear:

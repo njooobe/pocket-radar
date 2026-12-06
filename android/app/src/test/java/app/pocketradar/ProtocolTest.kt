@@ -302,9 +302,9 @@ class ProtocolTest {
     }
 
     @Test
-    fun placeNamesAreCutToTwelveBytes() {
-        val msg = ConfigWriter().places(listOf(Place("UN NOME MOLTO LUNGO", 1.0, 2.0)), 0).build()
-        val config = decodeConfig(msg, 1)
-        assertEquals("UN NOME MOLT", config.places.single().name)
+    fun placeNamesAreCutTo22Bytes() {
+        val places = listOf(Place("UNA CASA IN RIVA AL MARE", 1.0, 2.0), Place("A".repeat(21) + "É", 3.0, 4.0))
+        val config = decodeConfig(ConfigWriter().places(places, 0).build(), 1)
+        assertEquals(listOf("UNA CASA IN RIVA AL MA", "A".repeat(21)), config.places.map { it.name })
     }
 }

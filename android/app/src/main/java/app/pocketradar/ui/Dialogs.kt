@@ -34,6 +34,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.pocketradar.R
 import app.pocketradar.ble.Place
+import app.pocketradar.ble.Proto
+import app.pocketradar.ble.utf8Prefix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -41,10 +43,9 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.coroutines.resume
 
-private const val NAME_MAX = 12
-
-/** The name as the device shows it: capitals, at most twelve characters. */
-internal fun placeName(text: String): String = text.trim().uppercase(Locale.ROOT).take(NAME_MAX)
+/** The name as the device keeps it: capitals, at most [Proto.PLACE_NAME_BYTES] bytes. */
+internal fun placeName(text: String): String =
+    String(utf8Prefix(text.trim().uppercase(Locale.ROOT), Proto.PLACE_NAME_BYTES), Charsets.UTF_8).trimEnd()
 
 internal fun parseCoordinate(text: String, limit: Double): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in -limit..limit }

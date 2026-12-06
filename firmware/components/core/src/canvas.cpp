@@ -27,6 +27,13 @@ uint32_t utf8Next(const char*& s) {
     return cp;
 }
 
+size_t utf8Fit(const char* s, size_t len, size_t cap) {
+    if (len <= cap) return len;
+    size_t n = cap;
+    while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;  // s[n] goes on with a letter
+    return n;
+}
+
 const Glyph& Font::find(uint32_t cp) const {
     if (cp >= 'a' && cp <= 'z') cp -= 32;
     if (cp >= 32 && cp <= 96) return ascii[cp - 32];

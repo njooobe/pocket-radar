@@ -46,7 +46,7 @@ bool loadSettings(pr::Settings& s) {
     s.setDefaults();
     nvs_handle_t h;
     if (nvs_open(kNamespace, NVS_READONLY, &h) != ESP_OK) return false;
-    uint8_t buf[256];
+    uint8_t buf[pr::kSettingsMaxBytes];
     size_t len = sizeof buf;
     const bool found = nvs_get_blob(h, "settings", buf, &len) == ESP_OK;
     nvs_close(h);
@@ -56,7 +56,7 @@ bool loadSettings(pr::Settings& s) {
 }
 
 void saveSettings(const pr::Settings& s) {
-    uint8_t buf[256];
+    uint8_t buf[pr::kSettingsMaxBytes];
     const size_t len = pr::encodeSettings(s, buf, sizeof buf);
     if (len) saveBlob("settings", buf, len);
 }

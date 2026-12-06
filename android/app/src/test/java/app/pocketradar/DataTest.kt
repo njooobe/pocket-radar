@@ -176,7 +176,9 @@ class DataTest {
 
     @Test
     fun whatTheUserTypes() {
-        assertEquals("CASA AL MARE", placeName("  casa al mare e monti "))
+        assertEquals("CASA AL MARE E IN MONT", placeName("  casa al mare e in montagna "))  // 22 bytes
+        assertEquals("PERCHÉ", placeName("perché "))
+        assertEquals("A".repeat(21), placeName("a".repeat(21) + "à"))  // the letter would not fit whole
         assertEquals(41.9, parseCoordinate("41,9", 85.0)!!, 0.0)
         assertEquals(-12.5, parseCoordinate(" -12.5 ", 180.0)!!, 0.0)
         assertNull(parseCoordinate("91", 85.0))

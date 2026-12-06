@@ -44,6 +44,7 @@ object Proto {
     const val MAX_AIRCRAFT = 800  // what the device's table holds (pr::Traffic::kMax)
 
     const val MAX_PLACES = 6
+    const val PLACE_NAME_BYTES = 22  // as long as a name on the device's map (pr::Place::kNameMax)
     const val MAX_WIFI = 5
     const val FOLLOW_PHONE = 255
 
@@ -218,6 +219,9 @@ private fun buffer(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(Byte
 private fun e5(degrees: Double): Int = (degrees * 1e5).roundToLong().toInt()
 
 /** Fixed-size text field: UTF-8, cut without splitting a character, zero padded. */
+/** [text] in UTF-8, cut to at most [size] bytes without cutting a letter in half. */
+internal fun utf8Prefix(text: String, size: Int): ByteArray = textField(text, size).takeWhile { it != 0.toByte() }.toByteArray()
+
 internal fun textField(text: String, size: Int): ByteArray {
     val out = ByteArray(size)
     var used = 0
@@ -423,7 +427,7 @@ class ConfigWriter {
     fun places(places: List<Place>, active: Int) = apply {
         tlv(Tlv.PLACES_CLEAR)
         places.take(Proto.MAX_PLACES).forEach { p ->
-            val name = textField(p.name, 12).takeWhile { it != 0.toByte() }.toByteArray()
+            val name = utf8Prefix(p.name, Proto.PLACE_NAME_BYTES)
             tlv(Tlv.PLACE, buffer(8 + name.size).putInt(e5(p.lat)).putInt(e5(p.lon)).put(name).array())
         }
         activePlace(active)

@@ -84,7 +84,7 @@
     <string name="places_location_needed">Per seguirti l\'app deve poter leggere la posizione del telefono.</string>
     <string name="places_add">Aggiungi luogo</string>
     <string name="place_name">Nome</string>
-    <string name="place_name_hint">Fino a 12 lettere, come comparirà sul display</string>
+    <string name="place_name_hint">Fino a 22 lettere, come comparirà sul display</string>
     <string name="place_search">Cerca la città</string>
     <string name="place_use_mine">Sono qui</string>
     <string name="place_lat">Latitudine</string>
