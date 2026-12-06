@@ -2136,7 +2136,7 @@ static void testTextFits() {
         Settings s;
         s.setDefaults();
         s.language = Language(language);
-        std::strcpy(s.places[0].name, "WWWWWWWWWWWW");  // as wide as a name from the phone can be
+        std::memset(s.places[0].name, 'W', Place::kNameMax);  // as wide as a place's name can be
         Traffic t;
         RouteCache routes;
         RecordingHost host;
