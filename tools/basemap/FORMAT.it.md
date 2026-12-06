@@ -102,7 +102,9 @@ abitati, i più popolosi.
 Due elenchi in fondo al file, ordinati dal più importante al meno importante
 (numero più basso = più importante). A ogni zoom il lettore mostra solo quelli
 entro una soglia: si ferma al primo oltre la soglia, o quando lo schermo ha
-abbastanza scritte. L'ordine quindi conta.
+abbastanza scritte. L'ordine quindi conta. Il dispositivo mette i due elenchi
+in un'unica coda, una città prima di un aeroporto della stessa importanza:
+vicini, ci sta solo uno dei due.
 
 Città (56 byte): `i32` latitudine × 100 000, `i32` longitudine × 100 000, `u8`
 importanza, `u8` riservato, 46 byte con i nomi (vedi sotto) riempiti con zeri.

@@ -18,8 +18,10 @@ namespace {
 
 constexpr int W = kScreenW, H = kScreenH;
 
-// Cities and airports get denser as the view gets closer.
-const int kPlaceRank[kZoomCount] = {1, 2, 4, 6, 8, 10};
+// Cities and airports get denser as the view gets closer. Cities down to rank
+// 7 even from far away: the ranks are uneven (Turin is 6, Bologna 7), and at
+// most six names are written, the most important first.
+const int kPlaceRank[kZoomCount] = {7, 7, 7, 7, 8, 10};
 const int kAirportRank[kZoomCount] = {2, 3, 4, 6, 9, 10};
 // Only the detailed map (the one on the SD card) has these, and only in its
 // closest level: 0 motorways, 1 main roads too, 2 every road, -1 none.

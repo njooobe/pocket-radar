@@ -27,6 +27,44 @@ inline uint32_t rd32(const uint8_t* p) {
 }
 inline int32_t rdi32(const uint8_t* p) { return int32_t(rd32(p)); }
 
+// Around the view, in the units of the world's lists (degrees x 100 000) and
+// with a wide margin: a record outside it is not worth placing. Integers
+// only: the lists hold thousands of records, and the chip has no hardware for
+// doubles.
+struct Window {
+    int32_t lat, lon, halfLat, halfLon;
+    bool contains(const uint8_t* record) const {
+        const int64_t dLat = int64_t(rdi32(record)) - lat;
+        int64_t dLon = int64_t(rdi32(record + 4)) - lon;
+        if (dLon > 18000000) dLon -= 36000000;
+        if (dLon < -18000000) dLon += 36000000;
+        return (dLat < 0 ? -dLat : dLat) <= halfLat && (dLon < 0 ? -dLon : dLon) <= halfLon;
+    }
+};
+
+// Walks the records of one rank in one of the world's lists (a city's or an
+// airport's, `size` bytes each), from record `next`, a chunk at a time. `take`
+// gets each record inside `window` and says whether it placed it. Stops at the
+// end of the rank, or when `room` is used up; returns the record it stopped at.
+// Only one read is open at a time: the chunk stays valid while `take` runs.
+template <typename Take>
+uint32_t walkRank(MapSource& src, uint32_t offset, uint32_t count, uint32_t size, uint32_t next, int rank,
+                  const Window& window, int& room, Take take) {
+    constexpr uint32_t kChunk = 128;
+    while (next < count && room > 0) {
+        const uint32_t n = std::min(kChunk, count - next);
+        const uint8_t* p = src.read(offset + next * size, n * size);
+        if (!p) return count;
+        for (uint32_t k = 0; k < n; ++k, ++next, p += size) {
+            if (int(p[8]) > rank) return next;
+            if (window.contains(p) && take(p) && --room == 0) return next + 1;
+        }
+    }
+    return next;
+}
+
+LatLon recordPos(const uint8_t* record) { return {rdi32(record) / 1e5, rdi32(record + 4) / 1e5}; }
+
 // A place's names (FORMAT.md): the English one, then, after a zero, the
 // Italian one when it is another name. Copies the one for `language` into
 // `out`. A name longer than `cap` - 1 bytes comes out empty: a name the map
@@ -355,90 +393,96 @@ void Basemap::collectNames(const Canvas& canvas, const View& view, const MapStyl
     }
 }
 
+bool Basemap::placeAirport(Canvas& canvas, int x, int y, const char* code, const MapStyle& style) {
+    if (!placeLabel(canvas, x, y, code, style.airport, style.halo)) return false;
+    canvas.fillRect(x - 1, y - 1, 3, 3, style.airport);
+    return true;
+}
+
+bool Basemap::placeCity(Canvas& canvas, int x, int y, const char* name, const MapStyle& style) {
+    if (!placeLabel(canvas, x, y, name, style.label, style.halo)) return false;
+    canvas.fillRect(x, y, 2, 2, style.label);
+    return true;
+}
+
 void Basemap::renderLabels(Canvas& canvas, const View& view, const MapStyle& style) {
     boxes_ = reserved_;
     if (!src_) return;
-    const double ppLat = view.pxPerDegLat(), ppLon = view.pxPerDegLon();
-    const double halfLat = (canvas.clipY1() - canvas.clipY0()) / ppLat;  // generous window
-    const double halfLon = (canvas.clipX1() - canvas.clipX0()) / ppLon;
-    constexpr uint32_t kChunk = 128;
-
-    // Both lists are sorted by rank: past the ranks of this zoom nothing is left.
-    int shown = 0;
-    bool more = true;
-    for (uint32_t i = 0; i < airportsCount_ && shown < kMaxAirportLabels && more; i += kChunk) {
-        const uint32_t n = std::min(kChunk, airportsCount_ - i);
-        const uint8_t* p = src_->read(airportsOffset_ + i * kAirportSize, n * kAirportSize);
-        if (!p) break;
-        for (uint32_t k = 0; k < n && shown < kMaxAirportLabels; ++k, p += kAirportSize) {
-            if (p[8] > style.maxAirportRank) {
-                more = false;
-                break;
-            }
-            LatLon pos{rdi32(p) / 1e5, rdi32(p + 4) / 1e5};
-            if (std::fabs(pos.lat - view.center.lat) > halfLat) continue;
-            if (std::fabs(wrap180(pos.lon - view.center.lon)) > halfLon) continue;
-            float fx, fy;
-            view.toScreen(pos, fx, fy);
-            const int x = int(std::lround(fx)), y = int(std::lround(fy));
-            // The IATA code, or the ICAO one for a field that has no other.
-            char code[5] = {char(p[9]), char(p[10]), char(p[11]), 0, 0};
-            if (!code[0]) std::memcpy(code, p + 12, 4);
-            if (!code[0] || !placeLabel(canvas, x, y, code, style.airport, style.halo)) continue;
-            canvas.fillRect(x - 1, y - 1, 3, 3, style.airport);
-            ++shown;
-        }
-    }
-
-    // A level with its own names: the minor airfields, then the towns, most
-    // important first. The world's list of cities is not used here: its
-    // cities are among the towns, and would be written twice.
     collectNames(canvas, view, style);
-    const bool ownNames = (span(canvas, view).lod->flags & kLodHasNames) != 0;
-    for (int i = 0; i < fieldCount_ && shown < kMaxAirportLabels; ++i) {
-        const Named& f = fields_[i];
-        if (!placeLabel(canvas, f.x, f.y, f.text, style.airport, style.halo)) continue;
-        canvas.fillRect(f.x - 1, f.y - 1, 3, 3, style.airport);
-        ++shown;
-    }
-    shown = 0;
-    auto dot = [&](int x, int y) {
-        canvas.pixel(x, y, style.label);
-        canvas.pixel(x + 1, y, style.label);
-        canvas.pixel(x, y + 1, style.label);
-        canvas.pixel(x + 1, y + 1, style.label);
+    int airportRoom = kMaxAirportLabels, cityRoom = kMaxPlaceLabels;
+    const Window window{int32_t(std::lround(view.center.lat * 1e5)), int32_t(std::lround(view.center.lon * 1e5)),
+                        int32_t(std::min(18e6, (canvas.clipY1() - canvas.clipY0()) / view.pxPerDegLat() * 1e5)),
+                        int32_t(std::min(18e6, (canvas.clipX1() - canvas.clipX0()) / view.pxPerDegLon() * 1e5))};
+    auto airport = [&](const uint8_t* p) {
+        int x, y;
+        char code[5];
+        return airportCode(p, code) && onScreen(canvas, view, recordPos(p), x, y) && placeAirport(canvas, x, y, code, style);
     };
-    for (int i = 0; i < townCount_ && shown < kMaxPlaceLabels; ++i) {
-        const Named& t = towns_[i];
-        if (!placeLabel(canvas, t.x, t.y, t.text, style.label, style.halo)) continue;
-        dot(t.x, t.y);
-        ++shown;
-    }
-    if (ownNames) return;
+    auto city = [&](const uint8_t* p) {
+        int x, y;
+        char name[23];
+        pickName(p + kPlaceText, kPlaceSize - kPlaceText, style.language, name, sizeof name);
+        return name[0] && onScreen(canvas, view, recordPos(p), x, y) && placeCity(canvas, x, y, name, style);
+    };
+    uint32_t nextAirport = 0, nextCity = 0;
 
-    more = true;
-    for (uint32_t i = 0; i < placesCount_ && shown < kMaxPlaceLabels && more; i += kChunk) {
-        const uint32_t n = std::min(kChunk, placesCount_ - i);
-        const uint8_t* p = src_->read(placesOffset_ + i * kPlaceSize, n * kPlaceSize);
-        if (!p) break;
-        for (uint32_t k = 0; k < n && shown < kMaxPlaceLabels; ++k, p += kPlaceSize) {
-            if (p[8] > style.maxPlaceRank) {
-                more = false;
-                break;
-            }
-            LatLon pos{rdi32(p) / 1e5, rdi32(p + 4) / 1e5};
-            if (std::fabs(pos.lat - view.center.lat) > halfLat) continue;
-            if (std::fabs(wrap180(pos.lon - view.center.lon)) > halfLon) continue;
-            float fx, fy;
-            view.toScreen(pos, fx, fy);
-            const int x = int(std::lround(fx)), y = int(std::lround(fy));
-            char name[23];
-            pickName(p + kPlaceText, kPlaceSize - kPlaceText, style.language, name, sizeof name);
-            if (!name[0] || !placeLabel(canvas, x, y, name, style.label, style.halo)) continue;
-            dot(x, y);
-            ++shown;
+    if (span(canvas, view).lod->flags & kLodHasNames) {
+        // A level with its own names: the world's airports, the minor
+        // airfields, then the towns, most important first. The towns are
+        // ranked by population, on a scale of their own, and they include the
+        // world's cities, which would otherwise be written twice.
+        for (int rank = 0; rank <= style.maxAirportRank; ++rank) {
+            nextAirport = walkRank(*src_, airportsOffset_, airportsCount_, kAirportSize, nextAirport, rank, window,
+                                   airportRoom, airport);
+        }
+        for (int i = 0; i < fieldCount_ && airportRoom > 0; ++i) {
+            if (placeAirport(canvas, fields_[i].x, fields_[i].y, fields_[i].text, style)) --airportRoom;
+        }
+        for (int i = 0; i < townCount_ && cityRoom > 0; ++i) {
+            if (placeCity(canvas, towns_[i].x, towns_[i].y, towns_[i].text, style)) --cityRoom;
+        }
+        return;
+    }
+
+    // The world's cities and airports in one queue, most important first; a
+    // city goes before an airport of the same rank, because its name says
+    // more about where the view is than a code. Next to each other only one
+    // fits, and from far away a city and its airport are next to each other.
+    // Both lists are sorted by rank: the queue takes the cities of a rank,
+    // then its airports, then the next rank, and ends past the ranks of this
+    // zoom.
+    const int lastRank = std::max(style.maxPlaceRank, style.maxAirportRank);
+    for (int rank = 0; rank <= lastRank && (cityRoom > 0 || airportRoom > 0); ++rank) {
+        if (rank <= style.maxPlaceRank) {
+            nextCity = walkRank(*src_, placesOffset_, placesCount_, kPlaceSize, nextCity, rank, window, cityRoom, city);
+        }
+        if (rank <= style.maxAirportRank) {
+            nextAirport = walkRank(*src_, airportsOffset_, airportsCount_, kAirportSize, nextAirport, rank, window,
+                                   airportRoom, airport);
         }
     }
+}
+
+// Where `pos` falls on the screen, when it falls inside the clip rectangle.
+bool Basemap::onScreen(const Canvas& canvas, const View& view, const LatLon& pos, int& x, int& y) {
+    float fx, fy;
+    view.toScreen(pos, fx, fy);
+    if (!(fx >= float(canvas.clipX0()) && fx < float(canvas.clipX1()) && fy >= float(canvas.clipY0()) &&
+          fy < float(canvas.clipY1()))) {
+        return false;
+    }
+    x = int(std::lround(fx));
+    y = int(std::lround(fy));
+    return true;
+}
+
+// The IATA code of an airport's record, or the ICAO one for a field that has
+// no other. False when it has neither.
+bool Basemap::airportCode(const uint8_t* record, char* code) {
+    std::memcpy(code, record + 9, 3);
+    code[3] = code[4] = 0;
+    if (!code[0]) std::memcpy(code, record + 12, 4);
+    return code[0] != 0;
 }
 
 }  // namespace pr

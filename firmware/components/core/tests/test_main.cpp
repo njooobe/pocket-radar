@@ -1154,11 +1154,11 @@ static void testDetailedMap() {
     map.renderLabels(c, v, style);
     CHECK(labelled(16, 4) && labelled(-16, -6));
 
-    // From far away the wide level is used: no roads, and the world's list of
-    // cities. (Airports stay out: at this scale the one next to the city would
-    // touch its marker, and the city would give way.)
+    // From far away the wide level is used: no roads, and the world's lists of
+    // cities and airports, in one queue with the more important first. A city
+    // and an airport next to each other do not both fit: the airport LIAB
+    // ranks 2, so the city CENTRE wins when it ranks 2 or less.
     v.widthKm = 600;
-    style.maxAirportRank = -1;
     map.render(c, v, style);
     map.renderLabels(c, v, style);
     CHECK(px[20 * kScreenW + 20] == style.land);
@@ -1167,6 +1167,26 @@ static void testDetailedMap() {
         v.toScreen({-0.03, 90.03}, fx, fy);
         CHECK(!map.labelAreaFree(int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fx)) + 1,
                                  int(std::lround(fy)) + 1));
+        auto shown = [&](uint8_t cityRank) {
+            std::vector<uint8_t> m = bytes;
+            const uint32_t places = uint32_t(m[8]) | uint32_t(m[9]) << 8 | uint32_t(m[10]) << 16 | uint32_t(m[11]) << 24;
+            m[places + 8] = cityRank;
+            MemoryMapSource s(m.data(), uint32_t(m.size()));
+            Basemap ranked;
+            CHECK(ranked.open(&s));
+            std::vector<TextBox> texts;
+            c.traceText(&texts);
+            ranked.renderLabels(c, v, style);
+            c.traceText(nullptr);
+            std::string names;
+            for (const TextBox& t : texts) {
+                if (names.find(t.text) == std::string::npos) names += t.text + " ";  // halo and text: once
+            }
+            return names;
+        };
+        CHECK(shown(0) == "CENTRE ");
+        CHECK(shown(2) == "CENTRE ");  // the same rank: the city
+        CHECK(shown(3) == "LIAB ");
     }
 
     // Each place writes its name in the style's language; one with a single
@@ -1197,7 +1217,6 @@ static void testDetailedMap() {
         map.renderLabels(c, v, style);
         CHECK(drawn("CENTRE") && !drawn("CENTRO"));
         c.traceText(nullptr);
-        style.maxAirportRank = 10;
     }
 
     // Many towns in view: at most six names, and they are the most important.

@@ -194,6 +194,12 @@ private:
     static void offer(Named* list, int& count, const Named& n);
     bool free(const LabelBox& b, const Canvas& canvas) const;
     bool placeLabel(Canvas& canvas, int x, int y, const char* text, Color color, Color halo);
+    // A label with its marker: the code and a square for an airport, the name
+    // and a dot for a city. False when it does not fit.
+    bool placeAirport(Canvas& canvas, int x, int y, const char* code, const MapStyle& style);
+    bool placeCity(Canvas& canvas, int x, int y, const char* name, const MapStyle& style);
+    static bool onScreen(const Canvas& canvas, const View& view, const LatLon& pos, int& x, int& y);
+    static bool airportCode(const uint8_t* record, char* code);
 
     MapSource* src_ = nullptr;
     Lod lods_[4] = {};

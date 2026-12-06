@@ -102,7 +102,9 @@ of the general list. Each tile carries at most 800 towns, the most populous.
 Two lists at the end of the file, ordered from the most important to the least
 (lower number = more important). At each zoom the reader shows only those
 within a threshold: it stops at the first one past the threshold, or when the
-screen has enough labels. So the order matters.
+screen has enough labels. So the order matters. The device places the two
+lists as one queue, a city before an airport of the same rank: next to each
+other only one of them fits.
 
 City (56 bytes): `i32` latitude × 100 000, `i32` longitude × 100 000, `u8`
 importance, `u8` reserved, 46 bytes with the names (see below) padded with
