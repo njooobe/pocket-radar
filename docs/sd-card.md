@@ -65,7 +65,20 @@ The *Info* item tells whether the card is seen and which map is in use.
 The built-in map (6 MB) stops at coasts, borders, rivers, the main cities and
 the airports with scheduled flights. The one for the card (22 MB) adds, from
 the 75 km view down, **main roads, railways, 227 000 towns and 6 300 minor
-airfields**:
+airfields**.
+
+A ready-made copy is attached to the project's releases, as
+[the map of 6 December 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). The device can download
+it by itself over its Wi-Fi, in about ninety seconds:
+
+```sh
+tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-06/basemap.prmap basemap.prmap aa76d01e
+```
+
+The last word is the file's checksum: if what arrives does not match it, the
+old map stays. Otherwise download `basemap.prmap` from that page and copy it
+into the card's `pocket-radar/` folder, with a card reader or with `sd put`
+(below). To build it yourself:
 
 ```sh
 uv run tools/basemap/build_basemap.py --card     # makes out/basemap-card.prmap
@@ -122,6 +135,7 @@ tools/dev/radarctl.py sd          # the card's state and the map in use
 tools/dev/radarctl.py sd ls       # the files in the folder
 tools/dev/radarctl.py sd log      # the log's last lines
 tools/dev/radarctl.py sd rm name  # removes a file from the folder
+tools/dev/radarctl.py sd fetch url name [crc32]  # the device downloads a file into the folder, over its Wi-Fi
 tools/dev/radarctl.py sd eject    # before pulling the card out while on
 tools/dev/radarctl.py sd format yes  # erases the whole card and makes it FAT32 again
 ```

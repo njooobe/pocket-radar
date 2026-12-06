@@ -66,7 +66,20 @@ Alla voce *Info* si legge se la scheda è vista e quale mappa è in uso.
 La mappa interna (6 MB) si ferma a coste, confini, fiumi, città principali e
 aeroporti con voli di linea. Quella per la scheda (22 MB) aggiunge, dalla vista
 da 75 km in giù, **strade principali, ferrovie, 227 000 centri abitati e 6 300
-campi di volo minori**:
+campi di volo minori**.
+
+Una copia pronta è allegata alle release del progetto, come
+[la mappa del 6 dicembre 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). Il dispositivo può
+scaricarla da solo con il suo Wi-Fi, in circa novanta secondi:
+
+```sh
+tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-06/basemap.prmap basemap.prmap aa76d01e
+```
+
+L'ultima parola è il codice di controllo del file: se quello che arriva non
+corrisponde, resta la mappa di prima. Altrimenti si scarica `basemap.prmap` da
+quella pagina e lo si copia nella cartella `pocket-radar/` della scheda, con un
+lettore di schede o con `sd put` (più sotto). Per costruirla da sé:
 
 ```sh
 uv run tools/basemap/build_basemap.py --card     # crea out/basemap-card.prmap
@@ -123,6 +136,7 @@ tools/dev/radarctl.py sd          # stato della scheda e mappa in uso
 tools/dev/radarctl.py sd ls       # i file nella cartella
 tools/dev/radarctl.py sd log      # le ultime righe del registro
 tools/dev/radarctl.py sd rm nome  # cancella un file della cartella
+tools/dev/radarctl.py sd fetch url nome [crc32]  # il dispositivo scarica un file nella cartella, con il suo Wi-Fi
 tools/dev/radarctl.py sd eject    # prima di sfilare la scheda da acceso
 tools/dev/radarctl.py sd format yes  # cancella tutta la scheda e la rifà FAT32
 ```

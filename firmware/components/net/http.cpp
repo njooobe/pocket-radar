@@ -153,16 +153,34 @@ bool download(const char* url, bool (*sink)(void* ctx, const uint8_t* data, size
     cfg.crt_bundle_attach = esp_crt_bundle_attach;
     cfg.timeout_ms = 15000;
     cfg.buffer_size = 4096;
+    // The request line has to fit: a file of a GitHub release is sent from an
+    // address of some 900 characters, the default leaves room for 512.
+    cfg.buffer_size_tx = 2048;
     cfg.user_agent = "pocket-radar/0.2";
     esp_http_client_handle_t h = esp_http_client_init(&cfg);
     if (!h) return false;
     bool ok = false;
     constexpr size_t kChunk = 16 * 1024;
     uint8_t* chunk = static_cast<uint8_t*>(malloc(kChunk));
-    esp_err_t err = chunk ? esp_http_client_open(h, 0) : ESP_ERR_NO_MEM;
+    esp_err_t err = chunk ? ESP_OK : ESP_ERR_NO_MEM;
+    int64_t length = 0;
+    int status = 0;
+    // Redirections are followed (a release's file is served from another
+    // host), each on a new connection: the client does not ask again on the
+    // one it already has.
+    constexpr int kMaxRedirects = 5;
+    for (int redirects = 0; err == ESP_OK; ++redirects) {
+        err = esp_http_client_open(h, 0);
+        if (err != ESP_OK) break;
+        length = esp_http_client_fetch_headers(h);
+        status = esp_http_client_get_status_code(h);
+        const bool moved = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+        if (!moved || redirects == kMaxRedirects) break;
+        esp_http_client_flush_response(h, nullptr);  // the redirection's own body
+        if (esp_http_client_set_redirection(h) != ESP_OK) break;  // no address to go to
+        esp_http_client_close(h);
+    }
     if (err == ESP_OK) {
-        const int64_t length = esp_http_client_fetch_headers(h);
-        const int status = esp_http_client_get_status_code(h);
         if (status != 200) {
             ESP_LOGW(TAG, "download: the server answered %d", status);
         } else {

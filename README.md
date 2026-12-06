@@ -25,8 +25,9 @@ same code as the device.
 - With an **SD card**, a much more detailed map (roads, railways, 227 000
   towns), the log of warnings and firmware updates without a cable. The card
   is managed from the menu and from the app, which carries the map and the
-  firmware and puts them back on a new or formatted card over Bluetooth:
-  [docs/sd-card.md](docs/sd-card.md).
+  firmware and puts them back on a new or formatted card over Bluetooth. The
+  map is also among the [releases](https://github.com/njooobe/pocket-radar/releases),
+  and the device can download it by itself: [docs/sd-card.md](docs/sd-card.md).
 - Warns when an aircraft passes within 5 km and when one declares an emergency
   (it draws it in red); with a small speaker it can be heard too.
 - Speaks English or Italian, chosen from the menu or the app; the names on the

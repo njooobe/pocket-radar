@@ -26,7 +26,8 @@ codice del dispositivo.
   227 000 centri abitati), il registro degli avvisi e gli aggiornamenti del
   firmware senza cavo. La scheda si gestisce dal menu e dall'app, che porta con
   sé la mappa e il firmware e li rimette su una scheda nuova o formattata,
-  via Bluetooth: [docs/sd-card.it.md](docs/sd-card.it.md).
+  via Bluetooth. La mappa è anche tra le [release](https://github.com/njooobe/pocket-radar/releases),
+  e il dispositivo può scaricarla da solo: [docs/sd-card.it.md](docs/sd-card.it.md).
 - Avvisa quando un aereo passa entro 5 km e quando uno dichiara un'emergenza
   (lo disegna in rosso); con un piccolo altoparlante lo fa anche sentire.
 - Parla inglese o italiano, scelto dal menu o dall'app; i nomi sulla mappa

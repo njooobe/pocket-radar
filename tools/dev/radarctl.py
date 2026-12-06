@@ -11,6 +11,7 @@
   radarctl.py wifi-from-env ../../wifi.env   saves the network written in a WIFI_SSID=/WIFI_PASS= file
   radarctl.py log 10                     shows the log for ten seconds
   radarctl.py sd put file [name]         sends a file to the SD card, over Wi-Fi (the computer's network)
+  radarctl.py sd fetch url name [crc32]  the device downloads a file into the card's folder (a release's map)
 
 Options: --port /dev/ttyACM0, --scale 3 (enlargement of the screenshot), --verbose.
 """
@@ -140,30 +141,36 @@ def put_file(s: serial.Serial, path: str, name: str | None) -> bool:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://{my_ip}:{server.server_address[1]}/{token}/{name}"
     print(f"{name}: {size / 1e6:.1f} MB to {device_ip}")
-    s.reset_input_buffer()
-    s.write(f"sd fetch {url} {name} {crc:08x}\n".encode())
-    ok, buf, last = False, b"", time.monotonic()
     try:
-        while time.monotonic() - last < 60:  # a minute without news: something has stopped
-            buf += s.read(4096)
-            while b"\n" in buf:
-                raw, buf = buf.split(b"\n", 1)
-                text = raw.decode("utf-8", "replace").rstrip("\r")
-                last = time.monotonic()
-                if text == "#DONE":
-                    return ok
-                if text.startswith("#PROGRESS"):
-                    done = int(text.split()[1])
-                    sys.stdout.write(f"\r  {done / 1e6:6.1f} MB  {100 * done // max(size, 1):3d}%")
-                    sys.stdout.flush()
-                elif text == "ok":
-                    ok = True
-                elif text and (not is_log(text) or VERBOSE):
-                    print("\r" + text)
-        print("\nno news from the device for a minute")
-        return False
+        return fetch(s, f"sd fetch {url} {name} {crc:08x}", size)
     finally:
         server.shutdown()
+
+
+def fetch(s: serial.Serial, line: str, size: int = 0) -> bool:
+    """Sends an "sd fetch" line and follows the download until the device has finished."""
+    s.reset_input_buffer()
+    s.write((line + "\n").encode())
+    ok, buf, last = False, b"", time.monotonic()
+    while time.monotonic() - last < 60:  # a minute without news: something has stopped
+        buf += s.read(4096)
+        while b"\n" in buf:
+            raw, buf = buf.split(b"\n", 1)
+            text = raw.decode("utf-8", "replace").rstrip("\r")
+            last = time.monotonic()
+            if text == "#DONE":
+                return ok
+            if text.startswith("#PROGRESS"):
+                done = int(text.split()[1])
+                share = f"  {100 * done // size:3d}%" if size else ""
+                sys.stdout.write(f"\r  {done / 1e6:6.1f} MB{share}")
+                sys.stdout.flush()
+            elif text == "ok":
+                ok = True
+            elif text and (not is_log(text) or VERBOSE):
+                print("\r" + text)
+    print("\nno news from the device for a minute")
+    return False
 
 
 def read_env(path: str) -> dict[str, str]:
@@ -198,6 +205,8 @@ def main() -> int:
             print("\n".join(l for l in lines if not l.startswith("#")))
         elif verb == "sd" and len(args.words) >= 3 and args.words[1] == "put":
             return 0 if put_file(s, args.words[2], args.words[3] if len(args.words) > 3 else None) else 1
+        elif verb == "sd" and len(args.words) >= 4 and args.words[1] == "fetch":
+            return 0 if fetch(s, " ".join(args.words)) else 1
         elif verb == "log":
             end = time.monotonic() + float(args.words[1] if len(args.words) > 1 else 10)
             while time.monotonic() < end:
