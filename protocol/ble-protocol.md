@@ -72,6 +72,8 @@ telefono ripete Hello ogni due secondi finché non riceve Status.
 
 Una fotografia sostituisce la precedente: gli aerei che non compaiono vengono
 tolti. Una fotografia vuota è un messaggio con entrambi i bit e zero aerei.
+Il dispositivo ne tiene al massimo 800: se sono di più il telefono manda gli 800
+più vicini al centro della vista.
 
 Aereo (44 byte):
 

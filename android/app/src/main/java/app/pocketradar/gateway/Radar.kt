@@ -37,12 +37,14 @@ data class RadarState(
     val lastSentAtMs: Long = 0,
     val internetOk: Boolean = true,      // the last download worked
     val locationNeeded: Boolean = false, // the device follows the phone but the app may not read the position
+    val bridgeEnabled: Boolean = true,   // false after the user stopped the bridge: do not start it again unasked
 )
 
 object Radar {
     private const val PREFS = "radar"
     private const val KEY_ADDRESS = "address"
     private const val KEY_NAME = "name"
+    private const val KEY_BRIDGE = "bridge"
 
     private val mutableState = MutableStateFlow(RadarState())
     val state: StateFlow<RadarState> = mutableState
@@ -54,13 +56,31 @@ object Radar {
 
     fun load(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        update { it.copy(deviceAddress = prefs.getString(KEY_ADDRESS, null), deviceName = prefs.getString(KEY_NAME, null)) }
+        update {
+            it.copy(
+                deviceAddress = prefs.getString(KEY_ADDRESS, null),
+                deviceName = prefs.getString(KEY_NAME, null),
+                bridgeEnabled = prefs.getBoolean(KEY_BRIDGE, true),
+            )
+        }
+    }
+
+    /**
+     * Remembers whether the user wants the bridge running. It is stored, not
+     * just kept in memory, because the screen is rebuilt on every rotation
+     * and the whole app after the system reclaims it: neither may undo a "stop".
+     */
+    internal fun setBridgeEnabled(context: Context, enabled: Boolean) {
+        if (demo) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_BRIDGE, enabled) }
+        update { it.copy(bridgeEnabled = enabled) }
     }
 
     fun saveDevice(context: Context, address: String, name: String?) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(KEY_ADDRESS, address)
             putString(KEY_NAME, name)
+            putBoolean(KEY_BRIDGE, true)
         }
         update { RadarState(deviceAddress = address, deviceName = name) }
     }

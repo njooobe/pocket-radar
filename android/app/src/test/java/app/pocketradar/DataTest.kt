@@ -41,6 +41,9 @@ class DataTest {
     fun emptyAndOddAnswers() {
         assertTrue(AdsbApi.parseAircraft("""{"ac":null}""").isEmpty())
         assertTrue(AdsbApi.parseAircraft("""{"ac":[]}""").isEmpty())
+        // The other name some services use for the list, as the firmware accepts it.
+        assertEquals(1, AdsbApi.parseAircraft("""{"aircraft":[{"hex":"4ca123","lat":41.0,"lon":12.0}]}""").size)
+        assertTrue(AdsbApi.parseAircraft("""{"aircraft":null}""").isEmpty())
         // No position: skipped. "ground" altitude: on the ground. "~" prefix: not an ICAO address.
         val list = AdsbApi.parseAircraft(
             """{"ac":[{"hex":"abc123"},{"hex":"~1a2b3c","lat":1.5,"lon":2.5,"alt_baro":"ground","true_heading":90}]}"""
@@ -49,6 +52,14 @@ class DataTest {
         assertTrue(a.onGround && a.nonIcao)
         assertEquals(0x1a2b3c, a.hex)
         assertEquals(90.0, a.trackDeg!!, 0.0)
+    }
+
+    @Test
+    fun anAnswerWithoutAListIsAFailureNotAnEmptySky() {
+        // Status 200 with an error inside: sending "no aircraft" to the device would be a lie.
+        for (answer in listOf("""{"error":"rate limited"}""", """{}""", """{"ac":"soon"}""", """{"msg":"No error","total":3}""")) {
+            assertTrue(answer, runCatching { AdsbApi.parseAircraft(answer) }.isFailure)
+        }
     }
 
     @Test

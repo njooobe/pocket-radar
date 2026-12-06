@@ -10,6 +10,7 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.ParcelUuid
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -20,10 +21,13 @@ class DeviceScanner(context: Context) {
 
     private val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val found = MutableStateFlow<List<Found>>(emptyList())
+    private val failure = MutableStateFlow(false)
     private var running = false
 
     val results: StateFlow<List<Found>> = found
-    val bluetoothOn: Boolean get() = adapter?.isEnabled == true
+
+    /** The system refused the scan (for example too many were started in a short time). */
+    val failed: StateFlow<Boolean> = failure
 
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -32,20 +36,29 @@ class DeviceScanner(context: Context) {
             val entry = Found(device.address, name, result.rssi)
             found.value = (found.value.filter { it.address != entry.address } + entry).sortedByDescending { it.rssi }
         }
+
+        override fun onScanFailed(errorCode: Int) {
+            Log.w("DeviceScanner", "scan refused, error $errorCode")
+            running = false
+            failure.value = true
+        }
     }
 
-    /** Returns false when Bluetooth is off or unavailable. */
+    /** Starts a new search, forgetting the previous results. False when Bluetooth is off or unavailable. */
     fun start(): Boolean {
+        // Never trust `running`: a scan dies silently when Bluetooth is switched off.
+        stop()
         val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: return false
-        if (running) return true
         found.value = emptyList()
+        failure.value = false
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(Proto.SERVICE)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter), settings, callback)
-        running = true
-        return true
+        // Throws if Bluetooth went off in between.
+        running = runCatching { scanner.startScan(listOf(filter), settings, callback) }.isSuccess
+        return running
     }
 
+    /** Stops searching; the results stay. */
     fun stop() {
         if (!running) return
         running = false

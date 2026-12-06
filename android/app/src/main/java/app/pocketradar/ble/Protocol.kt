@@ -7,6 +7,7 @@ package app.pocketradar.ble
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -35,7 +36,7 @@ object Proto {
     const val MAX_MESSAGE = 8192
     const val AIRCRAFT_RECORD = 44
     const val AIRCRAFT_PER_MESSAGE = 100
-    const val MAX_AIRCRAFT = 400
+    const val MAX_AIRCRAFT = 800  // what the device's table holds (pr::Traffic::kMax)
 
     const val MAX_PLACES = 6
     const val MAX_WIFI = 5
@@ -256,7 +257,28 @@ fun encodeAircraft(a: AircraftReport): ByteArray {
         .array()
 }
 
-/** One snapshot of the sky as a list of Traffic messages. */
+/**
+ * The [max] aircraft closest to a point, nearest first. A download for the
+ * widest view over busy airspace has more than the device can hold: what is
+ * dropped must be the far edge of the picture, not whatever came last.
+ */
+fun nearestAircraft(
+    aircraft: List<AircraftReport>, lat: Double, lon: Double, max: Int = Proto.MAX_AIRCRAFT,
+): List<AircraftReport> {
+    if (aircraft.size <= max) return aircraft
+    // Flat-map distance: only the order matters, and only within a few hundred kilometres.
+    val shrink = cos(Math.toRadians(lat.coerceIn(-85.0, 85.0)))
+    fun squared(a: AircraftReport): Double {
+        var dLon = (a.lon - lon) % 360.0
+        if (dLon > 180.0) dLon -= 360.0 else if (dLon < -180.0) dLon += 360.0
+        val x = dLon * shrink
+        val y = a.lat - lat
+        return x * x + y * y
+    }
+    return aircraft.sortedBy(::squared).take(max)
+}
+
+/** One snapshot of the sky as a list of Traffic messages. See [nearestAircraft] for the choice when there are too many. */
 fun encodeTraffic(aircraft: List<AircraftReport>): List<ByteArray> {
     val list = aircraft.take(Proto.MAX_AIRCRAFT)
     if (list.isEmpty()) {

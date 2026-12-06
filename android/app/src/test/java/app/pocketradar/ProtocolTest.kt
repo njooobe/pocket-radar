@@ -16,6 +16,7 @@ import app.pocketradar.ble.encodeLocation
 import app.pocketradar.ble.encodeRoute
 import app.pocketradar.ble.encodeTraffic
 import app.pocketradar.ble.fragment
+import app.pocketradar.ble.nearestAircraft
 import app.pocketradar.ble.textField
 import app.pocketradar.data.AdsbApi
 import org.json.JSONObject
@@ -192,7 +193,34 @@ class ProtocolTest {
         assertEquals(listOf(100, 100, 50), many.map { it[2].toInt() })
         assertEquals(3 + 100 * Proto.AIRCRAFT_RECORD, many[0].size)
         // Never more than the device can hold.
-        assertEquals(400, encodeTraffic(List(900) { one.copy(hex = it) }).sumOf { it[2].toInt() })
+        assertEquals(Proto.MAX_AIRCRAFT, encodeTraffic(List(900) { one.copy(hex = it) }).sumOf { it[2].toInt() })
+        assertEquals(800, Proto.MAX_AIRCRAFT)  // pr::Traffic::kMax in the firmware
+    }
+
+    @Test
+    fun whenThereAreTooManyTheNearestAreKept() {
+        // A row of aircraft going east from Rome, listed from the farthest to the nearest.
+        val row = List(1000) { AircraftReport(hex = it, lat = 41.9, lon = 12.5 + (999 - it) * 0.01) }
+        val kept = nearestAircraft(row, 41.9, 12.5)
+        assertEquals(Proto.MAX_AIRCRAFT, kept.size)
+        assertEquals(999, kept.first().hex)                       // nearest first
+        assertTrue(kept.all { it.hex >= 1000 - Proto.MAX_AIRCRAFT })
+        // Few enough: nothing is touched, not even the order.
+        val few = row.take(50)
+        assertTrue(nearestAircraft(few, 41.9, 12.5) === few)
+        // Across the date line, 179.9 W is next door to 179.9 E while 170 E is far.
+        val pacific = listOf(
+            AircraftReport(hex = 1, lat = 0.0, lon = 170.0),
+            AircraftReport(hex = 2, lat = 0.0, lon = -179.9),
+            AircraftReport(hex = 3, lat = 0.0, lon = 179.5),
+        )
+        assertEquals(listOf(2, 3), nearestAircraft(pacific, 0.0, 179.9, max = 2).map { it.hex })
+        // Far north a degree of longitude is short: 10 degrees east is nearer than 2 degrees south.
+        val arctic = listOf(
+            AircraftReport(hex = 1, lat = 78.0, lon = 0.0),
+            AircraftReport(hex = 2, lat = 80.0, lon = 10.0),
+        )
+        assertEquals(2, nearestAircraft(arctic, 80.0, 0.0, max = 1).single().hex)
     }
 
     @Test

@@ -20,6 +20,7 @@ Funziona su Linux con BlueZ.
 import argparse
 import asyncio
 import json
+import math
 import re
 import struct
 import sys
@@ -89,8 +90,17 @@ def aircraft_record(ac: dict) -> bytes | None:
         text(str(ac.get("t", "")), 4), text(str(ac.get("flight", "")).strip(), 8), text(str(ac.get("r", "")), 9), 0)
 
 
-def traffic_messages(aircraft: list[dict], per_message: int = 100) -> list[bytes]:
-    records = [r for r in map(aircraft_record, aircraft) if r][:400]
+MAX_AIRCRAFT = 800  # quanti ne tiene il dispositivo
+
+
+def traffic_messages(aircraft: list[dict], per_message: int = 100, center: tuple[float, float] | None = None) -> list[bytes]:
+    with_position = [ac for ac in aircraft if "lat" in ac and "lon" in ac]
+    if center and len(with_position) > MAX_AIRCRAFT:
+        # Come l'app: se sono troppi restano i più vicini al centro della vista.
+        lat0, lon0 = center
+        k = math.cos(math.radians(lat0))
+        with_position.sort(key=lambda ac: (ac["lat"] - lat0) ** 2 + (((ac["lon"] - lon0 + 180) % 360 - 180) * k) ** 2)
+    records = [r for r in map(aircraft_record, with_position) if r][:MAX_AIRCRAFT]
     if not records:
         return [bytes([TRAFFIC, FIRST | LAST, 0])]
     out = []
@@ -340,7 +350,7 @@ class Phone:
                 None, fetch_aircraft, v["lat"], v["lon"], v["radius"])
             if aircraft is not None:
                 t0 = time.monotonic()
-                messages = traffic_messages(aircraft)
+                messages = traffic_messages(aircraft, center=(v["lat"], v["lon"]))
                 for m in messages:
                     await self.send(m)
                 self.stats["snapshots"] += 1

@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,10 +53,11 @@ internal fun parseCoordinate(text: String, limit: Double): Double? =
 fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var lat by remember { mutableStateOf("") }
-    var lon by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
+    // What was typed survives turning the phone. `busy` does not: the search it stands for is cancelled.
+    var name by rememberSaveable { mutableStateOf("") }
+    var lat by rememberSaveable { mutableStateOf("") }
+    var lon by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val notFound = stringResource(R.string.place_not_found)
     val noPosition = stringResource(R.string.place_no_position)
@@ -156,9 +158,9 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
 
 @Composable
 fun AddWifiDialog(onDismiss: () -> Unit, onAdd: (ssid: String, password: String) -> Unit) {
-    var ssid by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var show by remember { mutableStateOf(false) }
+    var ssid by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var show by rememberSaveable { mutableStateOf(false) }
     val ssidOk = ssid.toByteArray().size in 1..32
     val passwordOk = password.isEmpty() || password.toByteArray().size in 8..64
 

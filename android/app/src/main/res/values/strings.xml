@@ -18,6 +18,8 @@
     <string name="setup_choose">Tocca il tuo dispositivo</string>
     <string name="setup_signal">Segnale %1$s</string>
     <string name="setup_hint">Non compare? Controlla che sia acceso e che nessun altro telefono sia già collegato.</string>
+    <string name="setup_not_found">Nessun Pocket Radar trovato.</string>
+    <string name="setup_failed">La ricerca non è partita. Aspetta qualche secondo e riprova.</string>
     <string name="setup_denied">Senza il permesso per i dispositivi vicini l\'app non può trovare il Pocket Radar.</string>
     <string name="setup_bluetooth_off">Il Bluetooth è spento. Accendilo e riprova.</string>
     <string name="setup_code_note">La prima volta il dispositivo mostra un codice di sei cifre: il telefono ti chiederà di scriverlo.</string>
@@ -56,6 +58,9 @@
     <string name="pairing_failed_explain">Il codice era sbagliato oppure la richiesta è stata annullata.</string>
     <string name="unrecognised_explain">Succede se il dispositivo è stato riportato alle impostazioni iniziali. Serve abbinarlo di nuovo.</string>
     <string name="pair_again">Abbina di nuovo</string>
+    <string name="unpair_title">Serve un passaggio a mano</string>
+    <string name="unpair_explain">Il telefono non lascia cancellare il vecchio abbinamento all\'app. Apri le impostazioni Bluetooth, tocca l\'ingranaggio accanto a «%1$s» e scegli Dissocia. Poi torna qui: il dispositivo mostrerà un nuovo codice.</string>
+    <string name="unpair_open_settings">Apri le impostazioni</string>
     <string name="bluetooth_enable">Accendi il Bluetooth</string>
     <string name="searching_explain">Il collegamento parte da solo quando il dispositivo è acceso e vicino.</string>
     <string name="settings_when_connected">Le impostazioni compaiono quando il dispositivo è collegato.</string>

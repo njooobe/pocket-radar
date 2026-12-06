@@ -55,8 +55,18 @@ object AdsbApi {
         return result
     }
 
+    /**
+     * Throws when the text is not a list of aircraft: an error object answered
+     * with status 200 must count as a failed download, not as an empty sky
+     * (the device would show nothing and the other provider would never be tried).
+     */
     fun parseAircraft(json: String): List<AircraftReport> {
-        val list = JSONObject(json).optJSONArray("ac") ?: return emptyList()
+        val root = JSONObject(json)
+        // The same two names the device accepts when it downloads by itself.
+        val key = listOf("ac", "aircraft").firstOrNull { root.has(it) }
+            ?: throw IllegalArgumentException("no aircraft list in the answer")
+        if (root.isNull(key)) return emptyList()  // nobody around
+        val list = root.getJSONArray(key)
         val out = ArrayList<AircraftReport>(list.length())
         for (i in 0 until list.length()) {
             val ac = list.optJSONObject(i) ?: continue

@@ -21,6 +21,8 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -38,12 +40,15 @@ import app.pocketradar.ble.encodeHello
 import app.pocketradar.ble.encodeLocation
 import app.pocketradar.ble.encodeRoute
 import app.pocketradar.ble.encodeTraffic
+import app.pocketradar.ble.nearestAircraft
 import app.pocketradar.data.AdsbApi
 import app.pocketradar.data.PosixTimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
@@ -59,6 +64,10 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     private var silentConnections = 0      // connections that ended without the device ever answering
     private var previousState = RadarLink.State.Disconnected
     private var view: ViewRequest? = null
+    /** What to download right now; null while the device needs nothing from the phone. */
+    private val trafficRequest = MutableStateFlow<ViewRequest?>(null)
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var stopping = false           // being destroyed: the notification must not come back
     private var locationActive = false
     private var lastSentLocation: Location? = null
 
@@ -69,7 +78,13 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        // Recreated by the system in a new process (the old one was killed): the
+        // screens, which normally read the saved device, have not run.
+        if (Radar.state.value.deviceAddress == null) Radar.load(this)
         link = RadarLink(this, this)
+        wakeLock = getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pocketradar:traffic")
+            ?.apply { setReferenceCounted(false) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW)
         )
@@ -84,6 +99,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_STOP) {
+            Radar.setBridgeEnabled(this, false)  // "Ferma" on the notification: stays stopped
             stopSelf()
             return START_NOT_STICKY
         }
@@ -99,9 +115,13 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     }
 
     override fun onDestroy() {
+        stopping = true
         unregisterReceiver(bluetoothReceiver)
         stopLocationUpdates()
-        link.release()
+        link.release()  // reports "disconnected", which must not write the notification again
+        releaseWakeLock()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         Radar.update { it.copy(link = Link.Stopped, status = null, config = null, view = null, aircraftSent = null) }
         super.onDestroy()
     }
@@ -114,10 +134,16 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         when {
             address == null -> stopSelf()
-            !hasPermission(Manifest.permission.BLUETOOTH_CONNECT) -> Radar.update { it.copy(link = Link.NoPermission) }
-            adapter == null || !adapter.isEnabled -> Radar.update { it.copy(link = Link.BluetoothOff) }
+            !hasPermission(Manifest.permission.BLUETOOTH_CONNECT) -> showIdle(Link.NoPermission)
+            adapter == null || !adapter.isEnabled -> showIdle(Link.BluetoothOff)
             else -> link.connect(adapter.getRemoteDevice(address))
         }
+    }
+
+    /** A reason for not being connected that does not come from the link itself. */
+    private fun showIdle(reason: Link) {
+        Radar.update { it.copy(link = reason) }
+        refreshNotification()
     }
 
     private val bluetoothReceiver = object : BroadcastReceiver() {
@@ -125,8 +151,10 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
                 BluetoothAdapter.STATE_ON -> connect()
                 BluetoothAdapter.STATE_OFF -> {
-                    link.disconnect()
+                    // The reason first: disconnect() publishes the state and keeps it.
                     Radar.update { it.copy(link = Link.BluetoothOff) }
+                    link.disconnect()
+                    refreshNotification()  // disconnect() is silent when nothing was connected
                 }
             }
         }
@@ -138,41 +166,75 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         if (state == RadarLink.State.Ready) {
             greeted = false
             timezoneSent = false
-            helloJob = lifecycleScope.launch {
-                // Right after the first pairing the link may not be encrypted yet and
-                // the device ignores what it receives: repeat until it answers.
-                while (isActive && !greeted) {
-                    val offsetMin = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
-                    link.send(encodeHello(System.currentTimeMillis() / 1000, offsetMin))
-                    delay(HELLO_PERIOD_MS)
-                }
+            helloJob = lifecycleScope.launch { helloLoop() }
+            // A new View (another place, another zoom, display off, Wi-Fi back) cancels the
+            // download in progress: its answer would be for something the device no longer shows.
+            trafficJob = lifecycleScope.launch {
+                trafficRequest.collectLatest { wanted -> if (wanted != null) trafficLoop(wanted) }
             }
-            trafficJob = lifecycleScope.launch { trafficLoop() }
         } else {
             if (previousState == RadarLink.State.Ready && !greeted) {
                 // Dropped before ever answering. If it keeps happening, the device has
                 // forgotten this phone (it was reset) while the phone still has the old key.
                 silentConnections++
             }
+            greeted = false
             view = null
+            updateTrafficRequest()
             stopLocationUpdates()
         }
+        previousState = state
+        publishLink()
+    }
+
+    override fun onDroppedBeforeReady() {
+        silentConnections++
+        publishLink()
+    }
+
+    /** Works out what the screens and the notification should say, and says it. */
+    private fun publishLink() {
+        val state = link.state
+        val unrecognised = silentConnections >= SILENT_CONNECTIONS_BEFORE_REPAIR
         val shown = when (state) {
-            RadarLink.State.Ready -> if (greeted) Link.Connected else Link.Searching
+            RadarLink.State.Ready -> when {
+                greeted -> Link.Connected
+                unrecognised -> Link.Unrecognised  // connected at last, but still not answering
+                else -> Link.Searching
+            }
             RadarLink.State.Pairing -> Link.Pairing
             RadarLink.State.PairingFailed -> Link.PairingFailed
-            RadarLink.State.Connecting ->
-                if (silentConnections >= SILENT_CONNECTIONS_BEFORE_REPAIR) Link.Unrecognised else Link.Searching
+            RadarLink.State.KeyMissing -> Link.Unrecognised  // the system said so outright
+            RadarLink.State.Connecting -> if (unrecognised) Link.Unrecognised else Link.Searching
             RadarLink.State.Disconnected -> Radar.state.value.link.takeIf {
                 it == Link.BluetoothOff || it == Link.NoPermission
             } ?: Link.Searching
         }
-        previousState = state
         Radar.update {
             if (state == RadarLink.State.Ready) it.copy(link = shown)
             else it.copy(link = shown, status = null, config = null, view = null, aircraftSent = null)
         }
         refreshNotification()
+    }
+
+    private suspend fun helloLoop() {
+        // Right after the connection the link may not be encrypted yet and the
+        // device ignores what it receives: repeat until it answers.
+        var unanswered = 0
+        while (!greeted) {
+            if (unanswered >= HELLOS_BEFORE_RECONNECT) {
+                // Connected, set up, and still nothing: the device does not accept this
+                // phone and the system left the connection open anyway. Start over;
+                // onLinkState counts it, and after a few the screen offers to pair again.
+                Log.w(TAG, "no answer to $unanswered greetings: reconnecting")
+                link.reconnect()
+                return
+            }
+            val offsetMin = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
+            link.send(encodeHello(System.currentTimeMillis() / 1000, offsetMin))
+            unanswered++
+            delay(HELLO_PERIOD_MS)
+        }
     }
 
     override fun onMessage(message: DeviceMessage) {
@@ -181,6 +243,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
                 greeted = true
                 silentConnections = 0
                 Radar.update { it.copy(status = message.status, link = Link.Connected) }
+                updateTrafficRequest()
                 refreshNotification()
             }
             is DeviceMessage.Config -> {
@@ -195,6 +258,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             is DeviceMessage.View -> {
                 view = message.view
                 Radar.update { it.copy(view = message.view) }
+                updateTrafficRequest()
                 updateLocationUpdates()
             }
             is DeviceMessage.RouteRequest -> lifecycleScope.launch {
@@ -205,26 +269,50 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         }
     }
 
-    private suspend fun trafficLoop() {
-        while (lifecycleScope.isActive) {
-            val v = view
-            if (v == null || !v.wantTraffic || v.refreshSec == 0 || !greeted) {
-                delay(500)
-                continue
-            }
-            val started = System.currentTimeMillis()
-            val aircraft = withContext(Dispatchers.IO) { AdsbApi.fetchAircraft(v.lat, v.lon, v.radiusNm) }
-            if (aircraft == null) {
-                Radar.update { it.copy(internetOk = false) }
-            } else if (link.queuedPackets < MAX_BACKLOG_PACKETS) {  // else the link is behind: skip this one
-                encodeTraffic(aircraft).forEach { link.send(it) }
-                Radar.update {
-                    it.copy(aircraftSent = aircraft.size, lastSentAtMs = System.currentTimeMillis(), internetOk = true)
+    private fun updateTrafficRequest() {
+        trafficRequest.value = view?.takeIf { greeted && it.wantTraffic && it.refreshSec > 0 }
+    }
+
+    /** Downloads the aircraft for one view and sends them, round after round, until cancelled. */
+    private suspend fun trafficLoop(wanted: ViewRequest) {
+        try {
+            while (true) {
+                // A foreground service does not keep the processor awake: with the phone in a
+                // pocket this loop would stop and the device would be left with old aircraft.
+                // Held only while there is something to download, and renewed at every round
+                // so that it runs out by itself should the loop ever hang.
+                wakeLock?.acquire(WAKE_LOCK_MS)
+                val started = SystemClock.elapsedRealtime()
+                val aircraft = withContext(Dispatchers.IO) {
+                    AdsbApi.fetchAircraft(wanted.lat, wanted.lon, wanted.radiusNm)
                 }
+                // The answer belongs to the view it was asked for: if the device has moved on
+                // meanwhile it must not be sent. The cancellation is normally on its way; this
+                // waits for it, or goes round again should the device return to this very view
+                // before the change was noticed (in which case nothing would restart the loop).
+                if (trafficRequest.value != wanted) {
+                    trafficRequest.first { it == wanted }
+                    continue
+                }
+                if (aircraft == null) {
+                    Radar.update { it.copy(internetOk = false) }
+                } else if (link.queuedPackets < MAX_BACKLOG_PACKETS) {  // else the link is behind: skip this one
+                    val nearest = nearestAircraft(aircraft, wanted.lat, wanted.lon)
+                    encodeTraffic(nearest).forEach { link.send(it) }
+                    Radar.update {
+                        it.copy(aircraftSent = nearest.size, lastSentAtMs = System.currentTimeMillis(), internetOk = true)
+                    }
+                }
+                val period = wanted.refreshSec * 1000L
+                delay((period - (SystemClock.elapsedRealtime() - started)).coerceIn(1000, period))
             }
-            val period = v.refreshSec * 1000L
-            delay((period - (System.currentTimeMillis() - started)).coerceIn(1000, period))
+        } finally {
+            releaseWakeLock()
         }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
     }
 
     // --------------------------------------------------------- location ----
@@ -286,6 +374,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     }
 
     private fun refreshNotification() {
+        if (stopping) return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
     }
 
@@ -294,6 +383,9 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             Link.Connected -> R.string.notification_connected
             Link.Pairing -> R.string.notification_pairing
             Link.BluetoothOff -> R.string.notification_bluetooth_off
+            Link.PairingFailed -> R.string.link_pairing_failed
+            Link.Unrecognised -> R.string.link_unrecognised
+            Link.NoPermission -> R.string.link_no_permission
             else -> R.string.notification_searching
         }
         val open = PendingIntent.getActivity(
@@ -320,22 +412,43 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         private const val ACTION_STOP = "app.pocketradar.STOP"
         private const val ACTION_REPAIR = "app.pocketradar.REPAIR"
         private const val HELLO_PERIOD_MS = 2000L
+        private const val HELLOS_BEFORE_RECONNECT = 5
+        // Longer than one round at its slowest: a download that times out plus the longest pause.
+        private const val WAKE_LOCK_MS = 2 * 60 * 1000L
         private const val SILENT_CONNECTIONS_BEFORE_REPAIR = 3
         private const val MAX_BACKLOG_PACKETS = 200
         private const val LOCATION_PERIOD_MS = 15000L
         private const val MIN_MOVE_METERS = 150f
 
-        fun start(context: Context) {
-            context.startForegroundService(Intent(context, GatewayService::class.java))
-        }
+        /**
+         * Starts the bridge; false when it could not. Without the Bluetooth permission
+         * nothing is started: the system refuses a "connected device" foreground service,
+         * and then kills the app for having promised one. The screen asks for the
+         * permission instead (Link.NoPermission).
+         */
+        fun start(context: Context): Boolean = launch(context, null)
 
         /** Connect again after the pairing was removed or failed. */
-        fun reconnect(context: Context) {
-            context.startForegroundService(Intent(context, GatewayService::class.java).setAction(ACTION_REPAIR))
+        fun reconnect(context: Context): Boolean = launch(context, ACTION_REPAIR)
+
+        private fun launch(context: Context, action: String?): Boolean {
+            val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!allowed) {
+                Radar.update { it.copy(link = Link.NoPermission) }
+                return false
+            }
+            Radar.setBridgeEnabled(context, true)
+            context.startForegroundService(Intent(context, GatewayService::class.java).setAction(action))
+            return true
         }
 
+        /** Stops the bridge until the user starts it again. */
         fun stop(context: Context) {
+            Radar.setBridgeEnabled(context, false)
             context.stopService(Intent(context, GatewayService::class.java))
+            // When it was not running (no permission) there is no onDestroy to say "stopped".
+            Radar.update { if (it.link == Link.NoPermission) it.copy(link = Link.Stopped) else it }
         }
     }
 }

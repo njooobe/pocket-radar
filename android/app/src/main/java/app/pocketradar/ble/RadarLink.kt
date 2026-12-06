@@ -44,12 +44,16 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         Connecting,     // looking for the device, or setting the connection up
         Pairing,        // waiting for the user to type the code
         PairingFailed,  // wrong code or cancelled: needs a manual retry
+        KeyMissing,     // the device no longer has this phone's key: the pairing must be removed first
         Ready,          // messages can flow
     }
 
     interface Listener {
         fun onLinkState(state: State)
         fun onMessage(message: DeviceMessage)
+
+        /** A device this phone is paired with connected and dropped before the link was usable. */
+        fun onDroppedBeforeReady()
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -67,6 +71,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
     private var wantConnection = false
     private var everConnected = false
     private var setupStarted = false
+    private var linkUp = false  // connected at radio level on the current gatt
 
     var state = State.Disconnected
         private set
@@ -81,8 +86,18 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         device = target
         wantConnection = true
         everConnected = false
-        context.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+        val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        // Before Android 16 this one is reserved to system apps.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) filter.addAction(BluetoothDevice.ACTION_KEY_MISSING)
+        // No "exported" flag on purpose: both are protected system broadcasts, and they come from
+        // the Bluetooth process, which a receiver registered as not exported would not hear.
+        context.registerReceiver(bondReceiver, filter)
         open()
+    }
+
+    /** Drops the connection and sets it up again from scratch. */
+    fun reconnect() {
+        if (wantConnection) retryLater()
     }
 
     fun disconnect() {
@@ -133,6 +148,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         backlog.set(0)
         rx = null
         mtu = DEFAULT_MTU
+        linkUp = false
         reassembler.reset()
         gatt?.let {
             runCatching { it.disconnect() }
@@ -160,23 +176,43 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         if (setupStarted) return
         setupStarted = true
         setState(State.Connecting)
-        if (!g.requestMtu(REQUESTED_MTU)) g.discoverServices()
+        if (!g.requestMtu(REQUESTED_MTU)) discover(g)
+    }
+
+    /** A refused request gets no callback: without this the setup would wait for ever. */
+    private fun discover(g: BluetoothGatt) {
+        if (!g.discoverServices()) {
+            Log.w(TAG, "service discovery refused")
+            retryLater()
+        }
     }
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (g !== gatt) return
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                linkUp = true
                 when (g.device.bondState) {
                     BluetoothDevice.BOND_BONDED -> startSetup(g)
                     else -> {
                         // New device: bring up the system dialog for the code on the display.
                         setState(State.Pairing)
-                        if (g.device.bondState == BluetoothDevice.BOND_NONE) g.device.createBond()
+                        if (g.device.bondState == BluetoothDevice.BOND_NONE && !g.device.createBond()) {
+                            Log.w(TAG, "pairing could not be started")
+                            retryLater()
+                        }
                     }
                 }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 Log.i(TAG, "disconnected, status $status")
+                // With a paired device this is the mark of a key the device no longer has:
+                // it connects, the encryption fails and one of the two hangs up. Once is
+                // chance (the device restarted); the listener counts the repeats.
+                // A radio link that just faded away is not that, however often it happens.
+                val faded = status == HCI_CONNECTION_TIMEOUT || status == HCI_FAILED_TO_ESTABLISH
+                if (linkUp && !faded && state != State.Ready && g.device.bondState == BluetoothDevice.BOND_BONDED) {
+                    listener.onDroppedBeforeReady()
+                }
                 if (state == State.PairingFailed) closeGatt() else retryLater()
             }
         }
@@ -184,7 +220,7 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         override fun onMtuChanged(g: BluetoothGatt, value: Int, status: Int) {
             if (g !== gatt) return
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = value
-            g.discoverServices()
+            discover(g)
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
@@ -219,7 +255,9 @@ class RadarLink(private val context: Context, private val listener: Listener) {
             }
             val target = rx ?: return
             writer = scope.launch { writeLoop(g, target, outbox) }
-            setState(State.Ready)
+            // A pairing may have started meanwhile (the device asked for it): until the
+            // user has typed the code the device ignores us, so this is not "ready" yet.
+            setState(if (g.device.bondState == BluetoothDevice.BOND_BONDING) State.Pairing else State.Ready)
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
@@ -248,17 +286,43 @@ class RadarLink(private val context: Context, private val listener: Listener) {
                 @Suppress("DEPRECATION")
                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
             }
-            if (changed?.address != device?.address) return
+            if (changed == null || changed.address != device?.address) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+                intent.action == BluetoothDevice.ACTION_KEY_MISSING
+            ) {
+                // Said outright by the system (Android 16 and later). Every new attempt would
+                // fail the same way, and may put a system warning in front of the user: stop
+                // here until the old pairing is removed (see BOND_NONE below) or the user retries.
+                Log.w(TAG, "the device no longer has this phone's key")
+                handler.removeCallbacksAndMessages(null)
+                closeGatt()
+                setState(State.KeyMissing)
+                return
+            }
             val now = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
             val before = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE)
             when (now) {
-                BluetoothDevice.BOND_BONDING -> if (state != State.Ready) setState(State.Pairing)
-                BluetoothDevice.BOND_BONDED -> gatt?.let { if (state == State.Pairing) startSetup(it) }
-                BluetoothDevice.BOND_NONE -> if (before == BluetoothDevice.BOND_BONDING) {
-                    // Wrong code or cancelled. Do not ask again on our own.
-                    wantConnection = false
-                    setState(State.PairingFailed)
-                    closeGatt()
+                // Also over a link that was ready: the device stops listening until the code is typed.
+                BluetoothDevice.BOND_BONDING -> if (wantConnection) setState(State.Pairing)
+                BluetoothDevice.BOND_BONDED -> gatt?.let {
+                    if (state != State.Pairing) return
+                    when {
+                        writer != null -> setState(State.Ready)        // the setup was done already
+                        setupStarted -> setState(State.Connecting)     // still running: it ends in Ready
+                        else -> startSetup(it)
+                    }
+                }
+                BluetoothDevice.BOND_NONE -> when (before) {
+                    BluetoothDevice.BOND_BONDING -> {
+                        // Wrong code or cancelled. Do not ask again on our own.
+                        wantConnection = false
+                        setState(State.PairingFailed)
+                        closeGatt()
+                    }
+                    // The pairing was removed under us: by the user in the system settings, or by
+                    // the system when the device answered that it no longer has our key. Nothing
+                    // more will pass on this connection; a new one asks for the code again.
+                    BluetoothDevice.BOND_BONDED -> if (wantConnection) retryLater()
                 }
             }
         }
@@ -273,12 +337,20 @@ class RadarLink(private val context: Context, private val listener: Listener) {
 
     /** Sends the queued packets one at a time, each after the previous one was accepted. */
     private suspend fun writeLoop(g: BluetoothGatt, target: BluetoothGattCharacteristic, queue: Channel<ByteArray>) {
+        var skipping = false  // inside a message that lost a piece
         for (packet in queue) {
+            val flags = packet[0].toInt()
+            if (skipping && flags and Proto.FIRST == 0) {
+                backlog.decrementAndGet()
+                continue
+            }
+            val done = CompletableDeferred<Int>()
+            pendingWrite = done
+            // A refused call (the stack is busy) sent nothing and gets no callback: asking again is safe.
+            var accepted = false
             var attempt = 0
             while (true) {
-                val done = CompletableDeferred<Int>()
-                pendingWrite = done
-                val started = if (Build.VERSION.SDK_INT >= 33) {
+                accepted = if (Build.VERSION.SDK_INT >= 33) {
                     g.writeCharacteristic(target, packet, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) ==
                         BluetoothStatusCodes.SUCCESS
                 } else {
@@ -288,15 +360,26 @@ class RadarLink(private val context: Context, private val listener: Listener) {
                     @Suppress("DEPRECATION")
                     g.writeCharacteristic(target)
                 }
-                val status = if (started) withTimeoutOrNull(WRITE_TIMEOUT_MS) { done.await() } else null
-                if (status == BluetoothGatt.GATT_SUCCESS) break
-                if (++attempt >= WRITE_ATTEMPTS) {
-                    Log.w(TAG, "packet dropped after $attempt attempts (status $status)")
-                    break
+                if (accepted || ++attempt >= WRITE_ATTEMPTS) break
+                delay(40L * attempt)
+            }
+            var sent = false
+            if (accepted) {
+                val status = withTimeoutOrNull(WRITE_TIMEOUT_MS) { done.await() }
+                if (status == null) {
+                    // Accepted and never confirmed. Sending it again could deliver it twice,
+                    // and the stack takes nothing else until that confirmation anyway:
+                    // this connection is finished.
+                    Log.w(TAG, "write not confirmed in $WRITE_TIMEOUT_MS ms: reconnecting")
+                    retryLater()  // also cancels this loop
+                    return
                 }
-                delay(40L * attempt)  // the stack was busy: give it a moment
+                sent = status == BluetoothGatt.GATT_SUCCESS
             }
             backlog.decrementAndGet()
+            if (!sent) Log.w(TAG, "packet dropped (${if (accepted) "write failed" else "refused $attempt times"})")
+            // The device cannot use a message with a hole in it: its other pieces are not worth sending.
+            skipping = !sent && flags and Proto.LAST == 0
         }
     }
 
@@ -305,8 +388,13 @@ class RadarLink(private val context: Context, private val listener: Listener) {
         const val DEFAULT_MTU = 23
         const val REQUESTED_MTU = 517
         const val RETRY_DELAY_MS = 1500L
-        const val WRITE_TIMEOUT_MS = 3000L
+        // Longer than the time the radio itself waits before declaring the connection
+        // lost (usually 5 s): a link that is only slow never reaches it.
+        const val WRITE_TIMEOUT_MS = 8000L
         const val WRITE_ATTEMPTS = 5
+        // Reasons for a disconnection, as the radio reports them.
+        const val HCI_CONNECTION_TIMEOUT = 0x08
+        const val HCI_FAILED_TO_ESTABLISH = 0x3E
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }

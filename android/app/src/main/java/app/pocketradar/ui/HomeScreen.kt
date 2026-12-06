@@ -3,10 +3,13 @@
 // screen updates when the device answers with its new configuration.
 package app.pocketradar.ui
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +74,11 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(state: RadarState) {
     val context = LocalContext.current
-    var confirmForget by remember { mutableStateOf(false) }
+    // "Saveable" here and for the other dialogs: turning the phone must not close them.
+    var confirmForget by rememberSaveable { mutableStateOf(false) }
+    val bridgePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        GatewayService.start(context)  // still refused: this only makes the card say what is missing
+    }
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) }) { padding ->
         LazyColumn(
@@ -99,7 +107,12 @@ fun HomeScreen(state: RadarState) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.link == Link.Stopped) {
-                        OutlinedButton(onClick = { GatewayService.start(context) }) {
+                        OutlinedButton(onClick = {
+                            // The permission can be gone: revoked in the settings, or taken back
+                            // by the system after months without opening the app.
+                            if (Permissions.hasBluetooth(context)) GatewayService.start(context)
+                            else bridgePermission.launch(Permissions.bluetooth)
+                        }) {
                             Text(stringResource(R.string.bridge_start))
                         }
                     } else {
@@ -131,14 +144,23 @@ fun HomeScreen(state: RadarState) {
     }
 }
 
-/** Removes the system pairing, so that the next connection asks for the code again. */
-internal fun removeBond(context: Context, address: String?) {
-    if (address == null || !Permissions.hasBluetooth(context)) return
-    runCatching {
+/**
+ * Removes the system pairing, so that the next connection asks for the code again.
+ * False when the system would not do it: the user then has to, in the Bluetooth settings.
+ */
+@SuppressLint("MissingPermission")  // checked first thing
+internal fun removeBond(context: Context, address: String?): Boolean {
+    if (address == null || !Permissions.hasBluetooth(context)) return false
+    return runCatching {
         val device = context.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(address)
-        // Not in the public API, but there is no other way short of sending the user to the settings.
-        device.javaClass.getMethod("removeBond").invoke(device)
-    }
+        if (device.bondState == BluetoothDevice.BOND_NONE) return true  // nothing to remove
+        // Not in the public API, and a phone may refuse the call: hence the answer is checked.
+        device.javaClass.getMethod("removeBond").invoke(device) == true
+    }.getOrDefault(false)
+}
+
+private fun openBluetoothSettings(context: Context) {
+    runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
 }
 
 // ----------------------------------------------------------------- status ----
@@ -150,6 +172,7 @@ private fun StatusCard(state: RadarState) {
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (Permissions.hasBluetooth(context)) GatewayService.reconnect(context)
     }
+    var unpairByHand by rememberSaveable { mutableStateOf(false) }
     val (label, busy) = when (state.link) {
         Link.Connected -> R.string.link_connected to false
         Link.Searching -> R.string.link_searching to true
@@ -212,8 +235,8 @@ private fun StatusCard(state: RadarState) {
                 Link.Unrecognised -> {
                     Text(stringResource(R.string.unrecognised_explain), style = MaterialTheme.typography.bodyMedium)
                     FilledTonalButton(onClick = {
-                        removeBond(context, state.deviceAddress)
-                        GatewayService.reconnect(context)
+                        if (removeBond(context, state.deviceAddress)) GatewayService.reconnect(context)
+                        else unpairByHand = true
                     }) { Text(stringResource(R.string.pair_again)) }
                 }
                 Link.BluetoothOff -> FilledTonalButton(onClick = {
@@ -231,6 +254,25 @@ private fun StatusCard(state: RadarState) {
             }
         }
     }
+
+    if (unpairByHand) {
+        // The phone did not let the app delete the old pairing. Once the user has removed it
+        // in the settings the bridge notices by itself and asks for the new code.
+        AlertDialog(
+            onDismissRequest = { unpairByHand = false },
+            title = { Text(stringResource(R.string.unpair_title)) },
+            text = {
+                Text(stringResource(R.string.unpair_explain, state.deviceName ?: stringResource(R.string.app_name)))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    unpairByHand = false
+                    openBluetoothSettings(context)
+                }) { Text(stringResource(R.string.unpair_open_settings)) }
+            },
+            dismissButton = { TextButton(onClick = { unpairByHand = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 // ----------------------------------------------------------------- places ----
@@ -238,7 +280,7 @@ private fun StatusCard(state: RadarState) {
 @Composable
 private fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
     val context = LocalContext.current
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (Permissions.hasLocation(context)) GatewayService.start(context)  // lets the bridge read the position
     }
@@ -301,7 +343,7 @@ private fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
 
 @Composable
 private fun WifiCard(config: DeviceConfig, wifiUp: Boolean) {
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     Section(R.string.wifi_title, R.string.wifi_explain) {
         if (config.wifiNetworks.isEmpty()) {
             Text(
