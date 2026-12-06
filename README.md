@@ -127,6 +127,7 @@ Senza hardware:
 cmake -S tools/sim -B build -G Ninja && cmake --build build
 ctest --test-dir build                          # test della parte portabile e del protocollo
 ./build/pr_sim --map out/basemap.prmap --traffic tools/sim/samples/rome.json --sheet out/schermate.png
+tools/sim/shrink_png.py out/schermate.png       # le immagini del simulatore non sono compresse: da 14 MB a 50 KB
 cd android && ./gradlew testDebugUnitTest       # test dell'app; disegna anche le sue schermate in app/build/screens
 ```
 
