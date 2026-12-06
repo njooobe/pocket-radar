@@ -18,18 +18,19 @@ and Bluetooth calling out they said asleep 72% where the sleeps add up to 77%
 
 ## The chip
 
-Shares of time measured on the board with runs of 60–240 seconds
+Shares of time measured on the board with runs of 90 seconds
 (`tools/dev/radarctl.py power test 90`, then `power`), aircraft updated every
 8 seconds:
 
 | Situation | Asleep | Estimate |
 |---|---|---|
 | As it was before power saving (never resting) | 0% | 49 mA |
-| Wi-Fi, Bluetooth resting, display on | 86% | **11 mA** |
-| Wi-Fi, Bluetooth resting, display resting | 90% | **9 mA** |
-| Wi-Fi and a phone connected and waiting, display on | 70–72% | 22–23 mA |
-| Wi-Fi and a phone connected and waiting, display resting | 73–75% | 21 mA |
-| Away from home: the phone brings the aircraft, Wi-Fi looks for known networks | 75% | **15 mA** in the first minutes, 13 after |
+| Wi-Fi, Bluetooth resting, display on | 90% | **7.7 mA** |
+| Wi-Fi, Bluetooth resting, display resting | 95% | **5.2 mA** |
+| Wi-Fi, Bluetooth calling the phone, display on | 80% | 16.6 mA |
+| Wi-Fi and a phone connected and waiting, display on | 77% | 18.1 mA |
+| Wi-Fi and a phone connected and waiting, display resting | 82% | 15.2 mA |
+| Away from home: the phone brings the aircraft, Wi-Fi looks for known networks | 76–84% | 20 mA in the first minutes, **12** after |
 | Switched off from the menu | — | microamps |
 
 ### Why Bluetooth weighs so much
@@ -69,7 +70,7 @@ is opened or *Connect now* is tapped, makes a direct attempt, which takes a
 couple of seconds: this step is written but **not yet tried on a phone**.
 
 Whoever prefers a link that is always ready sets *Phone* to **Always** in the
-menu (or *Bluetooth always on* in the app): it costs about 11 mA more. Before
+menu (or *Bluetooth always on* in the app): it costs about 10 mA more. Before
 switching Bluetooth off the device tells the app, which shows "The device is on
 its own" instead of looking for it.
 
@@ -86,7 +87,8 @@ the repeats cost a little more.
 ### The other things that count
 
 - **How often aircraft are asked for** (*Data every* in the menu): each
-  request keeps Wi-Fi awake for a few tenths of a second.
+  request keeps Wi-Fi awake for about a fifth of a second (the answer comes
+  compressed, a quarter of its size).
 - **The zoom**: in narrow views the aircraft move more on the screen and the
   display is redrawn up to five times a second; in wide views, or with an
   empty sky, once a second.
@@ -123,13 +125,13 @@ longer holds 3.3 V).
 
 | Use | Estimated total | 1100 mAh | 2000 mAh | 3000 mAh |
 |---|---|---|---|---|
-| At home on Wi-Fi, display always on at 100% | 49 mA | 19 hours | 35 hours | 52 hours |
-| The same at 70% (needs the transistor) | 33 mA | 28 hours | 51 hours | 77 hours |
-| At home, light dimmed most of the time (needs the transistor) | 27 mA | 35 hours | **64 hours** | 96 hours |
-| Away from home with the phone, display on at 100% | 51 mA | 18 hours | 33 hours | 50 hours |
-| Away from home, light dimmed most of the time (needs the transistor) | 29 mA | 33 hours | 60 hours | 89 hours |
-| Display resting, Wi-Fi (needs the transistor) | 17 mA | 55 hours | 100 hours | 150 hours |
-| Display resting without the transistor (light on) | 46 mA | 20 hours | 37 hours | 55 hours |
+| At home on Wi-Fi, display always on at 100% | 46 mA | 20 hours | 37 hours | 56 hours |
+| The same at 70% (needs the transistor) | 30 mA | 31 hours | 56 hours | 84 hours |
+| At home, light dimmed most of the time (needs the transistor) | 24 mA | 39 hours | **72 hours** | 108 hours |
+| Away from home with the phone, display on at 100% | 50 mA | 19 hours | 34 hours | 51 hours |
+| Away from home, light dimmed most of the time (needs the transistor) | 28 mA | 33 hours | 61 hours | 91 hours |
+| Display resting, Wi-Fi (needs the transistor) | 13 mA | 71 hours | 129 hours | 193 hours |
+| Display resting without the transistor (light on) | 43 mA | 22 hours | 39 hours | 59 hours |
 
 "Light dimmed most of the time" is the device set down and watched without
 touching it: the light comes back to full for half a minute at every key. The

@@ -18,18 +18,19 @@ stima scende da 22,0 a 19,6 mA. `power` mostra entrambe le cifre.
 
 ## Il chip
 
-Quote di tempo misurate sulla scheda con prove di 60–240 secondi
+Quote di tempo misurate sulla scheda con prove di 90 secondi
 (`tools/dev/radarctl.py power test 90`, poi `power`), aerei aggiornati ogni 8
 secondi:
 
 | Situazione | Dorme | Stima |
 |---|---|---|
 | Com'era prima del risparmio (mai a riposo) | 0% | 49 mA |
-| Wi-Fi, Bluetooth a riposo, display acceso | 86% | **11 mA** |
-| Wi-Fi, Bluetooth a riposo, display a riposo | 90% | **9 mA** |
-| Wi-Fi e telefono collegato in attesa, display acceso | 70–72% | 22–23 mA |
-| Wi-Fi e telefono collegato in attesa, display a riposo | 73–75% | 21 mA |
-| Fuori casa: il telefono porta gli aerei, il Wi-Fi cerca le reti conosciute | 75% | **15 mA** nei primi minuti, 13 poi |
+| Wi-Fi, Bluetooth a riposo, display acceso | 90% | **7,7 mA** |
+| Wi-Fi, Bluetooth a riposo, display a riposo | 95% | **5,2 mA** |
+| Wi-Fi, Bluetooth che chiama il telefono, display acceso | 80% | 16,6 mA |
+| Wi-Fi e telefono collegato in attesa, display acceso | 77% | 18,1 mA |
+| Wi-Fi e telefono collegato in attesa, display a riposo | 82% | 15,2 mA |
+| Fuori casa: il telefono porta gli aerei, il Wi-Fi cerca le reti conosciute | 76–84% | 20 mA nei primi minuti, **12** poi |
 | Spento dal menu | — | microampere |
 
 ### Perché il Bluetooth pesa così tanto
@@ -71,7 +72,7 @@ questione di un paio di secondi: questo passaggio è scritto ma **non ancora
 provato su un telefono**.
 
 Chi preferisce il collegamento sempre pronto mette *Telefono* su **Sempre**
-nel menu (o *Bluetooth sempre acceso* nell'app): costa circa 11 mA in più. Prima
+nel menu (o *Bluetooth sempre acceso* nell'app): costa circa 10 mA in più. Prima
 di spegnere il Bluetooth il dispositivo lo dice all'app, che scrive «Il
 dispositivo fa da solo» invece di cercarlo.
 
@@ -88,7 +89,8 @@ le ripetizioni costano qualcosa in più.
 ### Le altre cose che contano
 
 - **Ogni quanto si chiedono gli aerei** (*Dati ogni* nel menu): ogni richiesta
-  tiene sveglio il Wi-Fi per qualche decimo di secondo.
+  tiene sveglio il Wi-Fi per circa un quinto di secondo (la risposta arriva
+  compressa, un quarto della sua dimensione).
 - **Lo zoom**: nelle viste strette gli aerei si muovono di più sullo schermo e
   il display viene ridisegnato fino a cinque volte al secondo; nelle viste
   larghe, o con il cielo vuoto, una volta al secondo.
@@ -125,13 +127,13 @@ regolatore non tiene più i 3,3 V).
 
 | Uso | Totale stimato | 1100 mAh | 2000 mAh | 3000 mAh |
 |---|---|---|---|---|
-| A casa con il Wi-Fi, display sempre acceso al 100% | 49 mA | 19 ore | 35 ore | 52 ore |
-| Lo stesso al 70% (serve il transistor) | 33 mA | 28 ore | 51 ore | 77 ore |
-| A casa, luce abbassata quasi sempre (serve il transistor) | 27 mA | 35 ore | **64 ore** | 96 ore |
-| Fuori casa con il telefono, display acceso al 100% | 51 mA | 18 ore | 33 ore | 50 ore |
-| Fuori casa, luce abbassata quasi sempre (serve il transistor) | 29 mA | 33 ore | 60 ore | 89 ore |
-| Display a riposo, Wi-Fi (serve il transistor) | 17 mA | 55 ore | 100 ore | 150 ore |
-| Display a riposo senza transistor (luce accesa) | 46 mA | 20 ore | 37 ore | 55 ore |
+| A casa con il Wi-Fi, display sempre acceso al 100% | 46 mA | 20 ore | 37 ore | 56 ore |
+| Lo stesso al 70% (serve il transistor) | 30 mA | 31 ore | 56 ore | 84 ore |
+| A casa, luce abbassata quasi sempre (serve il transistor) | 24 mA | 39 ore | **72 ore** | 108 ore |
+| Fuori casa con il telefono, display acceso al 100% | 50 mA | 19 ore | 34 ore | 51 ore |
+| Fuori casa, luce abbassata quasi sempre (serve il transistor) | 28 mA | 33 ore | 61 ore | 91 ore |
+| Display a riposo, Wi-Fi (serve il transistor) | 13 mA | 71 ore | 129 ore | 193 ore |
+| Display a riposo senza transistor (luce accesa) | 43 mA | 22 ore | 39 ore | 59 ore |
 
 «Luce abbassata quasi sempre» è il dispositivo appoggiato che si guarda senza
 toccarlo: la luce torna piena per mezzo minuto a ogni tasto. L'incertezza è
