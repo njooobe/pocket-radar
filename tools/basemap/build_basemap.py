@@ -86,7 +86,9 @@ CARD_LODS = [
 LOD_HAS_NAMES = 1          # bit of the "options" field of a level
 MAX_TOWNS_PER_TILE = 800   # the most important: a view shows a handful
 
-PLACE_SIZE, AIRPORT_SIZE = 32, 16
+FORMAT_VERSION = 2
+PLACE_SIZE, AIRPORT_SIZE = 56, 16
+NAME_BYTES = 22   # one name, in UTF-8; a place carries two (English, Italian)
 KEPT_ACCENTS = "ÀÈÉÌÒÙ"  # the only accents the device's font draws
 
 
@@ -328,25 +330,47 @@ def device_text(s: str, max_bytes: int) -> bytes:
     return data
 
 
+def ne_names(p: dict) -> tuple[str, str]:
+    """A Natural Earth place's English name, and its Italian one (the English one when it has none)."""
+    english = str(p.get("name_en") or p.get("name") or p.get("nameascii") or "")
+    return english, str(p.get("name_it") or english)
+
+
+def plain(name: bytes) -> bytes:
+    return unicodedata.normalize("NFKD", name.decode("utf-8")).encode("ascii", "ignore")
+
+
+def names_text(english: bytes, italian: bytes) -> bytes:
+    """A place's text (FORMAT.md): the English name, then a zero and the Italian
+    one when it is another name. Names that differ only in their accents
+    (ARRÉRIDJ, ARRERIDJ) are the same name: the English one is enough."""
+    if not italian or plain(italian) == plain(english):
+        return english
+    return english + b"\0" + italian
+
+
 def build_places() -> bytes:
     _, props = load("ne_10m_populated_places")
     rows = []
     for p in props:
-        name = p.get("name_it") or p.get("nameascii") or p.get("name") or ""
+        english, italian = ne_names(p)
         lat, lon = p.get("latitude"), p.get("longitude")
-        if not name or lat is None or lon is None:
+        if lat is None or lon is None:
             continue
-        text = device_text(str(name), 22)
-        if not text:
+        en = device_text(english, NAME_BYTES)
+        if not en:
             continue
+        text = names_text(en, device_text(italian, NAME_BYTES))
         rank = max(0, min(10, int(p.get("scalerank") or 0)))
         rows.append((rank, -float(p.get("pop_max") or 0), float(lat), float(lon), text))
     rows.sort()
     out = bytearray()
     for rank, _, lat, lon, text in rows:
-        out += struct.pack("<iiBB22s", round(lat * 1e5), round(lon * 1e5), rank, 0, text)
+        # 46 bytes of text: two names and a zero after each.
+        out += struct.pack("<iiBB46s", round(lat * 1e5), round(lon * 1e5), rank, 0, text)
     assert len(out) == len(rows) * PLACE_SIZE
-    log(f"cities: {len(rows)}")
+    two = sum(1 for r in rows if b"\0" in r[4])
+    log(f"cities: {len(rows)} ({two} with an Italian name of their own)")
     return bytes(out)
 
 
@@ -428,7 +452,7 @@ def short_town_name(name: str) -> str:
 
 
 def town_text(name: str) -> bytes:
-    return device_text(short_town_name(device_text(name, 80).decode("utf-8")), 22)
+    return device_text(short_town_name(device_text(name, 80).decode("utf-8")), NAME_BYTES)
 
 
 def town_importance(population: float) -> int:
@@ -438,11 +462,11 @@ def town_importance(population: float) -> int:
 
 
 def add_towns(tiler: Tiler) -> None:
-    """GeoNames' towns, with Natural Earth's Italian names for the cities that
-    have one (Parigi, Monaco di Baviera)."""
+    """GeoNames' towns. The cities Natural Earth knows take its names, the
+    English one and the Italian one (Munich, Monaco di Baviera)."""
     with zipfile.ZipFile(fetch(GEONAMES_URL, "cities500.zip")) as z:
         lines = io.TextIOWrapper(z.open("cities500.txt"), encoding="utf-8").read().splitlines()
-    towns = []   # [lat, lon, inhabitants, text]
+    towns = []   # [lat, lon, inhabitants, text (names_text)]
     cells: dict[tuple[int, int], list[int]] = {}
     names = []   # for each town, the set of its names (to recognise Natural Earth's cities)
     for line in lines:
@@ -461,9 +485,11 @@ def add_towns(tiler: Tiler) -> None:
     renamed = added = 0
     for p in props:
         lat, lon = p.get("latitude"), p.get("longitude")
-        italian = town_text(str(p.get("name_it") or p.get("nameascii") or p.get("name") or ""))
-        if lat is None or lon is None or not italian:
+        english, italian = ne_names(p)
+        en = town_text(english)
+        if lat is None or lon is None or not en:
             continue
+        text = names_text(en, town_text(italian))
         lat, lon, pop = float(lat), float(lon), float(p.get("pop_max") or 0)
         known = {str(p.get(k) or "").casefold() for k in ("name", "nameascii", "name_en", "name_it", "namealt")} - {""}
         best = -1
@@ -476,16 +502,18 @@ def add_towns(tiler: Tiler) -> None:
                         continue
                     if names[i] & known and (best < 0 or t[2] > towns[best][2]):
                         best = i
-        if best >= 0:  # the same city: it takes the Italian name and the population of the urban area
-            towns[best][3] = italian
+        if best >= 0:  # the same city: it takes Natural Earth's names and the population of the urban area
+            towns[best][3] = text
             towns[best][2] = max(towns[best][2], pop)
             renamed += 1
         else:
-            towns.append([lat, lon, pop, italian])
+            towns.append([lat, lon, pop, text])
             added += 1
     for lat, lon, pop, text in sorted(towns, key=lambda t: -t[2]):
         tiler.add_point(PLACE, town_importance(pop), lat, lon, text)
-    log(f"towns: {len(towns)} ({renamed} with Natural Earth's name, {added} only there)")
+    two = sum(1 for t in towns if b"\0" in t[3])
+    log(f"towns: {len(towns)} ({renamed} with Natural Earth's names, {added} only there, "
+        f"{two} with an Italian name of their own)")
 
 
 def add_airfields(tiler: Tiler) -> None:
@@ -561,7 +589,7 @@ def main() -> None:
     file_size = airports_offset + len(airports)
 
     out = bytearray()
-    out += struct.pack("<4sHHIIIIII", b"PRBM", 1, len(lods), places_offset, len(places) // PLACE_SIZE,
+    out += struct.pack("<4sHHIIIIII", b"PRBM", FORMAT_VERSION, len(lods), places_offset, len(places) // PLACE_SIZE,
                        airports_offset, len(airports) // AIRPORT_SIZE, file_size, 0)
     index_offset = header_size
     for cfg, t, size in zip(lods, tilers, index_sizes):

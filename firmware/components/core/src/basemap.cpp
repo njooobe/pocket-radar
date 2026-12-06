@@ -8,9 +8,11 @@ namespace pr {
 
 namespace {
 
+constexpr uint16_t kVersion = 2;
 constexpr uint32_t kHeaderSize = 32;
 constexpr uint32_t kLodEntrySize = 16;
-constexpr uint32_t kPlaceSize = 32;
+constexpr uint32_t kPlaceSize = 56;
+constexpr uint32_t kPlaceText = 10;  // where the names start in a city's record (46 bytes of them)
 constexpr uint32_t kAirportSize = 16;
 constexpr int kMaxAirportLabels = 6;
 constexpr int kMaxPlaceLabels = 6;
@@ -24,6 +26,29 @@ inline uint32_t rd32(const uint8_t* p) {
     return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
 inline int32_t rdi32(const uint8_t* p) { return int32_t(rd32(p)); }
+
+// A place's names (FORMAT.md): the English one, then, after a zero, the
+// Italian one when it is another name. Copies the one for `language` into
+// `out`. A name longer than `cap` - 1 bytes comes out empty: a name the map
+// should not hold is left out rather than shown cut.
+void pickName(const uint8_t* text, uint32_t len, Language language, char* out, uint32_t cap) {
+    const uint8_t* end = text + len;
+    const uint8_t* from = text;
+    const uint8_t* to = static_cast<const uint8_t*>(std::memchr(from, 0, len));
+    if (!to) to = end;
+    if (language == Language::Italian && to + 1 < end && to[1]) {
+        from = to + 1;
+        to = static_cast<const uint8_t*>(std::memchr(from, 0, size_t(end - from)));
+        if (!to) to = end;
+    }
+    const uint32_t n = uint32_t(to - from);
+    if (n >= cap) {
+        out[0] = 0;
+        return;
+    }
+    std::memcpy(out, from, n);
+    out[n] = 0;
+}
 
 // Fills the pixels whose centre lies inside [x0, x1) x [y0, y1): the same
 // rule PolyFill uses, so tile backgrounds and polygons meet without seams.
@@ -42,7 +67,7 @@ bool Basemap::open(MapSource* source) {
     lodCount_ = 0;
     if (!source || source->size() < kHeaderSize) return false;
     const uint8_t* h = source->read(0, kHeaderSize);
-    if (!h || std::memcmp(h, "PRBM", 4) != 0 || rd16(h + 4) != 1) return false;
+    if (!h || std::memcmp(h, "PRBM", 4) != 0 || rd16(h + 4) != kVersion) return false;
     const int lods = rd16(h + 6);
     const uint32_t placesOffset = rd32(h + 8), placesCount = rd32(h + 12);
     const uint32_t airportsOffset = rd32(h + 16), airportsCount = rd32(h + 20);
@@ -314,11 +339,14 @@ void Basemap::collectNames(const Canvas& canvas, const View& view, const MapStyl
                         name.rank = rank;
                         name.x = int16_t(std::lround(fx));
                         name.y = int16_t(std::lround(fy));
-                        const uint32_t bytes = std::min<uint32_t>((n - 1) * 4, sizeof name.text - 1);
-                        std::memcpy(name.text, p + 4, bytes);
-                        name.text[bytes] = 0;
-                        if (town) offer(towns_, townCount_, name);
-                        else offer(fields_, fieldCount_, name);
+                        pickName(p + 4, (n - 1) * 4, style.language, name.text, sizeof name.text);
+                        if (!name.text[0]) {
+                            // no name to write: nothing to show
+                        } else if (town) {
+                            offer(towns_, townCount_, name);
+                        } else {
+                            offer(fields_, fieldCount_, name);
+                        }
                     }
                 }
                 p += n * 4;
@@ -405,9 +433,8 @@ void Basemap::renderLabels(Canvas& canvas, const View& view, const MapStyle& sty
             view.toScreen(pos, fx, fy);
             const int x = int(std::lround(fx)), y = int(std::lround(fy));
             char name[23];
-            std::memcpy(name, p + 10, 22);
-            name[22] = 0;
-            if (!placeLabel(canvas, x, y, name, style.label, style.halo)) continue;
+            pickName(p + kPlaceText, kPlaceSize - kPlaceText, style.language, name, sizeof name);
+            if (!name[0] || !placeLabel(canvas, x, y, name, style.label, style.halo)) continue;
             dot(x, y);
             ++shown;
         }

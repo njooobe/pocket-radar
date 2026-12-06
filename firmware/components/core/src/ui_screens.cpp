@@ -101,7 +101,7 @@ void title(Canvas& c, const char* text) {
 
 void Ui::refreshBackground() {
     const View v = view();
-    if (bgValid_ && bgZoom_ == s_.zoom) {
+    if (bgValid_ && bgZoom_ == s_.zoom && bgLanguage_ == s_.language) {
         // Re-render only when the centre moved by at least half a pixel.
         const double dy = std::fabs(v.center.lat - bgCenter_.lat) * v.pxPerDegLat();
         const double dx = std::fabs(wrap180(v.center.lon - bgCenter_.lon)) * v.pxPerDegLon();
@@ -113,6 +113,7 @@ void Ui::refreshBackground() {
     style.showUrban = s_.zoom >= 2;
     style.maxRoadRank = kRoadRank[s_.zoom];
     style.showRail = kRail[s_.zoom];
+    style.language = s_.language;
     bg_.resetClip();
     bg_.clear(style.water);
     bg_.setClip(0, kBarH, W, H - kBarH);
@@ -130,6 +131,7 @@ void Ui::refreshBackground() {
     bgValid_ = true;
     bgCenter_ = v.center;
     bgZoom_ = s_.zoom;
+    bgLanguage_ = s_.language;
 }
 
 void Ui::drawMap(Canvas& fb, const Status& st) {

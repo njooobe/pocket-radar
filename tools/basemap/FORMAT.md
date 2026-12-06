@@ -1,4 +1,4 @@
-# Formato della mappa (`.prmap`), versione 1
+# Formato della mappa (`.prmap`), versione 2
 
 Mappa vettoriale del mondo pensata per essere letta direttamente dalla flash,
 senza caricarla in memoria. La produce `build_basemap.py`, la legge
@@ -20,7 +20,7 @@ comunque la mappa per la scheda: salta gli elementi che non conosce.
 | Offset | Tipo | Contenuto |
 |---|---|---|
 | 0 | 4 caratteri | `PRBM` |
-| 4 | u16 | versione (1) |
+| 4 | u16 | versione (2) |
 | 6 | u16 | numero di livelli di dettaglio |
 | 8 | u32 | posizione dell'elenco delle città |
 | 12 | u32 | numero di città |
@@ -81,11 +81,11 @@ Nei livelli con il bit 0 delle opzioni, i centri abitati (tipo 8) e i campi di
 volo minori (tipo 9) stanno nel riquadro che li contiene, dopo le geometrie e
 dal più importante al meno importante. Usano la stessa intestazione degli altri
 elementi: il primo «punto» è la posizione, i seguenti sono il testo, quattro
-byte per punto, riempito con zeri (al più 24 byte).
+byte per punto, riempito con zeri (al più 48 byte).
 
 | Tipo | Importanza | Testo |
 |---|---|---|
-| 8 centro abitato | da 0 (metropoli) a 255 (abitanti sconosciuti): 255 − 14,2 · ln(abitanti + 1) | il nome, in UTF-8, già accorciato a 18 caratteri |
+| 8 centro abitato | da 0 (metropoli) a 255 (abitanti sconosciuti): 255 − 14,2 · ln(abitanti + 1) | i nomi (vedi sotto), già accorciati a 18 caratteri |
 | 9 campo di volo | 6 aeroporto medio senza codice IATA, 9 piccolo con codice IATA, 10 piccolo con il solo codice ICAO | il codice (3 o 4 caratteri) |
 
 Così i nomi arrivano insieme al riquadro, che per disegnare la terra va letto
@@ -102,12 +102,22 @@ Due elenchi in fondo al file, ordinati dal più importante al meno importante
 entro una soglia: si ferma al primo oltre la soglia, o quando lo schermo ha
 abbastanza scritte. L'ordine quindi conta.
 
-Città (32 byte): `i32` latitudine × 100 000, `i32` longitudine × 100 000, `u8`
-importanza, `u8` riservato, nome di 22 byte in UTF-8 riempito con zeri.
+Città (56 byte): `i32` latitudine × 100 000, `i32` longitudine × 100 000, `u8`
+importanza, `u8` riservato, 46 byte con i nomi (vedi sotto) riempiti con zeri.
 
 Aeroporto (16 byte): `i32` latitudine, `i32` longitudine, `u8` importanza,
 codice IATA di 3 caratteri, codice ICAO di 4 caratteri. Se il codice IATA è
 vuoto il dispositivo scrive quello ICAO.
+
+## Nomi
+
+Un luogo ha il nome inglese, in UTF-8 e in maiuscolo, al più 22 byte. Se in
+italiano ha un altro nome (MUNICH, MONACO DI BAVIERA) seguono uno zero e il nome
+italiano, con lo stesso limite. Il dispositivo scrive il nome della lingua
+scelta, o quello inglese se il luogo non ne ha un altro; un nome oltre i 22 byte
+non viene scritto. Due nomi che differiscono solo negli accenti sono lo stesso
+nome. Vengono dai campi `name_en` e `name_it` di Natural Earth; i centri
+abitati che Natural Earth non conosce hanno il solo nome di GeoNames.
 
 ## Leggere dalla scheda
 

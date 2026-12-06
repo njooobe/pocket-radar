@@ -881,7 +881,7 @@ static std::vector<uint8_t> tinyMap() {
     auto p16 = [&](size_t at, uint16_t v) { put16(&m[at], v); };
     auto p32 = [&](size_t at, uint32_t v) { put32(&m[at], v); };
     std::memcpy(&m[0], "PRBM", 4);
-    p16(4, 1);
+    p16(4, 2);
     p16(6, 1);
     p16(32, 18000);  // tile size 180 degrees
     p16(34, 2);      // cols
@@ -907,7 +907,7 @@ static std::vector<uint8_t> tinyMap() {
     p32(48 + 4, 0x80000000u);
     // one place and one airport
     const uint32_t places = uint32_t(m.size());
-    m.resize(m.size() + 32, 0);
+    m.resize(m.size() + 56, 0);
     put32(&m[places], uint32_t(int32_t(0)));
     put32(&m[places + 4], uint32_t(int32_t(9000000)));
     m[places + 8] = 0;
@@ -989,7 +989,7 @@ static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false) {
     auto p16 = [&](size_t at, uint16_t v) { put16(&m[at], v); };
     auto p32 = [&](size_t at, uint32_t v) { put32(&m[at], v); };
     std::memcpy(&m[0], "PRBM", 4);
-    p16(4, 1);
+    p16(4, 2);
     p16(6, 2);
     for (int lod = 0; lod < 2; ++lod) {
         const size_t e = 32 + size_t(lod) * 16;
@@ -1015,11 +1015,14 @@ static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false) {
         put16(b + 2, uint16_t(32768 + dv));
         m.insert(m.end(), b, b + 4);
     };
-    auto named = [&](MapFeature type, uint8_t rank, int du, int dv, const char* text) {
-        const size_t len = std::strlen(text), padded = (len + 3) / 4 * 4;
+    // A name, and after a zero the Italian one when the place has another.
+    auto named = [&](MapFeature type, uint8_t rank, int du, int dv, const char* text, const char* italian = nullptr) {
+        std::string names = text;
+        if (italian) names += std::string(1, '\0') + italian;
+        const size_t len = names.size(), padded = (len + 3) / 4 * 4;
         element(uint8_t(type), rank, uint16_t(1 + padded / 4));
         point(du, dv);
-        m.insert(m.end(), text, text + len);
+        m.insert(m.end(), names.begin(), names.end());
         m.resize(m.size() + padded - len, 0);
     };
     auto line = [&](MapFeature type, uint8_t rank, int dv) {
@@ -1034,7 +1037,7 @@ static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false) {
     point(0, 0);
     named(MapFeature::AirfieldCode, 6, 16, 4, "LIXX");
     named(MapFeature::AirfieldCode, 10, -16, -6, "LIYY");
-    named(MapFeature::TownName, 100, 10, -8, "PAESE");
+    named(MapFeature::TownName, 100, 10, -8, "TOWN", "PAESE");
     named(MapFeature::TownName, 150, -14, 10, "ALTRO");
     element(uint8_t(MapFeature::TownName), 1, 1);  // a town without a name: ignored
     point(5, 5);
@@ -1051,12 +1054,12 @@ static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false) {
     p32(64 + 16 + 8, tile);  // close level, tile (1, 0)
     p32(64 + 16 + 12, (uint32_t(m.size()) - tile) | 0x80000000u);
 
-    // The world's lists: a city, and an airport known by its ICAO code only.
+    // The world's lists: a city with two names, and an airport known by its ICAO code only.
     const uint32_t places = uint32_t(m.size());
-    m.resize(m.size() + 32, 0);
+    m.resize(m.size() + 56, 0);
     put32(&m[places], uint32_t(int32_t(-3000)));       // lat -0.03
     put32(&m[places + 4], uint32_t(int32_t(9003000)));  // lon 90.03
-    std::memcpy(&m[places + 10], "CENTRO", 6);
+    std::memcpy(&m[places + 10], "CENTRE\0CENTRO", 13);
     const uint32_t airports = uint32_t(m.size());
     m.resize(m.size() + 16, 0);
     put32(&m[airports], uint32_t(int32_t(3000)));
@@ -1133,7 +1136,7 @@ static void testDetailedMap() {
     style.maxPlaceRank = 10;
     map.render(c, v, style);
     map.renderLabels(c, v, style);
-    CHECK(labelled(10, -8) && labelled(-14, 10));   // PAESE, ALTRO
+    CHECK(labelled(10, -8) && labelled(-14, 10));   // TOWN, ALTRO
     CHECK(labelled(16, 4) && !labelled(-16, -6));   // LIXX yes, LIYY (rank 10) not yet
     CHECK(!labelled(5, 5));                         // the town without a name
     int cx, cy;
@@ -1142,7 +1145,7 @@ static void testDetailedMap() {
         v.toScreen({-0.03, 90.03}, fx, fy);
         cx = int(std::lround(fx));
         cy = int(std::lround(fy));
-        CHECK(map.labelAreaFree(cx, cy, cx + 1, cy + 1));  // CENTRO: not from the world's list here
+        CHECK(map.labelAreaFree(cx, cy, cx + 1, cy + 1));  // CENTRE: not from the world's list here
         v.toScreen({0.03, 89.96}, fx, fy);
         CHECK(!map.labelAreaFree(int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fx)) + 1,
                                  int(std::lround(fy)) + 1));  // LIAB: an airport with no IATA code shows the ICAO one
@@ -1151,8 +1154,11 @@ static void testDetailedMap() {
     map.renderLabels(c, v, style);
     CHECK(labelled(16, 4) && labelled(-16, -6));
 
-    // From far away the wide level is used: no roads, and the world's list of cities.
+    // From far away the wide level is used: no roads, and the world's list of
+    // cities. (Airports stay out: at this scale the one next to the city would
+    // touch its marker, and the city would give way.)
     v.widthKm = 600;
+    style.maxAirportRank = -1;
     map.render(c, v, style);
     map.renderLabels(c, v, style);
     CHECK(px[20 * kScreenW + 20] == style.land);
@@ -1161,6 +1167,37 @@ static void testDetailedMap() {
         v.toScreen({-0.03, 90.03}, fx, fy);
         CHECK(!map.labelAreaFree(int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fx)) + 1,
                                  int(std::lround(fy)) + 1));
+    }
+
+    // Each place writes its name in the style's language; one with a single
+    // name writes it in both. The same for the world's list, from far away.
+    // A name longer than a map may hold is left out, not cut.
+    {
+        std::vector<TextBox> texts;
+        auto drawn = [&](const char* name) {
+            for (const TextBox& t : texts) {
+                if (t.text.compare(0, std::strlen(name), name) == 0) return true;
+            }
+            return false;
+        };
+        c.traceText(&texts);
+        v.widthKm = 20;
+        map.renderLabels(c, v, style);
+        CHECK(drawn("TOWN") && !drawn("PAESE") && drawn("ALTRO") && !drawn("UNNOME"));
+        texts.clear();
+        style.language = Language::Italian;
+        map.renderLabels(c, v, style);
+        CHECK(drawn("PAESE") && !drawn("TOWN") && drawn("ALTRO"));
+        texts.clear();
+        v.widthKm = 600;
+        map.renderLabels(c, v, style);
+        CHECK(drawn("CENTRO") && !drawn("CENTRE"));
+        texts.clear();
+        style.language = Language::English;
+        map.renderLabels(c, v, style);
+        CHECK(drawn("CENTRE") && !drawn("CENTRO"));
+        c.traceText(nullptr);
+        style.maxAirportRank = 10;
     }
 
     // Many towns in view: at most six names, and they are the most important.
@@ -1805,6 +1842,40 @@ static void testUi() {
     CHECK(ui.queryRadiusKm() > 0);
 }
 
+// The map's place names follow the language at once, wherever the change comes
+// from: the frame after a change is the frame of a device started in it.
+static void testMapLanguage() {
+    const std::vector<uint8_t> bytes = detailedMap();
+    MemoryMapSource src(bytes.data(), uint32_t(bytes.size()));
+    Basemap map;
+    CHECK(map.open(&src));
+    auto frame = [&](Language first, Language then) {
+        Settings s;
+        s.setDefaults();
+        s.places[0].pos = {0, 90};  // the middle of the map's close tile, among its towns
+        s.activePlace = 0;
+        s.zoom = kZoomCount - 1;
+        s.language = first;
+        Traffic t;
+        RouteCache routes;
+        RecordingHost host;
+        Ui ui(s, t, routes, &map, host);
+        std::vector<Color> px(kScreenW * kScreenH, 0);
+        Canvas fb(px.data(), kScreenW, kScreenH);
+        Status st;
+        st.link = LinkKind::Wifi;
+        st.hasData = true;
+        st.version = "test";
+        ui.render(fb, st, 1000);
+        s.language = then;  // as the phone or the console sets it: nothing else is told
+        ui.render(fb, st, 2000);
+        return px;
+    };
+    CHECK(frame(Language::English, Language::Italian) == frame(Language::Italian, Language::Italian));
+    CHECK(frame(Language::Italian, Language::English) == frame(Language::English, Language::English));
+    setLanguage(Language::English);
+}
+
 static void testProviders() {
     const uint64_t s = 1000;  // one second in milliseconds
     const uint64_t t0 = 5000 * s;
@@ -2235,6 +2306,7 @@ int main() {
     testDetailedMap();
     testMapFile();
     testUi();
+    testMapLanguage();
     testTextFits();
     testPhoneLink();
     testProviders();

@@ -177,6 +177,7 @@ private:
     bool bgValid_ = false;
     LatLon bgCenter_;
     int bgZoom_ = -1;
+    Language bgLanguage_ = Language::English;  // of the place names in the background
     std::unique_ptr<PlaneSprites> sprites_;       // normal size
     std::unique_ptr<PlaneSprites> spritesSmall_;  // for crowded views
 };

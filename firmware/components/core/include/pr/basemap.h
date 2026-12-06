@@ -7,6 +7,7 @@
 
 #include "pr/canvas.h"
 #include "pr/geo.h"
+#include "pr/strings.h"
 
 namespace pr {
 
@@ -114,6 +115,8 @@ struct MapStyle {
     bool showRail = false;
     bool showRivers = true;
     bool showUrban = true;
+    // A place shows its name in this language, when the map has one for it.
+    Language language = Language::English;
 };
 
 enum class MapFeature : uint8_t {
@@ -125,7 +128,7 @@ enum class MapFeature : uint8_t {
     // In the levels of detail that carry their own names (the detailed map):
     RoadLine = 6,      // importance: 0 motorway, 1 main road, 2 other
     RailLine = 7,
-    TownName = 8,      // first point: the position; the following ones: the name, four bytes each
+    TownName = 8,      // first point: the position; the following ones: the names, four bytes each
     AirfieldCode = 9,  // the same, with the code of a minor airfield
 };
 
@@ -178,7 +181,7 @@ private:
     struct Named {
         uint8_t rank;
         int16_t x, y;
-        char text[25];
+        char text[23];  // a name is at most 22 bytes
     };
     static constexpr int kMaxNamed = 24;
 
