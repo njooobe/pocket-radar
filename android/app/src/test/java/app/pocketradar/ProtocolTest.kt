@@ -88,6 +88,10 @@ class ProtocolTest {
         assertEquals(v.getBoolean("card"), status.card)
         assertEquals(v.getBoolean("mapOnCard"), status.mapOnCard)
         assertEquals(v.getBoolean("updateWaiting"), status.updateWaiting)
+        assertEquals(v.getBoolean("resting"), status.resting)
+        val resting = (decodeDeviceMessage(bytes(expected("statusResting"))) as DeviceMessage.Status).status
+        assertEquals(true, resting.resting)
+        assertEquals(true, resting.wifiUp)
     }
 
     @Test

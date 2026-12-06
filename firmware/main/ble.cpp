@@ -15,6 +15,7 @@
 #include "net/net.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
+#include "pr/phone_link.h"
 #include "pr/protocol.h"
 #include "sdkconfig.h"
 #include "services/gap/ble_svc_gap.h"
@@ -56,7 +57,11 @@ volatile bool s_hello = false;      // the app introduced itself
 volatile bool s_synced = false;     // the Bluetooth stack is up
 volatile bool s_paused = false;     // switched off from the console, for tests
 volatile bool s_resting = false;    // nobody needs the phone: no calling out, no link (see phoneNeeded)
-volatile uint32_t s_neededMs = 0;   // when the phone was last needed, or last spoke
+// Following the phone: its position is good for as long as we stay on the Wi-Fi
+// network we were on when it told us (an access point does not travel).
+constexpr uint32_t kNoJoin = UINT32_MAX;
+volatile uint32_t s_posJoin = kNoJoin;      // the Wi-Fi join during which the phone last told where it is
+volatile bool s_posThisLink = false;        // it told us on the connection in use
 volatile uint32_t s_rxPackets = 0;  // received from the phone since the start, for the status
 volatile uint32_t s_rxBytes = 0;
 volatile uint32_t s_passkey = 0;
@@ -105,8 +110,9 @@ bool sendMessage(const uint8_t* msg, size_t len) {
     return true;
 }
 
-void sendStatus() {
+void sendStatus(bool resting = false) {
     proto::StatusMsg s;
+    if (resting) s.flags |= proto::kStatusResting;
     unsigned a = 0, b = 0, c = 0;
     sscanf(version(), "%u.%u.%u", &a, &b, &c);
     s.fw[0] = uint8_t(a);
@@ -164,34 +170,32 @@ void sendConfig() {
     sendMessage(buf, n);
 }
 
-// Bluetooth is half of what the chip draws (a link wakes the radio several times
-// a second, and with a link up the Wi-Fi has to wake at every beacon instead of
-// one in three). So unless the user wants it always on, it rests while nobody
-// needs the phone, and comes back when:
-//  - the Wi-Fi does not deliver the aircraft (away from home: the phone has to);
-//  - the map follows the phone's position;
-//  - a pairing code is on the display;
-//  - the menu is open on the device: that is how one lets the app in;
-//  - the phone has spoken, or any of the above was true, in the last three minutes;
-//  - the device was switched on less than five minutes ago.
-// A phone that was connected waits for us in the background and returns by
-// itself when we call out again.
-constexpr uint32_t kNeededGraceMs = 3 * 60 * 1000;
-constexpr uint32_t kStartGraceMs = 5 * 60 * 1000;
+// When Bluetooth rests and when it comes back: see pr/phone_link.h.
+pr::PhoneLink s_phoneLink;
+
+// True while the position the phone gave still describes where we are.
+bool positionHolds() {
+    const net::WifiState wifi = net::wifiState();
+    return wifi.connected && s_posJoin == wifi.joins;
+}
 
 bool phoneNeeded() {
-    bool wanted;
+    if (ready() && s_posThisLink) {
+        const net::WifiState wifi = net::wifiState();
+        if (wifi.connected) s_posJoin = wifi.joins;  // the phone is here: what it said holds for this network
+    }
+    pr::PhoneNeeds needs;
     {
         std::lock_guard<std::mutex> lock(state().mutex);
         const State& st = state();
-        wanted = st.settings.phoneAlways || st.settings.activePlace == pr::Settings::kFollowPhone || st.ui->doorOpen();
+        needs.always = st.settings.phoneAlways;
+        needs.followPhone = st.settings.activePlace == pr::Settings::kFollowPhone;
+        needs.doorOpen = st.ui->doorOpen();
     }
-    const uint32_t now = nowMs();
-    if (wanted || s_passkey || sourcesWantPhoneTraffic()) s_neededMs = now | 1;
-    if (now < kStartGraceMs) return true;
-    // Signed: the phone may have spoken (on another task) after `now` was read,
-    // and "a moment in the future" must count as now, not as an age of 49 days.
-    return s_neededMs != 0 && int32_t(now - s_neededMs) < int32_t(kNeededGraceMs);
+    needs.positionHolds = positionHolds();
+    needs.wifiDelivers = !sourcesWantPhoneTraffic();
+    needs.pairing = s_passkey != 0;
+    return s_phoneLink.needed(needs, nowMs());
 }
 
 void applyRest() {
@@ -202,7 +206,14 @@ void applyRest() {
     if (rest) {
         ESP_LOGI(TAG, "nobody needs the phone: Bluetooth rests");
         ble_gap_adv_stop();
-        if (s_conn != kNoConn) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+        if (s_conn != kNoConn) {
+            if (ready()) {
+                // Tell the app why, and give the notice two turns of the link to leave.
+                sendStatus(true);
+                vTaskDelay(pdMS_TO_TICKS(2 * s_idlePaceMs + 200));
+            }
+            if (s_conn != kNoConn) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+        }
     } else {
         ESP_LOGI(TAG, "the phone is needed or let in: calling out");
         s_advSinceMs = 0;  // often, for the first minute
@@ -317,7 +328,7 @@ void logLinkTiming(uint16_t conn) {
 // The pace of the link is the peripheral's biggest say in its own consumption:
 // at every connection event the radio wakes up, 33 times a second at the
 // 30 ms Android picks by itself. While the phone delivers the aircraft the
-// link stays quick (30-50 ms). While it has nothing to deliver we ask for a
+// link stays fairly quick (75-100 ms). While it has nothing to deliver we ask for a
 // quarter of a second: the radio wakes four times a second, and whatever the
 // phone sends waits a quarter of a second at most.
 //
@@ -336,8 +347,11 @@ void setLinkPace(uint16_t conn, bool busy) {
     if (ble_gap_conn_find(conn, &desc) != 0) return;
     ble_gap_upd_params params = {};
     const uint16_t idle = s_idlePaceMs * 4 / 5;  // in units of 1.25 ms
-    params.itvl_min = busy ? 24 : idle;                      // 30 ms
-    params.itvl_max = busy ? 40 : uint16_t(idle + idle / 6);  // 50 ms
+    // Busy: 75-100 ms. A snapshot of thirty aircraft is six packets, which fit
+    // in one or two turns; at 30-50 ms the radio woke twice as often for nothing
+    // (measured: 20 wake-ups a second, 16% of the time awake).
+    params.itvl_min = busy ? 60 : idle;
+    params.itvl_max = busy ? 80 : uint16_t(idle + idle / 6);
     params.latency = 0;
     params.supervision_timeout = busy ? 600 : 2000;  // 6 s / 20 s, in units of 10 ms
     if (desc.conn_itvl >= params.itvl_min && desc.conn_itvl <= params.itvl_max && desc.conn_latency == params.latency &&
@@ -401,6 +415,7 @@ void handleMessage(const uint8_t* msg, size_t len) {
             std::lock_guard<std::mutex> lock(st.mutex);
             const pr::LatLon before = st.ui->center();
             st.ui->setPhoneLocation(p);
+            s_posThisLink = true;
             // Moving the map costs a redraw: do it only for a visible shift.
             if (st.ui->followingPhone() && pr::distanceKm(before, p) > pr::zoomWidthKm(st.settings.zoom) / 64.0) {
                 st.ui->invalidate();
@@ -436,7 +451,7 @@ int onAccess(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     uint16_t len = 0;
     if (ble_hs_mbuf_to_flat(ctxt->om, packet, sizeof packet, &len) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     s_rxPackets = s_rxPackets + 1;
-    s_neededMs = nowMs() | 1;  // the phone is talking: stay
+    s_phoneLink.spoke(nowMs());  // the phone is talking: stay
     s_rxBytes = s_rxBytes + len;
     if (s_rx.push(packet, len)) handleMessage(s_rx.message().data(), s_rx.message().size());
     return 0;
@@ -461,6 +476,7 @@ int onGapEvent(ble_gap_event* event, void*) {
                 break;
             }
             s_conn = event->connect.conn_handle;
+            s_posThisLink = false;
             s_hello = false;
             s_subscribed = false;
             s_rx.reset();
@@ -486,7 +502,11 @@ int onGapEvent(ble_gap_event* event, void*) {
             s_subscribed = false;
             s_secure = false;
             s_passkey = 0;
-            {
+            s_posThisLink = false;
+            // Where the phone said we are stays true while we are on the same
+            // Wi-Fi network; otherwise the map goes back to the saved place.
+            if (!positionHolds()) {
+                s_posJoin = kNoJoin;
                 std::lock_guard<std::mutex> lock(state().mutex);
                 state().ui->clearPhoneLocation();
             }

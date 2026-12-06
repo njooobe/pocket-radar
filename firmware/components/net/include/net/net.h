@@ -19,6 +19,7 @@ struct WifiState {
     char ssid[33] = {};
     char ip[16] = {};
     int8_t rssi = 0;
+    uint32_t joins = 0;       // how many times a network was joined since the start
 };
 
 // Starts the station. It keeps looking for the strongest known network and
@@ -28,6 +29,8 @@ void wifiInit();
 void wifiPowerSave(bool deep);
 // For tests: the Wi-Fi radio off, as where there is no known network (the saved ones stay).
 void wifiPause(bool paused);
+// For tests: the radio scans as usual but finds no known network, as away from home.
+void wifiPretendAway(bool away);
 void wifiSetNetworks(const storage::WifiEntry* list, int count);
 WifiState wifiState();
 

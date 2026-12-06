@@ -31,11 +31,11 @@ La regola sta in `firmware/main/sources.cpp`:
    smette.
 3. A schermo spento nessuno scarica niente.
 
-Il Bluetooth segue la stessa logica (`phoneNeeded()` in `ble.cpp`): resta
+Il Bluetooth segue la stessa logica (`pr/phone_link.h`, con i suoi test): resta
 spento finché il telefono non serve, perché un collegamento aperto raddoppia
 il consumo del chip. Si riaccende quando il Wi-Fi non porta gli aerei, quando
-la mappa segue il telefono, mentre il menu è aperto e per cinque minuti dopo
-l'accensione; dal menu si può tenerlo sempre acceso. I conti sono in
+la mappa segue il telefono e non sa ancora dov'è, mentre il menu è aperto e
+per cinque minuti dopo l'accensione; dal menu si può tenerlo sempre acceso. I conti sono in
 [consumi.md](consumi.md).
 
 Tra un aggiornamento e l'altro gli aerei vengono spostati lungo la loro rotta
@@ -66,6 +66,8 @@ tutto ciò che decide *cosa si vede*:
 | `traffic` | tabella degli aerei e delle tratte già chieste |
 | `adsb_json` | lettura della risposta dei servizi scorrendo il testo, senza costruirne una copia in memoria |
 | `protocol`, `settings` | messaggi Bluetooth e impostazioni ([protocollo](../protocol/ble-protocol.md)) |
+| `phone_link` | quando il Bluetooth deve restare acceso e quando può riposare |
+| `map_file` | la mappa letta da un file (la scheda SD) attraverso una piccola memoria |
 | `ui`, `ui_screens`, `strings`, `format` | schermate, tasti, testi, unità di misura |
 
 L'interfaccia parla con il resto attraverso `pr::Host` (in `ui.h`): poche

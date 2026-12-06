@@ -45,8 +45,11 @@ std::string build() {
     status.battery = 78;
     status.flags = proto::kStatusWifiUp | proto::kStatusMapOk | proto::kStatusCard | proto::kStatusMapOnCard;
     o << "  \"status\": {\"version\": 1, \"fw\": [0, 1, 0], \"battery\": 78, \"wifiUp\": true, \"charging\": false, \"card\": true, \"mapOnCard\": true, \"updateWaiting\": false, "
-         "\"mapOk\": true, \"bytes\": \""
+         "\"resting\": false, \"mapOk\": true, \"bytes\": \""
       << hex(buf, proto::encodeStatus(status, buf)) << "\"},\n";
+    status.flags = proto::kStatusWifiUp | proto::kStatusMapOk | proto::kStatusResting;
+    o << "  \"statusResting\": {\"resting\": true, \"bytes\": \"" << hex(buf, proto::encodeStatus(status, buf))
+      << "\"},\n";
 
     proto::ViewMsg view;
     view.center = {41.9028, 12.4964};

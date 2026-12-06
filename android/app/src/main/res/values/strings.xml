@@ -8,6 +8,7 @@
     <string name="notification_pairing">Scrivi il codice mostrato sul display</string>
     <string name="notification_bluetooth_off">Bluetooth spento</string>
     <string name="notification_searching">In cerca del dispositivo…</string>
+    <string name="notification_resting">Il dispositivo fa da solo con il Wi-Fi</string>
     <string name="notification_stop">Ferma</string>
 
     <!-- Primo avvio -->
@@ -39,6 +40,9 @@
     <!-- Stato -->
     <string name="link_connected">Collegato</string>
     <string name="link_searching">In cerca del dispositivo…</string>
+    <string name="link_resting">Il dispositivo fa da solo</string>
+    <string name="connect_now">Collega adesso</string>
+    <string name="resting_explain">Sta usando il Wi-Fi e ha spento il Bluetooth per risparmiare batteria. Si ricollega da solo quando gli serve il telefono. Per collegarti adesso apri il suo menu tenendo premuto ●, poi tocca qui sotto.</string>
     <string name="link_pairing">Abbinamento in corso…</string>
     <string name="link_pairing_failed">Abbinamento non riuscito</string>
     <string name="link_unrecognised">Il dispositivo non riconosce più questo telefono</string>
@@ -107,12 +111,12 @@
     <string name="display_timeout">Spegni lo schermo dopo</string>
     <string name="display_zoom">Larghezza della mappa</string>
     <string name="display_filter">Aerei mostrati</string>
-    <string name="display_units">Unità di misura</string>
+    <string name="display_units">Unità</string>
     <string name="display_refresh">Aggiornamento</string>
     <string name="display_refresh_value">ogni %1$d secondi</string>
 
     <string name="saving_title">Batteria</string>
-    <string name="saving_explain">Il Bluetooth è metà del consumo del dispositivo. Se non lo tieni sempre acceso, il dispositivo lo accende quando gli serve il telefono (fuori casa, o se segue il telefono) e per cinque minuti dopo l\'accensione. Per collegarti in un altro momento apri il menu del dispositivo tenendo premuto ●.</string>
+    <string name="saving_explain">Il Bluetooth è metà del consumo del dispositivo. Se non lo tieni sempre acceso, il dispositivo lo accende quando gli serve il telefono (fuori casa, o per sapere dove si trova quando segue il telefono) e per cinque minuti dopo l\'accensione. Per collegarti in un altro momento apri il menu del dispositivo tenendo premuto ●.</string>
     <string name="saving_phone_always">Bluetooth sempre acceso</string>
 
     <string name="sound_title">Suono</string>

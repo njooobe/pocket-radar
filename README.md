@@ -38,9 +38,9 @@ codice del dispositivo.
 | Firmware (Wi-Fi, mappa, aerei, tratte, menu, avvisi) | provato sulla scheda vera |
 | Display, tre tasti, scheda SD | collegati e provati ([hardware/wiring.md](hardware/wiring.md)) |
 | Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato con un telefono Android e con il «telefono finto» sul PC |
-| App Android | compila, test automatici verdi, usata con un telefono vero |
+| App Android | compila, test automatici verdi (comprese le schermate, disegnate sul PC), usata con un telefono vero; le sezioni nuove (suono, batteria) **da provare** sul telefono |
 | Risparmio di energia | attivo; le quote di tempo sono misurate, i milliampere sono una stima da confermare con uno strumento |
-| Bluetooth acceso solo quando serve | provato con il «telefono finto»; **da provare** con il telefono vero quanto ci mette a ricollegarsi |
+| Bluetooth acceso solo quando serve | sul dispositivo provato, anche con il telefono vero; nell'app l'avviso «fa da solo» e *Collega adesso* sono **da provare** sul telefono |
 | Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria, contenitore | da fare: [docs/consumi.md](docs/consumi.md) dice quale batteria e come collegarla |
@@ -127,7 +127,7 @@ Senza hardware:
 cmake -S tools/sim -B build -G Ninja && cmake --build build
 ctest --test-dir build                          # test della parte portabile e del protocollo
 ./build/pr_sim --map out/basemap.prmap --traffic tools/sim/samples/rome.json --sheet out/schermate.png
-cd android && ./gradlew testDebugUnitTest       # test dell'app
+cd android && ./gradlew testDebugUnitTest       # test dell'app; disegna anche le sue schermate in app/build/screens
 ```
 
 Con la scheda collegata via USB:
@@ -140,6 +140,8 @@ tools/dev/radarctl.py warnings                  # gli ultimi avvisi del firmware
 tools/dev/radarctl.py lcd probe                 # il display risponde? (vedi hardware/wiring.md)
 tools/dev/radarctl.py power                     # quanto dorme il processore, quanto stanno sveglie le radio
 tools/dev/radarctl.py sd put file nome          # manda un file alla scheda SD via Wi-Fi
+tools/dev/radarctl.py update                    # quale firmware gira, e se sulla scheda ce n'è uno da installare
+tools/dev/radarctl.py try away on               # come fuori casa: cerca le reti Wi-Fi e non le trova (off per tornare)
 tools/dev/radarctl.py help                      # tutti i comandi
 tools/fakephone/fakephone.py --serial /dev/ttyACM0   # il PC fa da telefono via Bluetooth
 ```

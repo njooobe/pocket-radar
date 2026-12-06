@@ -20,7 +20,7 @@ secondi:
 | Wi-Fi, Bluetooth a riposo, display a riposo | 90% | **9 mA** |
 | Wi-Fi e telefono collegato in attesa, display acceso | 70–72% | 22–23 mA |
 | Wi-Fi e telefono collegato in attesa, display a riposo | 73–75% | 21 mA |
-| Solo telefono (fuori casa, senza Wi-Fi) | non misurato | attorno a 20–25 mA |
+| Fuori casa: il telefono porta gli aerei, il Wi-Fi cerca le reti conosciute | 75% | **15 mA** nei primi minuti, 13 poi |
 | Spento dal menu | — | microampere |
 
 ### Perché il Bluetooth pesa così tanto
@@ -31,10 +31,21 @@ collegamento Bluetooth sveglia la radio a ogni appuntamento con il telefono
 deve svegliarsi a ogni segnale del router invece che a uno su tre. Allungare
 l'intervallo tra gli appuntamenti (da 270 ms a 1 s) non cambia quasi nulla.
 
+Fuori casa il conto è diverso, perché il Wi-Fi non è collegato a niente: il
+telefono porta gli aerei con un appuntamento ogni 100 ms (a 50 ms il chip
+consumava 2 mA in più senza che i dati arrivassero prima), e il Wi-Fi si
+accende solo per cercare le reti conosciute: spesso nei primi minuti, poi
+una volta ogni tre minuti, per due secondi e mezzo. Queste prove sono fatte
+con il computer al posto del telefono, a un metro: con un telefono lontano
+le ripetizioni costano qualcosa in più.
+
 Per questo il Bluetooth è acceso **solo quando serve il telefono**:
 
 - quando il Wi-Fi non porta gli aerei (fuori casa: li porta il telefono);
-- quando la mappa segue la posizione del telefono;
+- quando la mappa segue il telefono e la sua posizione non è nota per il posto
+  in cui si è: appena acceso, o dopo che il Wi-Fi si è collegato di nuovo
+  (finché si resta sulla stessa rete Wi-Fi il dispositivo non si è mosso, e la
+  posizione ricevuta resta buona);
 - mentre sul display c'è un codice di abbinamento;
 - mentre il menu del dispositivo è aperto: è il modo per far entrare l'app;
 - per tre minuti dopo l'ultima di queste cose, o dopo l'ultimo messaggio del
@@ -42,9 +53,15 @@ Per questo il Bluetooth è acceso **solo quando serve il telefono**:
 - per cinque minuti dopo l'accensione.
 
 Il telefono già abbinato aspetta in sottofondo e si ricollega da solo quando il
-dispositivo torna a chiamare; può volerci da qualche secondo a un minuto. Chi
+dispositivo torna a chiamare; in sottofondo può volerci un minuto (con il
+telefono vero, lontano, ne sono serviti 45 secondi). Per questo l'app, quando
+viene aperta o si tocca *Collega adesso*, fa un tentativo diretto, che è
+questione di un paio di secondi: questo passaggio è scritto ma **non ancora
+provato su un telefono**. Chi
 preferisce il collegamento sempre pronto mette *Telefono* su **Sempre** nel
-menu (o *Bluetooth sempre acceso* nell'app): costa circa 11 mA in più.
+menu (o *Bluetooth sempre acceso* nell'app): costa circa 11 mA in più. Prima
+di spegnere il Bluetooth il dispositivo lo dice all'app, che scrive «Il
+dispositivo fa da solo» invece di cercarlo.
 
 ### Le altre cose che contano
 
@@ -80,7 +97,7 @@ regolatore non tiene più i 3,3 V).
 |---|---|---|---|---|
 | A casa con il Wi-Fi, display sempre acceso al 100% | 49 mA | 19 ore | 35 ore | 52 ore |
 | Lo stesso al 70% (serve il transistor) | 33 mA | 28 ore | 51 ore | 77 ore |
-| Fuori casa con il telefono, display acceso al 100% | 60 mA | 16 ore | 28 ore | 42 ore |
+| Fuori casa con il telefono, display acceso al 100% | 51 mA | 18 ore | 33 ore | 50 ore |
 | Display a riposo, Wi-Fi (serve il transistor) | 17 mA | 55 ore | 100 ore | 150 ore |
 | Display a riposo senza transistor (luce accesa) | 46 mA | 20 ore | 37 ore | 55 ore |
 
@@ -111,6 +128,7 @@ l'interruttore della batteria.
 ## Rifare le prove
 
 ```sh
+tools/dev/radarctl.py try away on     # come fuori casa: il Wi-Fi cerca le reti e non le trova (off per tornare)
 tools/dev/radarctl.py power test 90   # la USB tace per 90 secondi: il chip dorme come a batteria
 tools/dev/radarctl.py power           # quote di tempo, risvegli al secondo, stima, chi ha lavorato
 tools/dev/radarctl.py power tasks 10  # chi tiene sveglio il processore (con la USB collegata)

@@ -85,7 +85,7 @@ figure.diagram figcaption{font-size:14px;color:var(--muted);max-width:75ch}
 
 /* app android */
 .phones{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
-.phones figure{margin:0;display:flex;flex-direction:column;gap:8px;width:216px}
+.phones figure{margin:0;display:flex;flex-direction:column;gap:8px;width:270px}
 .phones img{display:block;width:100%;height:auto;border:7px solid #10171c;border-radius:26px;background:#fff}
 .phones figcaption{font-size:14px;color:var(--muted)}
 .appnotes{flex:1 1 280px;display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -213,7 +213,7 @@ ol.steps b{font-weight:600}
       <h3>Display</h3>
       <p>TFT SPI 1,8" 128×160 (ST7735S). I pannelli «uguali» differiscono per ordine dei colori e margini: il comando <code>lcd test</code> mostra un'immagine di prova e <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correggono senza ricompilare.</p>
       <h3>Batteria</h3>
-      <p>Consigliata una cella LiPo 3,7 V da 2000 mAh (formato 103450) con caricatore TP4056 e un regolatore a 3,3 V a bassa caduta. <strong>Stima, non misura:</strong> circa 35 ore con il Wi-Fi e il display sempre acceso, 28 fuori casa con il telefono, un centinaio con il display a riposo. Il chip è sceso da 49 a 11 mA; il resto è retroilluminazione (ipotizzati 30 mA) e scheda. Per spegnere davvero la luce serve un transistor sul GPIO 7: oggi il pin LED è fisso a 3V3.</p>
+      <p>Consigliata una cella LiPo 3,7 V da 2000 mAh (formato 103450) con caricatore TP4056 e un regolatore a 3,3 V a bassa caduta. <strong>Stima, non misura:</strong> circa 35 ore con il Wi-Fi e il display sempre acceso, 33 fuori casa con il telefono, un centinaio con il display a riposo. Il chip è sceso da 49 a 11 mA; il resto è retroilluminazione (ipotizzati 30 mA) e scheda. Per spegnere davvero la luce serve un transistor sul GPIO 7: oggi il pin LED è fisso a 3V3.</p>
       <h3>Altoparlante</h3>
       <p>Previsto un amplificatore digitale MAX98357A con un altoparlante da 4–8 Ω. Il firmware suona già all'accensione e per gli avvisi; mai provato, il pezzo non c'è ancora.</p>
     </div>
@@ -244,9 +244,11 @@ ol.steps b{font-weight:600}
 <section>
   <h2>App Android</h2>
   <div class="phones">
-    <figure><img src="img/app-primo-avvio.png" width="432" height="960" alt="Prima schermata dell'app: Colleghiamo il tuo Pocket Radar, con il pulsante Cerca il dispositivo"><figcaption>Primo avvio</figcaption></figure>
-    <figure><img src="img/app-casa.png" width="432" height="960" alt="Schermata principale: stato del collegamento, elenco dei luoghi con Roma e Milano, reti Wi-Fi del dispositivo"><figcaption>Stato, luoghi e reti Wi-Fi</figcaption></figure>
-    <figure><img src="img/app-schermo.png" width="432" height="960" alt="Impostazioni dello schermo: luminosità, spegnimento, larghezza della mappa, filtro, unità di misura, aggiornamento"><figcaption>Schermo e dati</figcaption></figure>
+    <figure><img src="img/app-primo-avvio.png" width="360" height="780" alt="Prima schermata dell'app: Colleghiamo il tuo Pocket Radar, con il pulsante Cerca il dispositivo"><figcaption>Primo avvio</figcaption></figure>
+    <figure><img src="img/app-casa.png" width="360" height="780" alt="Schermata principale: collegato, batteria 78%, scheda SD con mappa dettagliata in uso; elenco dei luoghi con Roma e Milano; reti Wi-Fi del dispositivo"><figcaption>Stato, luoghi e reti Wi-Fi</figcaption></figure>
+    <figure><img src="img/app-schermo.png" width="360" height="472" alt="Impostazioni dello schermo: luminosità, spegnimento, larghezza della mappa, aerei mostrati, unità di misura, aggiornamento"><figcaption>Schermo e dati</figcaption></figure>
+    <figure><img src="img/app-suono.png" width="360" height="604" alt="Impostazioni del suono: volume, avviso quando un aereo passa vicino, avviso quando un aereo è in emergenza. Sotto, la batteria: Bluetooth sempre acceso, spento"><figcaption>Suono e batteria</figcaption></figure>
+    <figure><img src="img/app-riposo.png" width="360" height="460" alt="L'app quando il dispositivo ha spento il Bluetooth: Il dispositivo fa da solo, sta usando il Wi-Fi; per collegarti apri il suo menu"><figcaption>A casa: il dispositivo ha spento il Bluetooth</figcaption></figure>
     <div class="appnotes">
       <p>L'app fa due cose: <strong>imposta</strong> il dispositivo e, quando serve, gli fa da <strong>ponte</strong> verso Internet.</p>
       <ul>
@@ -256,7 +258,7 @@ ol.steps b{font-weight:600}
         <li>Dice se nel dispositivo c'è la scheda SD, quale mappa è in uso e se c'è un firmware da installare.</li>
         <li>Un servizio in sottofondo tiene il collegamento, con una notifica e il tasto <em>Ferma</em>.</li>
       </ul>
-      <p class="note">Android 12 o successivo. Chiede il permesso per i dispositivi vicini e per le notifiche; la posizione solo se usi <em>Segui il telefono</em> o <em>Sono qui</em>. Nessun account, nessuna libreria esterna oltre ad AndroidX.</p>
+      <p class="note">Android 12 o successivo. Chiede il permesso per i dispositivi vicini e per le notifiche; la posizione solo se usi <em>Segui il telefono</em> o <em>Sono qui</em>. Nessun account, nessuna libreria esterna oltre ad AndroidX. Le immagini di questa sezione le disegna un test automatico sul PC, con un dispositivo di esempio.</p>
     </div>
   </div>
 </section>
@@ -289,9 +291,9 @@ ol.steps b{font-weight:600}
         <tr><td>Display, tasti, scheda SD</td><td><span class="state done">Funziona</span></td><td>Collegati su breadboard; la mappa da 22 MB è stata mandata alla scheda via Wi-Fi e viene usata</td></tr>
         <tr><td>Bluetooth: abbinamento, dati dal telefono, impostazioni</td><td><span class="state done">Funziona</span></td><td>Con un telefono Android e con un programma sul PC al posto del telefono</td></tr>
         <tr><td>Protocollo tra dispositivo e app</td><td><span class="state done">Allineato</span></td><td>Firmware, app e telefono finto producono gli stessi byte nei test automatici</td></tr>
-        <tr><td>App Android</td><td><span class="state done">Funziona</span></td><td>23 test automatici; collegata al dispositivo vero. Le sezioni nuove (suono, batteria) non sono ancora state provate sul telefono</td></tr>
+        <tr><td>App Android</td><td><span class="state done">Funziona</span></td><td>27 test automatici, che disegnano anche ogni schermata sul PC; collegata al dispositivo vero. Le sezioni nuove (suono, batteria) non sono ancora state provate su un telefono</td></tr>
         <tr><td>Risparmio di energia</td><td><span class="state done">Attivo</span></td><td>Quote di sonno misurate sulla scheda; i milliampere sono una stima da confermare con uno strumento</td></tr>
-        <tr><td>Bluetooth acceso solo quando serve</td><td><span class="state todo">Da provare sul telefono</span></td><td>Provato con il PC al posto del telefono; da verificare quanto ci mette il telefono vero a ricollegarsi</td></tr>
+        <tr><td>Bluetooth acceso solo quando serve</td><td><span class="state todo">Da provare sul telefono</span></td><td>Sul dispositivo funziona, anche con il telefono vero e in <em>Segui il telefono</em>. Nell'app sono nuovi, e mai provati su un telefono, l'avviso «fa da solo» e il tasto <em>Collega adesso</em></td></tr>
         <tr><td>Avvisi, menu esteso</td><td><span class="state done">Funziona</span></td><td>Test automatici e simulatore</td></tr>
         <tr><td>Aggiornamento del firmware dalla scheda SD</td><td><span class="state done">Funziona</span></td><td>Provato sulla scheda, anche con un firmware difettoso apposta: al riavvio è tornato da solo quello di prima</td></tr>
         <tr><td>Altoparlante</td><td><span class="state todo">Da provare</span></td><td>Firmware pronto, manca l'amplificatore</td></tr>

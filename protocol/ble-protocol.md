@@ -139,7 +139,7 @@ spostamento apprezzabile.
 | 1 | u8 | versione del protocollo |
 | 2 | 3 × u8 | versione del firmware: maggiore, minore, correzione |
 | 5 | u8 | batteria in percentuale, 255 = sconosciuta |
-| 6 | u8 | bit 0 = Wi-Fi collegato, bit 1 = in carica, bit 2 = mappa presente, bit 3 = scheda SD leggibile, bit 4 = la mappa in uso è quella della scheda, bit 5 = sulla scheda c'è un firmware da installare, bit 6 = il firmware sa suonare |
+| 6 | u8 | bit 0 = Wi-Fi collegato, bit 1 = in carica, bit 2 = mappa presente, bit 3 = scheda SD leggibile, bit 4 = la mappa in uso è quella della scheda, bit 5 = sulla scheda c'è un firmware da installare, bit 6 = il firmware sa suonare, bit 7 = il dispositivo sta per spegnere il Bluetooth perché il telefono non serve (vedi sotto) |
 
 **`0x82` View** — che cosa serve al dispositivo in questo momento. Inviato dopo
 Hello e a ogni cambiamento.
@@ -188,6 +188,21 @@ nella memoria del dispositivo.
 
 L'ordine conta: per sostituire i luoghi si invia 8, poi un 9 per ogni luogo,
 poi 7. Si possono salvare al massimo 6 luoghi e 5 reti.
+
+## Quando il Bluetooth riposa
+
+Un collegamento aperto, anche fermo, raddoppia il consumo del dispositivo. Per
+questo, se l'impostazione 13 vale 0, il dispositivo tiene il Bluetooth acceso
+solo quando il telefono serve: quando il Wi-Fi non porta gli aerei, quando la
+mappa segue il telefono e la sua posizione non è ancora arrivata da quando il
+Wi-Fi si è collegato, mentre mostra un codice di abbinamento o ha il menu
+aperto, per tre minuti dopo l'ultimo messaggio ricevuto e per cinque dopo
+l'accensione.
+
+Prima di chiudere il collegamento manda uno *Status* con il bit 7 acceso. Il
+telefono non deve fare nulla: resta in attesa come quando il dispositivo è
+fuori portata e si ricollega appena lo sente di nuovo. L'avviso serve solo a
+dire all'utente «fa da solo» invece di «lo sto cercando».
 
 ## Chi scarica gli aerei
 

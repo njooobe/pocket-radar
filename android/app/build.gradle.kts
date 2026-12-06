@@ -36,6 +36,9 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // For ScreensTest, which draws the screens on the PC and saves them in build/screens.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
     }
 }
 
@@ -54,4 +57,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.json)  // the real org.json: the Android stub returns nothing in unit tests
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)  // the empty activity the screens are drawn in
 }

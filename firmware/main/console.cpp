@@ -37,7 +37,8 @@ const char kHelp[] =
     "  update [install]            firmware nuovo sulla scheda (pocket-radar/firmware.bin): c'è? installalo\n"
     "  sound [start|overhead|emergency|preview]   fa sentire un suono\n"
     "  ble pace <ms>               ogni quanto si sente il telefono quando non porta dati (prova)\n"
-    "  try fast|wifisleep|wifi on|off   prove: processore sempre veloce, Wi-Fi che dorme di più, Wi-Fi spento\n"
+    "  try fast|wifisleep|wifi|away on|off   prove: processore sempre veloce, Wi-Fi che dorme di più,\n"
+    "                              Wi-Fi spento (wifi off), come fuori casa (away on: cerca le reti e non le trova)\n"
     "  power tasks [secondi]       chi tiene sveglio il processore\n"
     "  power [raw|test secondi]    quanto dorme il processore e stima del consumo; prova di sonno\n"
     "  sd [ls|log [righe]|free|mount|eject]  la scheda SD: stato, file, registro, spazio\n"
@@ -451,7 +452,8 @@ void run(int argc, char** argv) {
         if (!strcmp(argv[1], "fast")) powerHoldFast(on);
         else if (!strcmp(argv[1], "wifisleep")) net::wifiPowerSave(on);
         else if (!strcmp(argv[1], "wifi")) net::wifiPause(!on);
-        else printf("try fast|wifisleep|wifi on|off\n");
+        else if (!strcmp(argv[1], "away")) net::wifiPretendAway(on);  // as away from home: scans, finds nothing
+        else printf("try fast|wifisleep|wifi|away on|off\n");
         printf("ok\n");
     } else if (!strcmp(cmd, "sound")) {
         const char* which = argc >= 2 ? argv[1] : "start";

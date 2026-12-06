@@ -99,6 +99,9 @@ constexpr uint8_t kStatusCard = 0x08;         // an SD card is in and readable
 constexpr uint8_t kStatusMapOnCard = 0x10;    // the map in use is the detailed one on the card
 constexpr uint8_t kStatusUpdateWaiting = 0x20;  // a new firmware is on the card, ready to install
 constexpr uint8_t kStatusSpeaker = 0x40;      // this firmware can make sounds
+// Sent just before the device closes the link because nobody needs the phone:
+// the app can then say "resting" instead of looking for a device that left.
+constexpr uint8_t kStatusResting = 0x80;
 size_t encodeStatus(const StatusMsg& s, uint8_t* out);
 bool decodeStatus(const uint8_t* msg, size_t len, StatusMsg& s);
 

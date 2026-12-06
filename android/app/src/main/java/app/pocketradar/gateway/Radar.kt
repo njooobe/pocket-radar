@@ -20,6 +20,7 @@ enum class Link {
     BluetoothOff,
     NoPermission,     // the Bluetooth permission was not granted
     Searching,        // waiting for the device to be in range
+    Resting,          // the device said it does not need the phone and switched Bluetooth off
     Pairing,          // the phone is asking for the code
     PairingFailed,
     Unrecognised,     // the device no longer knows this phone: pair again
@@ -108,7 +109,10 @@ object Radar {
                 deviceName = "Pocket Radar",
                 deviceAddress = "00:00:00:00:00:00",
                 link = Link.Connected,
-                status = DeviceStatus(protocol = 1, firmware = "0.2.0", batteryPct = 78, wifiUp = true, charging = false, mapOk = true),
+                status = DeviceStatus(
+                    protocol = 1, firmware = "0.2.0", batteryPct = 78, wifiUp = true, charging = false, mapOk = true,
+                    card = true, mapOnCard = true,
+                ),
                 config = DeviceConfig(
                     places = listOf(Place("ROMA", 41.9028, 12.4964), Place("MILANO", 45.4642, 9.19)),
                     wifiNetworks = listOf("Casa"),

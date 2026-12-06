@@ -12,6 +12,7 @@
 #include "pr/canvas.h"
 #include "pr/format.h"
 #include "pr/geo.h"
+#include "pr/phone_link.h"
 #include "pr/protocol.h"
 #include "pr/settings.h"
 #include "pr/strings.h"
@@ -1283,6 +1284,67 @@ static void testUi() {
     CHECK(ui.queryRadiusKm() > 0);
 }
 
+static void testPhoneLink() {
+    const uint32_t min = 60 * 1000;
+    PhoneNeeds home;  // at home: the Wi-Fi delivers, nothing else asks for the phone
+    home.wifiDelivers = true;
+
+    // Just switched on: on for five minutes whatever happens, then off.
+    PhoneLink link;
+    CHECK(link.needed(home, 0));
+    CHECK(link.needed(home, 5 * min - 1));
+    CHECK(!link.needed(home, 5 * min));
+    CHECK(!link.needed(home, 60 * min));
+
+    // The user wants it always on.
+    PhoneNeeds always = home;
+    always.always = true;
+    CHECK(link.needed(always, 61 * min));
+
+    // The menu was opened: on while it is open and for three minutes after.
+    PhoneLink door;
+    PhoneNeeds open = home;
+    open.doorOpen = true;
+    CHECK(!door.needed(home, 10 * min));
+    CHECK(door.needed(open, 10 * min + 1000));
+    CHECK(door.needed(home, 13 * min));
+    CHECK(!door.needed(home, 13 * min + 2000));
+
+    // Away from home the phone carries the aircraft; back home it is let go after a while.
+    PhoneLink away;
+    PhoneNeeds noWifi;
+    CHECK(away.needed(noWifi, 20 * min));
+    CHECK(away.needed(home, 22 * min));
+    CHECK(!away.needed(home, 23 * min + 1000));
+
+    // A pairing code on the display.
+    PhoneLink pairing;
+    PhoneNeeds code = home;
+    code.pairing = true;
+    CHECK(pairing.needed(code, 30 * min));
+
+    // Following the phone: needed until it has said where we are, then no more
+    // (the position holds for as long as the Wi-Fi network stays the same).
+    PhoneLink follow;
+    PhoneNeeds following = home;
+    following.followPhone = true;
+    CHECK(follow.needed(following, 40 * min));
+    following.positionHolds = true;
+    CHECK(follow.needed(following, 41 * min));         // three minutes of patience
+    CHECK(!follow.needed(following, 43 * min + 1000));
+    following.positionHolds = false;                    // the Wi-Fi was joined again
+    CHECK(follow.needed(following, 50 * min));
+
+    // The phone speaks: on for three more minutes. Also when its word arrives
+    // on another task a moment after the clock was read.
+    PhoneLink talk;
+    CHECK(!talk.needed(home, 70 * min));
+    talk.spoke(70 * min + 500);
+    CHECK(talk.needed(home, 70 * min + 400));
+    CHECK(talk.needed(home, 72 * min));
+    CHECK(!talk.needed(home, 73 * min + 1000));
+}
+
 static void testFormat() {
     char b[24];
     Aircraft a = plane(1, 0, 0, 432.4f, 0);
@@ -1344,6 +1406,7 @@ int main() {
     testDetailedMap();
     testMapFile();
     testUi();
+    testPhoneLink();
     testFormat();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

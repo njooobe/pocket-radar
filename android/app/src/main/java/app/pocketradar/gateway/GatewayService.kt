@@ -60,6 +60,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     private var helloJob: Job? = null
     private var trafficJob: Job? = null
     private var greeted = false            // the device answered Hello on this connection
+    private var deviceResting = false      // its last word was "I do not need the phone": it left on purpose
     private var timezoneSent = false
     private var silentConnections = 0      // connections that ended without the device ever answering
     private var previousState = RadarLink.State.Disconnected
@@ -105,8 +106,12 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         }
         goForeground()
         if (intent?.action == ACTION_REPAIR) silentConnections = 0
+        // "Now": the user is looking at the app. While the link only waits in the
+        // background, start over with a direct attempt, which finds a device that is
+        // calling within a second or two (the background wait can take a minute).
+        val now = intent?.action == ACTION_NOW && link.state == RadarLink.State.Connecting
         if (link.state == RadarLink.State.Disconnected || link.state == RadarLink.State.PairingFailed ||
-            intent?.action == ACTION_REPAIR
+            intent?.action == ACTION_REPAIR || now
         ) {
             connect()
         }
@@ -205,10 +210,14 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             RadarLink.State.Pairing -> Link.Pairing
             RadarLink.State.PairingFailed -> Link.PairingFailed
             RadarLink.State.KeyMissing -> Link.Unrecognised  // the system said so outright
-            RadarLink.State.Connecting -> if (unrecognised) Link.Unrecognised else Link.Searching
+            RadarLink.State.Connecting -> when {
+                unrecognised -> Link.Unrecognised
+                deviceResting -> Link.Resting
+                else -> Link.Searching
+            }
             RadarLink.State.Disconnected -> Radar.state.value.link.takeIf {
                 it == Link.BluetoothOff || it == Link.NoPermission
-            } ?: Link.Searching
+            } ?: if (deviceResting) Link.Resting else Link.Searching
         }
         Radar.update {
             if (state == RadarLink.State.Ready) it.copy(link = shown)
@@ -242,6 +251,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             is DeviceMessage.Status -> {
                 greeted = true
                 silentConnections = 0
+                deviceResting = message.status.resting
                 Radar.update { it.copy(status = message.status, link = Link.Connected) }
                 updateTrafficRequest()
                 refreshNotification()
@@ -382,6 +392,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         val text = when (Radar.state.value.link) {
             Link.Connected -> R.string.notification_connected
             Link.Pairing -> R.string.notification_pairing
+            Link.Resting -> R.string.notification_resting
             Link.BluetoothOff -> R.string.notification_bluetooth_off
             Link.PairingFailed -> R.string.link_pairing_failed
             Link.Unrecognised -> R.string.link_unrecognised
@@ -411,6 +422,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "app.pocketradar.STOP"
         private const val ACTION_REPAIR = "app.pocketradar.REPAIR"
+        private const val ACTION_NOW = "app.pocketradar.NOW"
         private const val HELLO_PERIOD_MS = 2000L
         private const val HELLOS_BEFORE_RECONNECT = 5
         // Longer than one round at its slowest: a download that times out plus the longest pause.
@@ -430,6 +442,9 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
 
         /** Connect again after the pairing was removed or failed. */
         fun reconnect(context: Context): Boolean = launch(context, ACTION_REPAIR)
+
+        /** One quick, direct attempt instead of the patient wait in the background. */
+        fun connectNow(context: Context): Boolean = launch(context, ACTION_NOW)
 
         private fun launch(context: Context, action: String?): Boolean {
             val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==

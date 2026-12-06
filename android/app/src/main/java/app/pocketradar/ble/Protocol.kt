@@ -77,6 +77,8 @@ data class DeviceStatus(
     val mapOnCard: Boolean = false,
     val updateWaiting: Boolean = false,
     val speaker: Boolean = false,
+    /** The device is about to switch Bluetooth off: it does not need the phone. */
+    val resting: Boolean = false,
 )
 
 /** What the device needs right now. */
@@ -432,6 +434,7 @@ fun decodeDeviceMessage(msg: ByteArray): DeviceMessage? {
                     mapOnCard = flags and 16 != 0,
                     updateWaiting = flags and 32 != 0,
                     speaker = flags and 64 != 0,
+                    resting = flags and 128 != 0,
                 )
             )
         }

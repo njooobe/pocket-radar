@@ -180,6 +180,7 @@ private fun StatusCard(state: RadarState) {
     val (label, busy) = when (state.link) {
         Link.Connected -> R.string.link_connected to false
         Link.Searching -> R.string.link_searching to true
+        Link.Resting -> R.string.link_resting to false
         Link.Pairing -> R.string.link_pairing to true
         Link.PairingFailed -> R.string.link_pairing_failed to false
         Link.Unrecognised -> R.string.link_unrecognised to false
@@ -256,11 +257,18 @@ private fun StatusCard(state: RadarState) {
                 Link.NoPermission -> FilledTonalButton(onClick = { permissions.launch(Permissions.bluetooth) }) {
                     Text(stringResource(R.string.permission_grant))
                 }
-                Link.Searching -> Text(
-                    stringResource(R.string.searching_explain),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Link.Searching, Link.Resting -> {
+                    Text(
+                        stringResource(
+                            if (state.link == Link.Resting) R.string.resting_explain else R.string.searching_explain,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(onClick = { GatewayService.connectNow(context) }) {
+                        Text(stringResource(R.string.connect_now))
+                    }
+                }
                 else -> Unit
             }
         }
@@ -398,7 +406,7 @@ private fun WifiCard(config: DeviceConfig, wifiUp: Boolean) {
 private val timeoutSeconds = listOf(0, 30, 60, 120, 300, 600)
 
 @Composable
-private fun DisplayCard(config: DeviceConfig) {
+internal fun DisplayCard(config: DeviceConfig) {
     Section(R.string.display_title, null) {
         SliderRow(
             label = stringResource(R.string.display_brightness),
@@ -444,7 +452,7 @@ private fun DisplayCard(config: DeviceConfig) {
 // ---------------------------------------------------------------- battery ----
 
 @Composable
-private fun BatteryCard(config: DeviceConfig) {
+internal fun BatteryCard(config: DeviceConfig) {
     Section(R.string.saving_title, R.string.saving_explain) {
         SwitchRow(
             label = stringResource(R.string.saving_phone_always),
@@ -457,7 +465,7 @@ private fun BatteryCard(config: DeviceConfig) {
 // ------------------------------------------------------------------ sound ----
 
 @Composable
-private fun SoundCard(config: DeviceConfig) {
+internal fun SoundCard(config: DeviceConfig) {
     Section(R.string.sound_title, R.string.sound_explain) {
         SliderRow(
             label = stringResource(R.string.sound_volume),

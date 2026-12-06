@@ -24,6 +24,17 @@ storage::WifiEntry s_known[storage::kMaxWifi];
 int s_knownCount = 0;
 WifiState s_state;
 volatile bool s_paused = false;  // radio switched off from the console, for tests
+volatile bool s_away = false;    // for tests: scan as usual, but find no known network (as away from home)
+
+// How often to look for a known network when none is around. Every scan keeps
+// the radio on for a couple of seconds and takes it away from Bluetooth, which
+// away from home is what carries the aircraft: often at first (the router may
+// just be restarting), then every three minutes.
+constexpr int kFirstRetrySec = 2;
+constexpr int kLastRetrySec = 180;
+// A network that hides its name answers only when asked by name: one more scan
+// for each saved network. Done in the first two rounds, then one round in four.
+constexpr int kHiddenEveryRounds = 4;
 
 void onEvent(void*, esp_event_base_t base, int32_t id, void* data) {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
@@ -53,6 +64,7 @@ void onEvent(void*, esp_event_base_t base, int32_t id, void* data) {
             std::lock_guard<std::mutex> lock(s_mutex);
             s_state.connected = true;
             s_state.connecting = false;
+            ++s_state.joins;
             snprintf(s_state.ip, sizeof s_state.ip, IPSTR, IP2STR(&event->ip_info.ip));
         }
         ESP_LOGI(TAG, "connected, address %s", s_state.ip);
@@ -108,12 +120,13 @@ void scanInto(Target& best, const storage::WifiEntry* known, int count, const ch
 }
 
 // Scans and returns the strongest access point of a known network (known < 0 if none).
-Target strongestKnown(const storage::WifiEntry* known, int count) {
+Target strongestKnown(const storage::WifiEntry* known, int count, bool alsoHidden) {
     Target best;
     scanInto(best, known, count, nullptr);
     // The general scan keeps the 24 strongest networks only and cannot see the
     // hidden ones: where it finds nothing, ask for each known network by name.
-    for (int k = 0; k < count && best.known < 0; ++k) scanInto(best, known, count, known[k].ssid);
+    for (int k = 0; alsoHidden && k < count && best.known < 0; ++k) scanInto(best, known, count, known[k].ssid);
+    if (s_away) best.known = -1;
     return best;
 }
 
@@ -143,7 +156,8 @@ bool join(const storage::WifiEntry& net, const Target& t, uint32_t timeoutMs) {
 }
 
 void task(void*) {
-    int backoffSec = 2;
+    int backoffSec = kFirstRetrySec;
+    int round = 0;  // scans since a network was last joined
     Hint hint = {};
     bool hintValid = storage::loadBlob(kHintKey, &hint, sizeof hint) && hint.channel >= 1 && hint.channel <= 14;
     hint.ssid[sizeof hint.ssid - 1] = 0;
@@ -181,7 +195,7 @@ void task(void*) {
         }
 
         setConnecting(true);
-        if (tryHint) {
+        if (tryHint && !s_away) {
             tryHint = false;
             Target t;
             for (int k = 0; k < count; ++k) {
@@ -195,20 +209,23 @@ void task(void*) {
                 // sudden restart often refuses the first knock and takes the second,
                 // and a second knock costs a tenth of a second against five for a scan.
                 if (join(known[t.known], t, 8000) || join(known[t.known], t, 8000)) {
-                    backoffSec = 2;
+                    backoffSec = kFirstRetrySec;
+                    round = 0;
                     continue;
                 }
                 ESP_LOGI(TAG, "not there any more: scanning");
             }
         }
 
-        const Target t = strongestKnown(known, count);
+        const Target t = strongestKnown(known, count, round < 2 || round % kHiddenEveryRounds == 0);
+        ++round;
         if (t.known < 0) {
             ESP_LOGI(TAG, "no known network in range, retrying in %d s", backoffSec);
         } else {
             ESP_LOGI(TAG, "joining \"%s\" (%d dBm, channel %d)", known[t.known].ssid, t.rssi, t.channel);
             if (join(known[t.known], t, 20000)) {
-                backoffSec = 2;
+                backoffSec = kFirstRetrySec;
+                round = 0;
                 Hint now = {};
                 strlcpy(now.ssid, known[t.known].ssid, sizeof now.ssid);
                 memcpy(now.bssid, t.bssid, sizeof now.bssid);
@@ -223,9 +240,8 @@ void task(void*) {
             ESP_LOGW(TAG, "could not join \"%s\", retrying in %d s", known[t.known].ssid, backoffSec);
         }
         xEventGroupWaitBits(s_events, kReload, pdTRUE, pdFALSE, pdMS_TO_TICKS(backoffSec * 1000));
-        // With no known network around, look again less and less often: a scan
-        // takes the radio away from Bluetooth for a few seconds.
-        if (backoffSec < 60) backoffSec = backoffSec * 2 > 60 ? 60 : backoffSec * 2;
+        // With no known network around, look again less and less often.
+        if (backoffSec < kLastRetrySec) backoffSec = backoffSec * 2 > kLastRetrySec ? kLastRetrySec : backoffSec * 2;
     }
 }
 
@@ -261,6 +277,13 @@ void wifiPause(bool paused) {
         esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
     }
     xEventGroupSetBits(s_events, kReload);
+}
+
+void wifiPretendAway(bool away) {
+    if (away == s_away) return;
+    s_away = away;
+    if (away) esp_wifi_disconnect();
+    xEventGroupSetBits(s_events, kReload);  // look again now
 }
 
 void wifiPowerSave(bool deep) {

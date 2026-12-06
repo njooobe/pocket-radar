@@ -19,7 +19,7 @@ menu "Pocket Radar: applicazione"
         help
             Finché gli aerei arrivano dal Wi-Fi il telefono serve solo per le
             impostazioni: sentirlo più di rado fa dormire di più la radio.
-            Quando è il telefono a portare gli aerei il ritmo è sempre 30-50 ms.
+            Quando è il telefono a portare gli aerei il ritmo è sempre 75-100 ms.
 
     config PR_TEST_BAD_FIRMWARE
         bool "Firmware di prova che non arriva a confermarsi"

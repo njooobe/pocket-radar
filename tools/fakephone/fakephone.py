@@ -172,12 +172,25 @@ def http_json(url: str):
         return {"_error": str(e)}
 
 
+# Gli stessi due servizi del firmware e dell'app, nello stesso ordine: quando
+# uno rifiuta (di solito 429, troppe richieste) si passa all'altro e ci si resta.
+PROVIDERS = [
+    ("adsb.lol", "https://api.adsb.lol/v2/point/{lat:.4f}/{lon:.4f}/{nm}"),
+    ("adsb.fi", "https://opendata.adsb.fi/api/v3/lat/{lat:.4f}/lon/{lon:.4f}/dist/{nm}"),
+]
+provider = 0
+
+
 def fetch_aircraft(lat: float, lon: float, radius_nm: int) -> list[dict] | None:
-    data = http_json(f"https://api.adsb.lol/v2/point/{lat:.4f}/{lon:.4f}/{min(max(radius_nm, 1), 250)}")
-    if "_error" in data:
-        log("aerei non scaricati:", data["_error"])
-        return None
-    return data.get("ac") or []
+    global provider
+    for _ in PROVIDERS:
+        name, url = PROVIDERS[provider]
+        data = http_json(url.format(lat=lat, lon=lon, nm=min(max(radius_nm, 1), 250)))
+        if "_error" not in data:
+            return data.get("ac") or data.get("aircraft") or []
+        log(f"aerei non scaricati da {name}:", data["_error"])
+        provider = (provider + 1) % len(PROVIDERS)
+    return None
 
 
 def fetch_route(callsign: str) -> bytes:
@@ -315,7 +328,8 @@ class Phone:
             self.greeted = True
             battery = "sconosciuta" if msg[5] == 255 else f"{msg[5]}%"
             log(f"stato: protocollo {msg[1]}, firmware {msg[2]}.{msg[3]}.{msg[4]}, batteria {battery}, "
-                f"wifi {'sì' if msg[6] & 1 else 'no'}, mappa {'sì' if msg[6] & 4 else 'no'}")
+                f"wifi {'sì' if msg[6] & 1 else 'no'}, mappa {'sì' if msg[6] & 4 else 'no'}"
+                + (": il telefono non serve, il dispositivo spegne il Bluetooth" if msg[6] & 128 else ""))
         elif kind == VIEW and len(msg) >= 13:
             lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", msg, 1)
             self.view = {"lat": lat / 1e5, "lon": lon / 1e5, "radius": radius, "refresh": refresh,
