@@ -54,6 +54,15 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/*
+ * Dialogs with a text field are opened on a tablet-sized screen. On a phone-sized one
+ * Robolectric never lets them settle: the platform measures a dialog at 320 dp and then
+ * wider, and there the layout starts over without end. A phone does settle (on the
+ * emulator, with Add place open, no frame is drawn in 5 s), so this belongs to the
+ * simulation; on a tablet the platform gives dialogs a fixed width.
+ */
+private const val WITH_DIALOG = "w800dp-h900dp-xhdpi"
+
 /**
  * Draws the screens on the PC, without a phone, once for each language of the
  * app: a screen that cannot be drawn fails here, and the pictures
@@ -178,6 +187,7 @@ class ScreensTest(private val language: String) {
 
     /** A place gets another name from its row; where it is, and which place is chosen, stay. */
     @Test
+    @Config(qualifiers = WITH_DIALOG)
     fun renamePlace() {
         Radar.startDemo()
         val before = Radar.state.value.config!!
@@ -197,6 +207,7 @@ class ScreensTest(private val language: String) {
 
     /** A place typed by hand: Add waits for a name and coordinates that exist; the name comes in capitals. */
     @Test
+    @Config(qualifiers = WITH_DIALOG)
     fun addPlace() {
         var added: Place? = null
         show { AddPlaceDialog(onDismiss = {}, onAdd = { added = it }) }
@@ -214,6 +225,7 @@ class ScreensTest(private val language: String) {
 
     /** A network: Add waits for a name, and for a password of 8 characters or none. */
     @Test
+    @Config(qualifiers = WITH_DIALOG)
     fun addWifi() {
         var added: Pair<String, String>? = null
         show { AddWifiDialog(onDismiss = {}, onAdd = { ssid, password -> added = ssid to password }) }
