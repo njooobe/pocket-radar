@@ -1,6 +1,7 @@
 // Shared state of the application and the interfaces between its modules.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -36,6 +37,9 @@ struct State {
     bool lcdChanged = false;                      // the display task must apply `lcd`
     bool lcdReinit = false;                       // ... or reset the panel and ask it again
     bool lcdPeek = false;                         // ... or read its state and a few pixels back
+
+    bool mapOnCard = false;                       // the map in use is the one on the SD card
+    uint8_t cardAction = 0;                       // from the console: 1 mount the card, 2 unmount it
 };
 
 State& state();
@@ -72,6 +76,19 @@ void bleTraffic(uint32_t& packets, uint32_t& bytes);  // received from the phone
 // ---- journal.cpp: the latest warnings, kept in memory ---------------------------
 void journalInit();                        // first thing at start: hooks the log
 void journalPrint();                       // for the console
+// For whoever copies the journal elsewhere: the entries from `cursor` on, one
+// per call, as text with their time. `cursor` starts at 0 and is moved forward.
+bool journalNext(uint32_t& cursor, char* line, size_t cap);
+bool journalPending(uint32_t cursor);
+
+// ---- card.cpp: what lives on the SD card ----------------------------------------
+constexpr char kCardFolder[] = "pocket-radar";
+void cardInit();                           // mounts the card, starts copying the journal to it
+pr::MapSource* cardMapOpen();              // the map on the card, or nullptr (no card, no file)
+bool cardMapFailed();                      // the map on the card stopped answering
+void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
+void cardList();                           // for the console
+void cardPrintLog(int lines);
 
 // ---- console.cpp: commands over USB -------------------------------------------
 void consoleInit();

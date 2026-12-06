@@ -32,6 +32,8 @@ struct Status {
     uint32_t dataAgeSec = 0;         // age of the latest snapshot
     uint32_t passkey = 0;            // non-zero while pairing: shown full screen
     bool mapOk = false;
+    bool mapOnCard = false;          // the map in use comes from the SD card
+    int32_t cardMb = -1;             // size of the SD card; -1 no card, -2 a card that cannot be read
     const char* ssid = "";
     const char* ip = "";
     const char* version = "";

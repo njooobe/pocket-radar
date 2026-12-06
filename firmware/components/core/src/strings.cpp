@@ -57,8 +57,11 @@ const char* const kItalian[] = {
     "BATTERIA",
     "VERSIONE",
     "MAPPA",
-    "PRESENTE",
+    "INTERNA",
     "ASSENTE",
+    "SCHEDA SD",
+    "SCHEDA SD",
+    "NON FAT32",
     "AEREI",
     // pairing
     "NUOVO TELEFONO",

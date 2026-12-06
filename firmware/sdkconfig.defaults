@@ -41,3 +41,6 @@ CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
 # (the router hands the addresses out; it knows).
 CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
 CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y
+
+# SD card: names longer than 8+3 characters (basemap.prmap, firmware.bin).
+CONFIG_FATFS_LFN_HEAP=y

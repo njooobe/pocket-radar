@@ -82,7 +82,17 @@ menu "Pocket Radar: scheda"
         int "Rapporto del partitore x100 (200 = due resistenze uguali)"
         default 200
 
-    comment "SD card (riservata, non ancora usata)"
+    comment "SD card (lo slot dietro al display, sullo stesso bus)"
+
+    config PR_SD_ENABLE
+        bool "Usa la scheda SD"
+        default y
+        help
+            SD_SCK e SD_MOSI vanno sugli stessi pin di SCK e SDA del display;
+            SD_MISO e SD_CS hanno i loro. La scheda deve essere FAT32.
+    config PR_SD_SPI_KHZ
+        int "Velocità SPI della scheda (kHz)"
+        default 10000
 
     config PR_SD_PIN_MISO
         int "SD MISO"

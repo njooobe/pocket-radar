@@ -19,6 +19,9 @@ public:
     // valid only until the next call.
     virtual const uint8_t* read(uint32_t offset, uint32_t len) = 0;
     virtual uint32_t size() const = 0;
+    // A hint from the reader: this range (an index, a list of names) is read
+    // again at every redraw. A slow source may keep it in memory.
+    virtual void keep(uint32_t offset, uint32_t len) { (void)offset; (void)len; }
 };
 
 class MemoryMapSource : public MapSource {
@@ -32,6 +35,58 @@ public:
 private:
     const uint8_t* data_;
     uint32_t size_;
+};
+
+// A map in a file: the SD card on the device, the disk on the PC. A card is
+// slow and the renderer asks for the same pieces again whenever the view moves
+// a little, so what was read stays in memory for a while.
+class FileMapSource : public MapSource {
+public:
+    // `cacheBytes` bounds what is remembered of ordinary reads; the ranges
+    // named with keep() come on top, up to `keepBytes`.
+    explicit FileMapSource(uint32_t cacheBytes = 1024 * 1024, uint32_t keepBytes = 2 * 1024 * 1024);
+    ~FileMapSource() override;
+    FileMapSource(const FileMapSource&) = delete;
+    FileMapSource& operator=(const FileMapSource&) = delete;
+
+    bool open(const char* path);
+    // Lets go of the file (the card is being unmounted) and of what was
+    // remembered. reopen() takes the same file again.
+    void close();
+    bool reopen();
+    // True after a read failed: the card was taken out, or went bad. Nothing
+    // more is asked of the file until reopen(), so a missing card costs one
+    // failure and not one at every redraw.
+    bool failed() const { return failed_; }
+
+    const uint8_t* read(uint32_t offset, uint32_t len) override;
+    uint32_t size() const override { return size_; }
+    void keep(uint32_t offset, uint32_t len) override;
+
+    uint32_t fileReads() const { return fileReads_; }      // how many times the file itself was read
+    uint32_t bytesInMemory() const { return cached_ + kept_; }
+
+private:
+    struct Piece {
+        uint32_t offset = 0, len = 0;
+        uint8_t* data = nullptr;
+        uint32_t stamp = 0;  // of the latest use, for throwing away the oldest
+        bool kept = false;
+    };
+    Piece* find(uint32_t offset, uint32_t len);
+    Piece* load(uint32_t offset, uint32_t len, bool kept);
+    void drop(size_t index);
+    void dropAll();
+
+    void* file_ = nullptr;  // FILE*, kept out of this header
+    char path_[96] = {};
+    uint32_t size_ = 0;
+    bool failed_ = false;
+    std::vector<Piece> pieces_;
+    uint32_t cacheBytes_, keepBytes_;
+    uint32_t cached_ = 0, kept_ = 0;
+    uint32_t clock_ = 0;
+    uint32_t fileReads_ = 0;
 };
 
 struct MapStyle {

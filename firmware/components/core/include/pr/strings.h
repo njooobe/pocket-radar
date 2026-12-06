@@ -57,6 +57,9 @@ enum class Str : uint8_t {
     MapData,
     Present,
     Missing,
+    MapOnCard,      // the map in use is the one on the SD card
+    Card,
+    CardBad,        // a card that is not FAT32
     Aircraft,
     // pairing
     NewPhone,

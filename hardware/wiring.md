@@ -61,12 +61,33 @@ ogni linea e conta i contatti che vede mentre premi. Il tasto sinistro stava
 sul GPIO 4, accanto agli altri: sulla scheda in uso quel pin del connettore non
 arriva al chip (come uno dei due pin 3V3), quindi è passato al 15.
 
+## Scheda SD
+
+Lo slot è sul retro del display e ha i suoi quattro pin, sul lato corto opposto
+a quelli del display (vanno saldati). Due fili vanno sugli stessi GPIO del
+display, due sono suoi:
+
+| Pin del display | ESP32-S3 | Note |
+|---|---|---|
+| SD_SCK | GPIO 12 | insieme a SCK |
+| SD_MOSI | GPIO 11 | insieme a SDA |
+| SD_MISO | GPIO 13 | |
+| SD_CS | GPIO 14 | |
+
+La scheda deve essere formattata **FAT32** (quelle fino a 32 GB lo sono già;
+exFAT non viene letto). Il dispositivo funziona uguale anche senza: sulla scheda
+stanno le cose in più, tutte nella cartella `pocket-radar/` (vedi
+[docs/scheda-sd.md](../docs/scheda-sd.md)).
+
+Per controllare: `tools/dev/radarctl.py sd` dice se la scheda risponde, quanto è
+grande e da dove viene la mappa in uso. Se risponde `assente (… FF …)` nessuno
+parla sul filo SD_MISO: controlla i quattro fili. `01` vuol dire che la scheda
+c'è e ha risposto.
+
 ## Riservati per dopo
 
 | Funzione | ESP32-S3 | Note |
 |---|---|---|
-| SD: MISO | GPIO 13 | SCK e MOSI sono gli stessi del display (12 e 11) |
-| SD: CS | GPIO 14 | |
 | Batteria | GPIO 1 | partitore con due resistenze uguali (es. 100 kΩ + 100 kΩ) tra batteria e GND; si attiva nel menuconfig |
 
 Non usare i GPIO 35–37 (sono della PSRAM), 19–20 (USB), 0, 3, 45 e 46 (avvio).

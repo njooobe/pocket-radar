@@ -96,6 +96,42 @@ int buttonPin(int index);
 bool buttonRawDown(int index);      // the line reads low right now
 int buttonLineState(int index);     // 0 free, -1 held low, +1 held high
 
+// ---- SD card ---------------------------------------------------------------
+// The slot on the back of the display module, on the display's own SPI bus.
+// A card formatted FAT32 appears under kSdRoot.
+
+constexpr char kSdRoot[] = "/sd";
+
+enum class SdState : uint8_t {
+    NoCard,      // nothing answers: no card, or its four wires are not connected
+    Unreadable,  // a card answers but holds no FAT32 file system
+    Mounted,
+};
+
+struct SdInfo {
+    SdState state = SdState::NoCard;
+    bool ejected = false;      // unmounted on request: the card may be taken out
+    bool answered = false;     // a card answered on the wires when the device started
+    uint8_t firstAnswer = 0;   // what came back then (01 from a card, FF from nobody)
+    uint32_t sizeMb = 0;
+    char name[8] = {};         // product name written in the card
+    int error = 0;             // why the latest attempt failed (esp_err_t)
+    uint32_t mounts = 0;       // times the card was mounted since the start
+};
+
+// Mounts the card and keeps it mounted from now on. Only from the task that
+// draws, like sdUnmount(): the display shares the bus.
+bool sdMount();
+void sdUnmount();
+SdInfo sdInfo();
+// Called just before the card goes away (from the task that draws): close the files.
+void sdOnUnmount(void (*hook)());
+// Any other task brackets its work on the card with these two: sdUse() returns
+// false when no card is mounted, and the card stays until sdDone().
+bool sdUse();
+void sdDone();
+bool sdFreeMb(uint32_t& freeMb);  // slow on a large card: it reads the whole allocation table
+
 // ---- battery ---------------------------------------------------------------
 
 void batteryInit();

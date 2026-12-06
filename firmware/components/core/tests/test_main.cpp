@@ -2,6 +2,7 @@
 // and the process exit code says whether everything passed.
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -596,6 +597,127 @@ static void testBasemap() {
     CHECK(!badMap.open(&hugeSrc));
 }
 
+// The same map through a file and a cache must give the same bytes and the
+// same picture as the map in memory.
+static void testMapFile() {
+    const char* path = "pr_test_map.tmp";
+    std::vector<uint8_t> bytes(300 * 1000 + 123);
+    uint32_t seed = 12345;
+    auto rnd = [&]() { return seed = seed * 1664525u + 1013904223u; };
+    for (uint8_t& b : bytes) b = uint8_t(rnd() >> 24);
+    {
+        FILE* f = std::fopen(path, "wb");
+        CHECK(f != nullptr);
+        if (!f) return;
+        std::fwrite(bytes.data(), 1, bytes.size(), f);
+        std::fclose(f);
+    }
+    {
+        FileMapSource src(32 * 1024, 64 * 1024);  // small on purpose: pieces get thrown away
+        CHECK(!src.read(0, 8));                   // nothing open yet
+        CHECK(src.open(path));
+        CHECK(src.size() == bytes.size());
+        src.keep(1000, 50000);
+        src.keep(100000, 50000);                  // over the allowance: ignored, still readable
+        bool same = true;
+        for (int i = 0; i < 3000 && same; ++i) {
+            const uint32_t len = 1 + (rnd() >> 8) % (i % 7 == 0 ? 40000 : 600);
+            const uint32_t off = (rnd() >> 4) % uint32_t(bytes.size() - len + 1);
+            const uint8_t* got = src.read(off, len);
+            same = got && std::memcmp(got, bytes.data() + off, len) == 0;
+        }
+        CHECK(same);
+        CHECK(src.bytesInMemory() <= 32 * 1024 + 64 * 1024 + 40000);  // one piece may exceed the allowance
+        const uint8_t* tail = src.read(uint32_t(bytes.size()) - 5, 5);  // the last, short block
+        CHECK(tail && std::memcmp(tail, bytes.data() + bytes.size() - 5, 5) == 0);
+        CHECK(!src.read(uint32_t(bytes.size()) - 4, 5));              // past the end
+        CHECK(!src.read(0xFFFFFFF0u, 0x20));                          // offset + length wraps around
+        // Kept ranges and repeated reads cost no access to the file.
+        const uint32_t before = src.fileReads();
+        CHECK(src.read(1000, 50000) && src.read(30000, 8) && src.read(30000, 8));
+        CHECK(src.fileReads() == before);
+
+        // The card goes away: one failure, then nothing more is asked of it.
+        src.close();
+        CHECK(src.failed() && !src.read(0, 8) && src.bytesInMemory() == 0);
+        CHECK(src.reopen() && !src.failed());
+        const uint8_t* again = src.read(77, 9);
+        CHECK(again && std::memcmp(again, bytes.data() + 77, 9) == 0);
+    }
+
+    // A real map, small: the same picture from memory and from the file.
+    const std::vector<uint8_t> map = tinyMap();
+    {
+        FILE* f = std::fopen(path, "wb");
+        std::fwrite(map.data(), 1, map.size(), f);
+        std::fclose(f);
+    }
+    {
+        MemoryMapSource mem(map.data(), uint32_t(map.size()));
+        FileMapSource file;
+        CHECK(file.open(path));
+        Basemap a, b;
+        CHECK(a.open(&mem) && b.open(&file));
+        std::vector<Color> pa(kScreenW * kScreenH, 0), pb(kScreenW * kScreenH, 1);
+        Canvas ca(pa.data(), kScreenW, kScreenH), cb(pb.data(), kScreenW, kScreenH);
+        MapStyle style;
+        View v;
+        v.widthKm = 600;
+        bool same = true;
+        for (double lon : {90.0, 45.0, 180.0, -90.0, 10.0}) {
+            v.center = {0, lon};
+            a.render(ca, v, style);
+            a.renderLabels(ca, v, style);
+            b.render(cb, v, style);
+            b.renderLabels(cb, v, style);
+            same = same && pa == pb;
+        }
+        CHECK(same);
+        // The file disappears under an open map: water instead of a crash.
+        file.close();
+        b.render(cb, v, style);
+        CHECK(pb[0] == style.water);
+    }
+    std::remove(path);
+    FileMapSource gone;
+    CHECK(!gone.open(path) && gone.failed());
+
+    // With the real map at hand (PR_TEST_MAP=out/basemap.prmap) compare a tour of the world.
+    if (const char* real = std::getenv("PR_TEST_MAP")) {
+        std::vector<uint8_t> all;
+        if (FILE* f = std::fopen(real, "rb")) {
+            uint8_t buf[65536];
+            size_t n;
+            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) all.insert(all.end(), buf, buf + n);
+            std::fclose(f);
+        }
+        MemoryMapSource mem(all.data(), uint32_t(all.size()));
+        FileMapSource file(256 * 1024);
+        Basemap a, b;
+        CHECK(file.open(real) && a.open(&mem) && b.open(&file));
+        std::vector<Color> pa(kScreenW * kScreenH, 0), pb(kScreenW * kScreenH, 1);
+        Canvas ca(pa.data(), kScreenW, kScreenH), cb(pb.data(), kScreenW, kScreenH);
+        MapStyle style;
+        View v;
+        int different = 0, views = 0;
+        for (double width : {20.0, 80.0, 320.0, 1280.0, 5000.0}) {
+            for (int i = 0; i < 40; ++i) {
+                v.widthKm = float(width);
+                v.center = {double(int(rnd() >> 8) % 140 - 70), double(int(rnd() >> 8) % 360 - 180)};
+                a.render(ca, v, style);
+                a.renderLabels(ca, v, style);
+                b.render(cb, v, style);
+                b.renderLabels(cb, v, style);
+                different += pa != pb;
+                ++views;
+            }
+        }
+        CHECK(different == 0);
+        std::printf("real map: %d views compared, %u reads of the file, %u KB in memory\n", views,
+                    unsigned(file.fileReads()), unsigned(file.bytesInMemory() / 1024));
+    }
+}
+
 // ------------------------------------------------------------------- ui ------
 
 struct RecordingHost : Host {
@@ -812,6 +934,7 @@ int main() {
     testSettings();
     testProtocol();
     testBasemap();
+    testMapFile();
     testUi();
     testFormat();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);

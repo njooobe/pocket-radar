@@ -1,0 +1,224 @@
+// The SD card in the slot on the back of the display, on the display's SPI
+// bus: same clock and data-out wires, its own data-in (MISO) and select (CS).
+//
+// Two things matter on a shared bus. A card that has just been powered listens
+// in its native mode, where the select wire means nothing: the display's
+// pixels could look like commands to it, and it would answer on the display's
+// data wire. So the card is put in SPI mode by hand before anything else
+// (sdEarly). And the display driver frees the bus now and then to ask the
+// panel a question: the card is unmounted before and mounted again after.
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <sys/stat.h>
+
+#include "board/board.h"
+#include "driver/gpio.h"
+#include "esp_log.h"
+#include "esp_rom_sys.h"
+#include "sd_internal.h"
+#include "sdkconfig.h"
+
+#ifdef CONFIG_PR_SD_ENABLE
+#include "driver/sdspi_host.h"
+#include "esp_vfs_fat.h"
+#include "sdmmc_cmd.h"
+#endif
+
+namespace board {
+
+#ifdef CONFIG_PR_SD_ENABLE
+
+namespace {
+
+constexpr char TAG[] = "sd";
+constexpr gpio_num_t kCs = gpio_num_t(CONFIG_PR_SD_PIN_CS), kMiso = gpio_num_t(CONFIG_PR_SD_PIN_MISO),
+                     kSck = gpio_num_t(CONFIG_PR_LCD_PIN_SCK), kMosi = gpio_num_t(CONFIG_PR_LCD_PIN_MOSI);
+constexpr uint32_t kHalfBitUs = 5;  // 100 kHz: cards start slowly
+
+std::recursive_mutex s_mutex;  // one user of the card at a time, mounting included
+sdmmc_card_t* s_card = nullptr;
+SdInfo s_info;
+bool s_busUp = false;
+bool s_wanted = false;         // mount again whenever the bus comes back
+void (*s_unmountHook)() = nullptr;
+
+// One byte out and one in, by hand: data changes while the clock is low and
+// is read on the rising edge.
+uint8_t slowByte(uint8_t out) {
+    uint8_t in = 0;
+    for (int bit = 7; bit >= 0; --bit) {
+        gpio_set_level(kMosi, (out >> bit) & 1);
+        esp_rom_delay_us(kHalfBitUs);
+        gpio_set_level(kSck, 1);
+        in = uint8_t(in << 1 | gpio_get_level(kMiso));
+        esp_rom_delay_us(kHalfBitUs);
+        gpio_set_level(kSck, 0);
+    }
+    return in;
+}
+
+bool mountLocked() {
+    if (s_card) return true;
+    if (!s_busUp) return false;
+    s_info.ejected = false;
+    // The driver tells at length how it found out what kind of card this is.
+    esp_log_level_set("sdspi_transaction", ESP_LOG_WARN);
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    host.slot = SPI2_HOST;
+    host.max_freq_khz = CONFIG_PR_SD_SPI_KHZ;
+    sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
+    dev.host_id = SPI2_HOST;
+    dev.gpio_cs = kCs;
+    esp_vfs_fat_mount_config_t mount = VFS_FAT_MOUNT_DEFAULT_CONFIG();
+    mount.format_if_mount_failed = false;  // never: the card is the owner's
+    mount.max_files = 4;
+    const esp_err_t err = esp_vfs_fat_sdspi_mount(kSdRoot, &host, &dev, &mount, &s_card);
+    if (err != ESP_OK) {
+        s_card = nullptr;
+        s_info.error = int(err);
+        // ESP_FAIL is the driver's way of saying "a card, but no FAT file system on it".
+        s_info.state = err == ESP_FAIL ? SdState::Unreadable : SdState::NoCard;
+        if (err == ESP_FAIL) {
+            ESP_LOGW(TAG, "a card answers but it holds no FAT32 file system (exFAT is not read)");
+        } else if (s_info.answered) {
+            ESP_LOGW(TAG, "the card answered at start but could not be set up: %s", esp_err_to_name(err));
+        } else {
+            ESP_LOGI(TAG, "no card (%s)", esp_err_to_name(err));
+        }
+        return false;
+    }
+    s_info.state = SdState::Mounted;
+    s_info.error = 0;
+    s_info.sizeMb = uint32_t(uint64_t(s_card->csd.capacity) * s_card->csd.sector_size / (1024 * 1024));
+    snprintf(s_info.name, sizeof s_info.name, "%s", s_card->cid.name);
+    ++s_info.mounts;
+    ESP_LOGI(TAG, "card \"%s\", %u MB, at %s", s_info.name, unsigned(s_info.sizeMb), kSdRoot);
+    return true;
+}
+
+void unmountLocked() {
+    if (!s_card) return;
+    if (s_unmountHook) s_unmountHook();
+    esp_vfs_fat_sdcard_unmount(kSdRoot, s_card);
+    s_card = nullptr;
+    s_info.state = SdState::NoCard;
+}
+
+}  // namespace
+
+void sdEarly() {
+    gpio_hold_dis(kCs);  // it was held high through the power-off sleep
+    gpio_set_level(kCs, 1);
+    gpio_config_t io = {};
+    io.mode = GPIO_MODE_OUTPUT;
+    io.pin_bit_mask = 1ULL << kCs;
+    gpio_config(&io);
+    gpio_set_level(kCs, 1);
+    io.mode = GPIO_MODE_INPUT;
+    io.pull_up_en = GPIO_PULLUP_ENABLE;  // with no card the line reads ones: "nobody"
+    io.pin_bit_mask = 1ULL << kMiso;
+    gpio_config(&io);
+
+    // "Go idle" with the select wire low is what switches a card to SPI mode.
+    // It answers 01. Asked a few times: a card caught in the middle of
+    // something by a restart needs a moment to drop it.
+    static const uint8_t kGoIdle[] = {0x40, 0x00, 0x00, 0x00, 0x00, 0x95};
+    uint8_t answer = 0xFF;
+    for (int attempt = 0; attempt < 3 && answer != 0x01; ++attempt) {
+        for (int i = 0; i < 10 + attempt * 60; ++i) slowByte(0xFF);  // 80 clocks to wake up, more to let go
+        gpio_set_level(kCs, 0);
+        for (uint8_t b : kGoIdle) slowByte(b);
+        answer = 0xFF;
+        for (int i = 0; i < 10 && (answer & 0x80); ++i) answer = slowByte(0xFF);
+        gpio_set_level(kCs, 1);
+        slowByte(0xFF);  // eight more clocks: the card releases its line
+    }
+    s_info.answered = answer == 0x01;
+    s_info.firstAnswer = answer;
+    gpio_set_level(kMosi, 1);
+}
+
+void sdBusDown() {
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    unmountLocked();
+    s_busUp = false;
+}
+
+void sdBusUp() {
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    s_busUp = true;
+    gpio_set_pull_mode(kMiso, GPIO_PULLUP_ONLY);  // the bus driver configured the pin without one
+    if (s_wanted) mountLocked();
+}
+
+void sdBeforeSleep() {
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        s_wanted = false;
+        unmountLocked();
+    }
+    gpio_set_level(kCs, 1);
+    gpio_set_direction(kCs, GPIO_MODE_OUTPUT);
+    gpio_hold_en(kCs);
+}
+
+bool sdMount() {
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    s_wanted = true;
+    return mountLocked();
+}
+
+void sdUnmount() {
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    s_wanted = false;
+    s_info.ejected = s_card != nullptr;
+    unmountLocked();
+}
+
+SdInfo sdInfo() {
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    return s_info;
+}
+
+void sdOnUnmount(void (*hook)()) {
+    s_unmountHook = hook;
+}
+
+bool sdUse() {
+    s_mutex.lock();
+    if (s_card) return true;
+    s_mutex.unlock();
+    return false;
+}
+
+void sdDone() {
+    s_mutex.unlock();
+}
+
+bool sdFreeMb(uint32_t& freeMb) {
+    if (!sdUse()) return false;
+    uint64_t total = 0, free = 0;
+    const bool ok = esp_vfs_fat_info(kSdRoot, &total, &free) == ESP_OK;
+    sdDone();
+    freeMb = uint32_t(free / (1024 * 1024));
+    return ok;
+}
+
+#else  // no card slot on this board
+
+void sdEarly() {}
+void sdBusDown() {}
+void sdBusUp() {}
+void sdBeforeSleep() {}
+bool sdMount() { return false; }
+void sdUnmount() {}
+SdInfo sdInfo() { return {}; }
+void sdOnUnmount(void (*)()) {}
+bool sdUse() { return false; }
+void sdDone() {}
+bool sdFreeMb(uint32_t&) { return false; }
+
+#endif
+
+}  // namespace board

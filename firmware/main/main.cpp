@@ -22,6 +22,7 @@ constexpr uint32_t kFrameMs = 200;         // redraw period when nothing happens
 constexpr uint32_t kSaveDelayMs = 3000;
 
 State* s_state = nullptr;
+pr::MapSource* s_flashMap = nullptr;       // the map every device has; the card may hold a better one
 bool s_powerOff = false;
 bool s_settingsDirty = false;              // a change is waiting to be stored
 uint32_t s_settingsDirtyMs = 0;            // when the latest change was made
@@ -56,10 +57,31 @@ pr::Status buildStatus(State& st, const net::WifiState& wifi, uint32_t now) {
     s.dataAgeSec = st.hasData ? (now - st.lastDataMs) / 1000 : 0;
     s.passkey = blePasskey();
     s.mapOk = st.basemap.ok();
+    s.mapOnCard = st.mapOnCard;
+    const board::SdInfo sd = board::sdInfo();
+    s.cardMb = sd.state == board::SdState::Mounted ? int32_t(sd.sizeMb) : sd.state == board::SdState::Unreadable ? -2 : -1;
     s.ssid = wifi.ssid;
     s.ip = wifi.ip;
     s.version = version();
     return s;
+}
+
+// Takes the map from the card when there is one, otherwise the one in flash.
+// With the state mutex held (or before the tasks start).
+void chooseMap(State& st) {
+    pr::MapSource* card = cardMapOpen();
+    if (card && st.basemap.open(card)) {
+        st.mapOnCard = true;
+        ESP_LOGI(TAG, "map from the card: %u places, %u airports", unsigned(st.basemap.placeCount()),
+                 unsigned(st.basemap.airportCount()));
+    } else {
+        if (card) ESP_LOGW(TAG, "%s/basemap.prmap on the card is not a map this firmware reads", kCardFolder);
+        st.mapOnCard = false;
+        if (!s_flashMap || !st.basemap.open(s_flashMap)) {
+            ESP_LOGW(TAG, "no basemap in flash: aircraft will be drawn on an empty background");
+        }
+    }
+    if (st.ui) st.ui->invalidate();
 }
 
 void uiTask(void*) {
@@ -128,10 +150,30 @@ void uiTask(void*) {
             else board::displaySleep();
         }
         if (show) board::displayPush(st.frame);
+        bool cardChanged = reinit;  // the display took the bus: the card was unmounted and mounted again
         if (st.lcdPeek) {  // only this task writes the flag back, and only the console sets it
             board::displayPeek(st.frame);  // right after a frame: the panel must hold exactly this
             std::lock_guard<std::mutex> lock(st.mutex);
             st.lcdPeek = false;
+            cardChanged = true;
+        }
+        if (st.cardAction) {  // from the console; mounting takes a while: not under the mutex
+            if (st.cardAction == 1) board::sdMount();
+            else board::sdUnmount();
+            std::lock_guard<std::mutex> lock(st.mutex);
+            st.cardAction = 0;
+            cardChanged = true;
+        }
+        if (cardChanged) {
+            std::lock_guard<std::mutex> lock(st.mutex);
+            chooseMap(st);
+        } else if (st.mapOnCard && cardMapFailed()) {
+            // The card was pulled out, or stopped answering: do not keep asking.
+            ESP_LOGW(TAG, "the map on the card cannot be read any more: back to the one in flash");
+            std::lock_guard<std::mutex> lock(st.mutex);
+            st.mapOnCard = false;
+            if (!s_flashMap || !st.basemap.open(s_flashMap)) ESP_LOGW(TAG, "no basemap in flash either");
+            st.ui->invalidate();
         }
     }
 }
@@ -201,10 +243,10 @@ extern "C" void app_main(void) {
     assert(st.frame);
     memset(st.frame, 0, pr::kScreenW * pr::kScreenH * 2);
 
-    pr::MapSource* map = storage::openBasemap();
-    if (!map || !st.basemap.open(map)) {
-        ESP_LOGW(TAG, "no basemap in flash: aircraft will be drawn on an empty background");
-    } else {
+    cardInit();  // after the display: the card is on its bus
+    s_flashMap = storage::openBasemap();
+    chooseMap(st);
+    if (!st.mapOnCard && st.basemap.ok()) {
         ESP_LOGI(TAG, "basemap: %u places, %u airports", unsigned(st.basemap.placeCount()),
                  unsigned(st.basemap.airportCount()));
     }

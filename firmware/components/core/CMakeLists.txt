@@ -7,6 +7,7 @@ set(PR_CORE_SRCS
     src/font_data.cpp
     src/format.cpp
     src/geo.cpp
+    src/map_file.cpp
     src/protocol.cpp
     src/settings.cpp
     src/sprites.cpp

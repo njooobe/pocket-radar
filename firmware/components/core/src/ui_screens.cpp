@@ -316,7 +316,7 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
 void Ui::drawInfo(Canvas& fb, const Status& st) {
     title(fb, tr(Str::Info));
     char v[24];
-    int y = 50;
+    int y = 48;
     const Str link = st.link == LinkKind::Wifi ? Str::LinkWifi
                      : st.link == LinkKind::Phone ? Str::LinkPhone : Str::LinkNone;
     row(fb, y, tr(Str::Link), tr(link));
@@ -328,7 +328,11 @@ void Ui::drawInfo(Canvas& fb, const Status& st) {
     if (st.batteryPct >= 0) std::snprintf(v, sizeof v, "%d%%", st.batteryPct);
     else std::snprintf(v, sizeof v, "--");
     row(fb, y += 11, tr(Str::Battery), v);
-    row(fb, y += 11, tr(Str::MapData), tr(st.mapOk ? Str::Present : Str::Missing));
+    row(fb, y += 11, tr(Str::MapData), tr(!st.mapOk ? Str::Missing : st.mapOnCard ? Str::MapOnCard : Str::Present));
+    if (st.cardMb >= 1000) std::snprintf(v, sizeof v, "%d.%d GB", int(st.cardMb / 1000), int(st.cardMb % 1000 / 100));
+    else if (st.cardMb >= 0) std::snprintf(v, sizeof v, "%d MB", int(st.cardMb));
+    else std::snprintf(v, sizeof v, "%s", st.cardMb == -2 ? tr(Str::CardBad) : "--");
+    row(fb, y += 11, tr(Str::Card), v);
     std::snprintf(v, sizeof v, "%d", traffic_.count());
     row(fb, y += 11, tr(Str::Aircraft), v);
     row(fb, y += 11, tr(Str::Version), st.version);

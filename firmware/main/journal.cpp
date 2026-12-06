@@ -28,6 +28,7 @@ struct Entry {
 Entry s_entries[kEntries];
 int s_next = 0;   // where the next one goes
 int s_count = 0;
+uint32_t s_total = 0;  // entries ever written: the number of the next one
 SemaphoreHandle_t s_lock = nullptr;
 vprintf_like_t s_output = nullptr;
 
@@ -45,6 +46,7 @@ int onLog(const char* format, va_list args) {
         e.when = net::clockValid() ? time(nullptr) : 0;
         s_next = (s_next + 1) % kEntries;
         if (s_count < kEntries) ++s_count;
+        ++s_total;
         xSemaphoreGive(s_lock);
     }
     return s_output(format, args);
@@ -70,6 +72,30 @@ void journalInit() {
     if (const char* why = resetReasonText(esp_reset_reason())) {
         ESP_LOGW("app", "the previous run ended with %s", why);
     }
+}
+
+bool journalPending(uint32_t cursor) {
+    return cursor < s_total;
+}
+
+bool journalNext(uint32_t& cursor, char* line, size_t cap) {
+    if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) != pdTRUE) return false;
+    const uint32_t oldest = s_total - uint32_t(s_count);
+    if (cursor < oldest) cursor = oldest;  // the ones in between were overwritten
+    const bool any = cursor < s_total;
+    if (any) {
+        const Entry& e = s_entries[(s_next - int(s_total - cursor) + kEntries) % kEntries];
+        char stamp[24] = "----------- --:--:--";
+        if (e.when) {
+            tm local;
+            localtime_r(&e.when, &local);
+            strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", &local);
+        }
+        snprintf(line, cap, "%s  %s", stamp, e.text);
+        ++cursor;
+    }
+    xSemaphoreGive(s_lock);
+    return any;
 }
 
 void journalPrint() {

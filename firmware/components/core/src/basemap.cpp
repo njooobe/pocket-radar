@@ -60,6 +60,10 @@ bool Basemap::open(MapSource* source) {
         if (l.tileDeg <= 0 || !l.cols || !l.rows) return false;
         if (uint64_t(l.indexOffset) + uint64_t(l.cols) * l.rows * 8 > fileSize) return false;
     }
+    // What every redraw goes through: the tile indexes and the two lists of names.
+    for (int i = 0; i < lods; ++i) source->keep(lods_[i].indexOffset, uint32_t(lods_[i].cols) * lods_[i].rows * 8);
+    source->keep(airportsOffset, airportsCount * kAirportSize);
+    source->keep(placesOffset, placesCount * kPlaceSize);
     lodCount_ = lods;
     placesOffset_ = placesOffset;
     placesCount_ = placesCount;

@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_sleep.h"
 #include "freertos/task.h"
+#include "sd_internal.h"
 #include "sdkconfig.h"
 #include "soc/soc_caps.h"
 
@@ -17,6 +18,7 @@ void powerOff() {
     backlightOffForSleep();
     // The panel stays deselected while we sleep: a floating CS would let noise in.
     gpio_hold_en(gpio_num_t(CONFIG_PR_LCD_PIN_CS));
+    sdBeforeSleep();  // the same for the card
 
     const gpio_num_t ok = gpio_num_t(CONFIG_PR_BTN_PIN_OK);
     // Wait for the key to be released, or the device would wake up at once.

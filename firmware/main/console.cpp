@@ -34,6 +34,7 @@ const char kHelp[] =
     "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget | off | on       dimentica i telefoni abbinati; spegne o riaccende il Bluetooth\n"
+    "  sd [ls|log [righe]|free|mount|eject]  la scheda SD: stato, file, registro, spazio\n"
     "  buttons [secondi]           controlla i fili dei tasti: stato delle linee e pressioni viste\n"
     "  warnings                    gli ultimi avvisi, con l'ora\n"
     "  log <none|error|warn|info|debug>\n"
@@ -104,6 +105,42 @@ void printProbe() {
                 p.spiPower, p.spiMadctl, p.spiColmod);
 }
 
+// `onCard`, `mapOk`: read from the state by the caller, who holds its mutex or not.
+void printCard(bool onCard, bool mapOk) {
+    const board::SdInfo sd = board::sdInfo();
+    switch (sd.state) {
+        case board::SdState::Mounted:
+            printf("scheda SD     \"%s\", %u MB\n", sd.name, unsigned(sd.sizeMb));
+            break;
+        case board::SdState::Unreadable:
+            printf("scheda SD     risponde ma non è FAT32: va formattata FAT32 (exFAT non si legge)\n");
+            break;
+        default:
+            if (sd.ejected) printf("scheda SD     smontata: si può togliere ('sd mount' per riprenderla)\n");
+            else if (sd.answered) printf("scheda SD     ha risposto all'accensione ma non si lascia leggere (errore 0x%x)\n", unsigned(sd.error));
+            else printf("scheda SD     assente (all'accensione ha risposto %02X: 01 è una scheda, FF nessuno)\n", sd.firstAnswer);
+            break;
+    }
+    if (onCard) {
+        uint32_t size, reads, inMemory;
+        cardMapStats(size, reads, inMemory);
+        printf("mappa         dalla scheda (%u KB, %u letture, %u KB in memoria)\n", unsigned(size / 1024), unsigned(reads),
+               unsigned(inMemory / 1024));
+    } else {
+        printf("mappa         %s\n", mapOk ? "quella interna" : "assente");
+    }
+}
+
+void printCard() {
+    bool onCard, mapOk;
+    {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        onCard = state().mapOnCard;
+        mapOk = state().basemap.ok();
+    }
+    printCard(onCard, mapOk);
+}
+
 void printStatus() {
     State& st = state();
     const net::WifiState wifi = net::wifiState();
@@ -128,7 +165,7 @@ void printStatus() {
     printf("impostazioni  luminosità %d%%, aggiornamento %d s, filtro %d, unità %d\n", st.settings.brightness,
            st.settings.refreshSec, int(st.settings.filter), int(st.settings.units));
     printProbe();
-    printf("mappa         %s\n", st.basemap.ok() ? "presente" : "assente");
+    printCard(st.mapOnCard, st.basemap.ok());
     printf("batteria      %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
     printf("ora           %s\n", net::clockValid() ? "valida" : "non impostata");
     printf("memoria       %u interna, %u esterna, minimo %u\n",
@@ -274,6 +311,29 @@ void cmdButtons(int argc, char** argv) {
     for (int i = 0; i < 3; ++i) printf("tasto %-8s %d contatti\n", kName[i], presses[i]);
 }
 
+void cmdCard(int argc, char** argv) {
+    const char* sub = argc >= 2 ? argv[1] : "";
+    if (!strcmp(sub, "ls")) {
+        cardList();
+    } else if (!strcmp(sub, "log")) {
+        cardPrintLog(argc >= 3 ? atoi(argv[2]) : 40);
+    } else if (!strcmp(sub, "free")) {
+        uint32_t freeMb;
+        if (board::sdFreeMb(freeMb)) printf("liberi %u MB\n", unsigned(freeMb));
+        else printf("nessuna scheda montata\n");
+    } else if (!strcmp(sub, "mount") || !strcmp(sub, "eject")) {
+        {
+            std::lock_guard<std::mutex> lock(state().mutex);
+            state().cardAction = sub[0] == 'm' ? 1 : 2;
+        }
+        // Done by the task that draws, which shares the bus with the card.
+        for (int i = 0; i < 100 && state().cardAction; ++i) vTaskDelay(pdMS_TO_TICKS(50));
+        printCard();
+    } else {
+        printCard();
+    }
+}
+
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
         printf("uso: set <brightness|timeout|refresh|units|filter> <valore>\n");
@@ -349,6 +409,8 @@ void run(int argc, char** argv) {
     } else if (!strcmp(cmd, "ble") && argc >= 2 && (!strcmp(argv[1], "off") || !strcmp(argv[1], "on"))) {
         blePause(!strcmp(argv[1], "off"));
         printf("ok\n");
+    } else if (!strcmp(cmd, "sd")) {
+        cmdCard(argc, argv);
     } else if (!strcmp(cmd, "buttons")) {
         cmdButtons(argc, argv);
     } else if (!strcmp(cmd, "warnings")) {

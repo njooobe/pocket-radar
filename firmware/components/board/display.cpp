@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "freertos/task.h"
+#include "sd_internal.h"
 #include "sdkconfig.h"
 
 namespace board {
@@ -137,6 +138,7 @@ void slowReadBytes(uint8_t cmd, uint8_t* out, int n) {
 // Resets the panel and finds out whether its controller is there.
 void resetAndProbe() {
     plainPins();
+    sdEarly();  // the card first: after this the panel's traffic means nothing to it
 
     if (CONFIG_PR_LCD_PIN_RST >= 0) {
         gpio_set_level(gpio_num_t(CONFIG_PR_LCD_PIN_RST), 1);
@@ -254,7 +256,11 @@ void busUp() {
     spi_bus_config_t bus = {};
     bus.sclk_io_num = CONFIG_PR_LCD_PIN_SCK;
     bus.mosi_io_num = CONFIG_PR_LCD_PIN_MOSI;
-    bus.miso_io_num = -1;  // the SD card will add MISO on this same bus
+#ifdef CONFIG_PR_SD_ENABLE
+    bus.miso_io_num = CONFIG_PR_SD_PIN_MISO;  // the SD card answers here; the panel never does
+#else
+    bus.miso_io_num = -1;
+#endif
     bus.quadwp_io_num = -1;
     bus.quadhd_io_num = -1;
     bus.max_transfer_sz = kBandBytes + 8;
@@ -267,10 +273,12 @@ void busUp() {
     dev.queue_size = 2;
     dev.pre_cb = preTransfer;
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &dev, &s_spi));
+    sdBusUp();
 }
 
 void busDown() {
     if (!s_spi) return;
+    sdBusDown();  // the card leaves the bus first, or the bus cannot be freed
     spi_bus_remove_device(s_spi);
     s_spi = nullptr;
     spi_bus_free(SPI2_HOST);
