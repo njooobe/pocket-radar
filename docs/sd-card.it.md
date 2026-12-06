@@ -89,7 +89,7 @@ tools/dev/radarctl.py sd put firmware/build/pocket_radar.bin firmware.bin
 
 Il file arriva con un altro nome e prende quello vero solo quando è completo e
 la somma di controllo coincide: se la rete cade a metà resta tutto com'era.
-La mappa da 22 MB passa in due minuti e mezzo, e il dispositivo la adotta
+La mappa da 22 MB passa in circa settanta secondi, e il dispositivo la adotta
 subito; all'accensione la apre in mezzo secondo. In alternativa si copia il
 file nella cartella `pocket-radar/` dal computer, con un lettore di schede.
 

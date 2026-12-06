@@ -43,6 +43,15 @@ CONFIG_ESP_COEX_POWER_MANAGEMENT=y
 CONFIG_LWIP_DHCP_RESTORE_LAST_IP=y
 CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y
 
+# TCP receive window of 32 KB instead of 5.7: an aircraft refresh (about 35 KB
+# here) needs fewer round trips, 0.26 s instead of 0.69, and the radio goes back
+# to sleep sooner (awake 14.6% of the time instead of 17.1%, in runs of two
+# minutes); a file for the card comes twice as fast. The buffers are in PSRAM.
+# A bigger Block Ack window (16, with 16 static buffers) was tried too: no
+# faster, and 10 KB of internal memory less.
+CONFIG_LWIP_TCP_WND_DEFAULT=32768
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+
 # SD card: names longer than 8+3 characters (basemap.prmap, firmware.bin).
 CONFIG_FATFS_LFN_HEAP=y
 

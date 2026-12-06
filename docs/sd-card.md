@@ -86,7 +86,7 @@ tools/dev/radarctl.py sd put firmware/build/pocket_radar.bin firmware.bin
 
 The file arrives under another name and takes its real one only when it is
 complete and its checksum matches: if the network drops halfway everything
-stays as it was. The 22 MB map takes two and a half minutes, and the device
+stays as it was. The 22 MB map takes about seventy seconds, and the device
 adopts it at once; at power-on it opens it in half a second. Alternatively,
 copy the file into the `pocket-radar/` folder from the computer, with a card
 reader.
