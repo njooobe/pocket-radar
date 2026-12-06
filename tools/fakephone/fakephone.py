@@ -181,6 +181,7 @@ class FileSender:
         self.size, self.crc = len(self.data), zlib.crc32(self.data)
         self.phase = "announced"
         self.sent = self.written = self.window = 0
+        self.resumed_at = None  # what the card already had when this run began
         self.result = None
         self.changed = asyncio.Event()
         self.dropped: set[int] = set()
@@ -196,6 +197,8 @@ class FileSender:
             if st["status"] == RECEIVING:
                 if self.phase == "announced":
                     self.phase, self.sent = "sending", st["next"]
+                    if self.resumed_at is None:
+                        self.resumed_at = st["written"]
                     if st["next"]:
                         log(f"the device already has {st['next']} bytes ({st['written']} on the card): going on from there")
             elif st["status"] == RESEND:
@@ -204,6 +207,10 @@ class FileSender:
             else:
                 self.phase, self.result = "finished", st["status"]
         self.changed.set()
+
+    def moved(self) -> int:
+        """Bytes this run put on the card: not those already there, nor those of a cancelled rest."""
+        return self.written - (self.resumed_at or 0)
 
     async def run(self) -> bool:
         piece = max(self.phone.client.mtu_size - 9, 16)  # one message per packet
@@ -225,7 +232,7 @@ class FileSender:
                 self.sent += n
             if time.monotonic() - last_print >= 2:
                 last_print = time.monotonic()
-                speed = self.written / max(last_print - t0, 1e-3) / 1024
+                speed = self.moved() / max(last_print - t0, 1e-3) / 1024
                 log(f"  {self.name}: {self.written * 100 // max(self.size, 1)}%, {self.written // 1024} KB, {speed:.1f} KB/s")
             try:
                 await asyncio.wait_for(self.changed.wait(), timeout=self.STALL_S)
@@ -238,7 +245,7 @@ class FileSender:
                 self.phase = "announce again"
         seconds = time.monotonic() - t0
         log(f"{self.name}: {FILE_STATUS[self.result] if self.result < len(FILE_STATUS) else self.result} in "
-            f"{seconds:.1f} s ({self.size / max(seconds, 1e-3) / 1024:.1f} KB/s), resends asked by the device: "
+            f"{seconds:.1f} s ({self.moved() / max(seconds, 1e-3) / 1024:.1f} KB/s), resends asked by the device: "
             f"{self.resends}, pieces dropped on purpose: {len(self.dropped)}")
         return self.result == DONE
 
