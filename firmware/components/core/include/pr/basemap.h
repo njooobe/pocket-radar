@@ -64,6 +64,7 @@ public:
     void keep(uint32_t offset, uint32_t len) override;
 
     uint32_t fileReads() const { return fileReads_; }      // how many times the file itself was read
+    uint32_t fileBytes() const { return fileBytes_; }      // ... and how many bytes that made
     uint32_t bytesInMemory() const { return cached_ + kept_; }
 
 private:
@@ -87,6 +88,7 @@ private:
     uint32_t cached_ = 0, kept_ = 0;
     uint32_t clock_ = 0;
     uint32_t fileReads_ = 0;
+    uint32_t fileBytes_ = 0;
 };
 
 struct MapStyle {
@@ -98,8 +100,16 @@ struct MapStyle {
     Color label = hex(0x93A7B1);
     Color airport = hex(0xC9D6DD);
     Color halo = hex(0x0A1319);
+    // Roads and railways exist only in the detailed map (the one for the SD
+    // card). They are background: a shade away from the land, never brighter
+    // than a border.
+    Color motorway = hex(0x54584F);
+    Color road = hex(0x3A4747);
+    Color rail = hex(0x33424C);
     int maxPlaceRank = 4;    // show populated places with rank <= this
     int maxAirportRank = 4;  // same for airports
+    int maxRoadRank = -1;    // 0 motorways, 1 main roads too, 2 every road; -1 none
+    bool showRail = false;
     bool showRivers = true;
     bool showUrban = true;
 };
@@ -110,6 +120,11 @@ enum class MapFeature : uint8_t {
     LakeRing = 3,
     RiverLine = 4,
     BorderLine = 5,
+    // In the levels of detail that carry their own names (the detailed map):
+    RoadLine = 6,      // importance: 0 motorway, 1 main road, 2 other
+    RailLine = 7,
+    TownName = 8,      // first point: the position; the following ones: the name, four bytes each
+    AirfieldCode = 9,  // the same, with the code of a minor airfield
 };
 
 struct MapAirport {
@@ -137,20 +152,41 @@ public:
 
     uint32_t placeCount() const { return placesCount_; }
     uint32_t airportCount() const { return airportsCount_; }
+    // True when the map has a level with roads and the names of small towns.
+    bool detailed() const;
 
 private:
     struct Lod {
         float tileDeg;
         uint16_t cols, rows;
+        uint16_t flags;          // kLodHasNames
         uint32_t minMetersPerPx;
         uint32_t indexOffset;
     };
     struct LabelBox {
         int x0, y0, x1, y1;
     };
+    // The tiles of one level that a view touches, and where they fall on the screen.
+    struct TileSpan {
+        const Lod* lod;
+        int txMin, txMax, tyMin, tyMax;
+        double ppLat, ppLon;
+    };
+    // A name found in a tile, waiting for its turn to be placed.
+    struct Named {
+        uint8_t rank;
+        int16_t x, y;
+        char text[25];
+    };
+    static constexpr int kMaxNamed = 24;
 
+    TileSpan span(const Canvas& canvas, const View& view) const;
+    void tileRect(const TileSpan& s, const View& view, int tx, int ty, float& x0, float& y0, float& x1,
+                  float& y1) const;
     void renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x0, float y0, float x1,
                     float y1, const MapStyle& style);
+    void collectNames(const Canvas& canvas, const View& view, const MapStyle& style);
+    static void offer(Named* list, int& count, const Named& n);
     bool free(const LabelBox& b, const Canvas& canvas) const;
     bool placeLabel(Canvas& canvas, int x, int y, const char* text, Color color, Color halo);
 
@@ -162,6 +198,9 @@ private:
     PolyFill fill_;
     std::vector<LabelBox> boxes_;
     std::vector<LabelBox> reserved_;
+    Named towns_[kMaxNamed];
+    Named fields_[kMaxNamed];
+    int townCount_ = 0, fieldCount_ = 0;
 };
 
 }  // namespace pr

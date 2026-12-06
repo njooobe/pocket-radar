@@ -5,6 +5,8 @@
 //
 // Options:
 //   --map FILE       basemap produced by tools/basemap (optional)
+//   --card           read the map the way the device reads it from the SD card
+//                    (through a file and a cache) and print what each view cost
 //   --traffic FILE   JSON answer from adsb.lol / adsb.fi (optional)
 //   --lat N --lon N  centre of the view (default: first place in the settings)
 //   --zoom N         0 (widest) .. 5
@@ -88,6 +90,7 @@ struct Options {
     int zoom = -1, scale = 3;
     float advance = 0;
     bool verbose = false;
+    bool card = false;
 };
 
 struct World {
@@ -96,6 +99,7 @@ struct World {
     RouteCache routes;
     std::vector<uint8_t> mapBytes;
     std::unique_ptr<MemoryMapSource> mapSource;
+    std::unique_ptr<FileMapSource> mapFile;
     Basemap map;
     SimHost host;
     Status status;
@@ -109,7 +113,15 @@ struct World {
         }
         if (o.zoom >= 0) settings.zoom = uint8_t(o.zoom);
         settings.sanitize();
-        if (!o.map.empty()) {
+        if (!o.map.empty() && o.card) {
+            mapFile.reset(new FileMapSource());
+            if (!mapFile->open(o.map.c_str()) || !map.open(mapFile.get())) {
+                std::fprintf(stderr, "warning: %s is not a valid basemap\n", o.map.c_str());
+            } else {
+                std::fprintf(stderr, "opening the map: %u reads, %u KB, %u KB kept\n", unsigned(mapFile->fileReads()),
+                             unsigned(mapFile->fileBytes() / 1024), unsigned(mapFile->bytesInMemory() / 1024));
+            }
+        } else if (!o.map.empty()) {
             mapBytes = readFile(o.map);
             mapSource.reset(new MemoryMapSource(mapBytes.data(), uint32_t(mapBytes.size())));
             if (!map.open(mapSource.get())) std::fprintf(stderr, "warning: %s is not a valid basemap\n", o.map.c_str());
@@ -250,6 +262,7 @@ int main(int argc, char** argv) {
         else if (a == "--scale") o.scale = std::max(1, std::atoi(next()));
         else if (a == "--advance") o.advance = float(std::atof(next()));
         else if (a == "--verbose") o.verbose = true;
+        else if (a == "--card") o.card = true;
         else {
             std::fprintf(stderr, "unknown option %s (see the comment at the top of tools/sim/main.cpp)\n", a.c_str());
             return 2;
@@ -267,7 +280,12 @@ int main(int argc, char** argv) {
         if (ch != ',') keys += ch;
     }
     press(ui, keys, w.now);
+    const uint32_t reads0 = w.mapFile ? w.mapFile->fileReads() : 0, bytes0 = w.mapFile ? w.mapFile->fileBytes() : 0;
     const Frame f = shoot(w, ui);
+    if (w.mapFile) {
+        std::fprintf(stderr, "this view, cold: %u reads, %u KB\n", unsigned(w.mapFile->fileReads() - reads0),
+                     unsigned((w.mapFile->fileBytes() - bytes0) / 1024));
+    }
     const int imgW = kScreenW * o.scale, imgH = kScreenH * o.scale;
     std::vector<uint8_t> rgb(size_t(imgW) * imgH * 3);
     blit(rgb, imgW, f, 0, 0, o.scale);
