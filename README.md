@@ -124,6 +124,10 @@ tools/dev/radarctl.py wifi add "nome della rete" "password"
 
 ## Sviluppare
 
+Prima di ogni commit `tools/dev/check.sh` fa tutte le prove della CI in
+locale: parte portabile, vettori del protocollo, telefono finto, app (test,
+controlli, APK) e firmware.
+
 Senza hardware:
 
 ```sh
