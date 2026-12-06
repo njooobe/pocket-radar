@@ -34,11 +34,21 @@ secondi:
 
 ### Perché il Bluetooth pesa così tanto
 
-Con un telefono collegato il chip fa 31 risvegli al secondo invece di 10: il
-collegamento Bluetooth sveglia la radio a ogni appuntamento con il telefono
-(e resta sveglia 20–60 ms ogni volta), e finché c'è un collegamento il Wi-Fi
-deve svegliarsi a ogni segnale del router invece che a uno su tre. Allungare
-l'intervallo tra gli appuntamenti (da 270 ms a 1 s) non cambia quasi nulla.
+Con il Bluetooth acceso, che chiami il telefono o sia collegato, il chip fa
+circa 30 risvegli al secondo invece di 10:
+
+- **Il Wi-Fi si sveglia a ogni segnale** del router invece che a uno su tre:
+  la radio è divisa tra i due a turni che cominciano a ogni segnale. È il modo
+  in cui Espressif divide la radio, e nessuna impostazione lo cambia.
+- **Il Bluetooth sveglia il chip** per ogni chiamata al telefono (una al
+  secondo) e per ogni turno di un collegamento. Una sveglia desta il chip in
+  tempo per ognuno, in anticipo di quanto può sbagliare l'orologio lento che
+  misura il sonno. Con l'oscillatore a 136 kHz del chip era il 7% del sonno:
+  90 ms svegli per ogni chiamata, 23 per ogni turno di un collegamento, ed è
+  per questo che allungare l'intervallo tra i turni (da 270 ms a 1 s) non
+  cambiava quasi nulla. Con l'oscillatore interno a 17,5 MHz diviso per 256,
+  più stabile, la sveglia arriva 2 ms prima: 8 ms per ogni chiamata, 6 per
+  ogni turno.
 
 Per questo il Bluetooth è acceso **solo quando serve il telefono**:
 

@@ -34,11 +34,20 @@ Shares of time measured on the board with runs of 60–240 seconds
 
 ### Why Bluetooth weighs so much
 
-With a phone connected the chip wakes 31 times a second instead of 10: the
-Bluetooth link wakes the radio at every appointment with the phone (and it
-stays awake 20–60 ms each time), and while a link is open Wi-Fi has to wake at
-every beacon of the router instead of one in three. Stretching the interval
-between appointments (from 270 ms to 1 s) changes almost nothing.
+With Bluetooth on, calling out for the phone or linked to it, the chip wakes
+about 30 times a second instead of 10:
+
+- **Wi-Fi wakes at every beacon** of the router instead of one in three: the
+  radio is shared between the two in turns that start at each beacon. This is
+  how Espressif's radio sharing works, and no setting changes it.
+- **Bluetooth wakes the chip** for every call to the phone (once a second)
+  and for every turn of a link. An alarm wakes the chip in time for each of
+  these, early by as much as the slow clock that times the sleep may be wrong.
+  With the chip's 136 kHz oscillator that was 7% of the sleep: 90 ms awake for
+  each call, 23 for each turn of a link, which is why stretching the interval
+  between turns (from 270 ms to 1 s) changed almost nothing. With the steadier
+  internal 17.5 MHz oscillator divided by 256 the alarm comes 2 ms early: 8 ms
+  for each call, 6 for each turn.
 
 This is why Bluetooth is on **only when the phone is needed**:
 
