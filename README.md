@@ -22,7 +22,9 @@ codice del dispositivo.
   regolare lo schermo. Con «Segui il telefono» la mappa si sposta con te.
 - Con una **scheda SD** una mappa molto più dettagliata (strade, ferrovie,
   227 000 centri abitati), il registro degli avvisi e gli aggiornamenti del
-  firmware senza cavo: [docs/scheda-sd.md](docs/scheda-sd.md).
+  firmware senza cavo. La scheda si gestisce dal menu e dall'app, che porta con
+  sé la mappa e il firmware e li rimette su una scheda nuova o formattata,
+  via Bluetooth: [docs/scheda-sd.md](docs/scheda-sd.md).
 - Avvisa quando un aereo passa entro 5 km e quando uno dichiara un'emergenza
   (lo disegna in rosso); con un piccolo altoparlante lo fa anche sentire.
 - Pensato per la batteria: tra un disegno e l'altro il processore dorme, le
@@ -39,11 +41,12 @@ codice del dispositivo.
 | Firmware (Wi-Fi, mappa, aerei, tratte, menu, avvisi) | provato sulla scheda vera |
 | Display, tre tasti, scheda SD | collegati e provati ([hardware/wiring.md](hardware/wiring.md)) |
 | Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato con un telefono Android e con il «telefono finto» sul PC |
-| App Android | compila, test automatici verdi (comprese le schermate, disegnate sul PC), usata con un telefono vero; le sezioni nuove (suono, batteria) **da provare** sul telefono |
+| App Android | compila, test automatici verdi (comprese le schermate, disegnate sul PC), usata con un telefono vero; le sezioni nuove (suono, batteria, scheda SD) **da provare** sul telefono |
 | Risparmio di energia | attivo; le quote di tempo sono misurate, i milliampere sono una stima da confermare con uno strumento |
 | Bluetooth acceso solo quando serve | sul dispositivo provato, anche con il telefono vero; nell'app l'avviso «fa da solo» e *Collega adesso* sono **da provare** sul telefono |
 | Luce del display che si abbassa da sola | il firmware la comanda (provato sulla scheda); l'effetto è **da provare** con il transistor sul GPIO 7: oggi il pin LED è fisso a 3V3 |
 | Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
+| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display. La sezione dell'app è **da provare** sul telefono |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria, contenitore | da fare: [docs/consumi.md](docs/consumi.md) dice quale batteria e come collegarla |
 
@@ -55,6 +58,7 @@ codice del dispositivo.
 | Mappa con un aereo selezionato | aereo precedente / successivo | scheda del volo | toglie la selezione |
 | Scheda del volo | altro aereo | torna alla mappa | torna alla mappa senza selezione |
 | Menu | voce precedente / successiva | cambia la voce | esce |
+| Scheda SD (dal menu) | azione precedente / successiva | la fa (*Formatta* chiede un secondo OK) | torna al menu |
 
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
 Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, solo in volo,
@@ -62,8 +66,9 @@ sopra 6000 m, sotto 3000 m), dopo quanto la luce si abbassa (*Attenua*) e dopo
 quanto il display va a riposo, le unità di misura, ogni quanto chiedere gli
 aerei, il volume e quando tenere acceso il Bluetooth (*Telefono*: sempre, o
 solo se serve); *Info* mostra il collegamento, se il telefono è collegato, la
-mappa in uso e la scheda SD. Se sulla scheda c'è un firmware nuovo compare
-anche *Aggiorna*.
+mappa in uso e la scheda SD; *Scheda SD* mostra lo spazio e permette di
+smontarla, rimontarla e formattarla. Se sulla scheda c'è un firmware nuovo
+compare anche *Aggiorna*.
 
 Il puntino in alto a sinistra dice da dove arrivano i dati: verde Wi-Fi,
 azzurro telefono, arancione nessun collegamento.

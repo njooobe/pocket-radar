@@ -127,8 +127,9 @@ ol.steps b{font-weight:600}
     <figure><div class="bezel"><img src="img/lcd-mappa-larga.png" width="256" height="320" alt="Mappa del centro Italia larga 600 km con una ventina di aerei"></div><figcaption><b>Zoom</b>Sei livelli, da 600 a 20 km di larghezza. Con molti aerei le sagome si rimpiccioliscono e le sigle spariscono.</figcaption></figure>
     <figure><div class="bezel"><img src="img/lcd-selezione.png" width="256" height="320" alt="Un aereo cerchiato sulla mappa, con una fascia in basso che ne riporta sigla, tratta, quota, velocità e distanza"></div><figcaption><b>Selezione</b>L'aereo scelto è cerchiato; in basso il riassunto.</figcaption></figure>
     <figure><div class="bezel"><img src="img/lcd-scheda.png" width="256" height="320" alt="Scheda del volo ITY894 da Roma Fiumicino a Parigi con quota, velocità, rotta, salita, distanza e marche"></div><figcaption><b>Scheda del volo</b>La tratta arriva qualche istante dopo, la prima volta che si apre un volo.</figcaption></figure>
-    <figure><div class="bezel"><img src="img/lcd-menu.png" width="256" height="320" alt="Menu con le voci luogo, schermo, filtro, attenua, riposo e unità, e una barra che indica altre voci più in basso"></div><figcaption><b>Menu</b>Luogo, luminosità, filtro, luce che si abbassa da sola, riposo del display, unità, frequenza dei dati, volume, Bluetooth, informazioni, spegnimento.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-menu.png" width="256" height="320" alt="Menu con le voci luogo, schermo, filtro, attenua, riposo e unità, e una barra che indica altre voci più in basso"></div><figcaption><b>Menu</b>Luogo, luminosità, filtro, luce che si abbassa da sola, riposo del display, unità, frequenza dei dati, volume, Bluetooth, informazioni, scheda SD, spegnimento.</figcaption></figure>
     <figure><div class="bezel"><img src="img/lcd-info.png" width="256" height="320" alt="Schermata di informazioni: collegamento, rete, indirizzo, telefono in attesa, batteria, mappa, scheda SD, numero di aerei, versione"></div><figcaption><b>Info</b>Da dove arrivano i dati, se il telefono è entrato e come sta il dispositivo.</figcaption></figure>
+    <figure><div class="bezel"><img src="img/lcd-scheda-sd.png" width="256" height="320" alt="Schermata Scheda SD: pronta, 4,0 GB in tutto e 3,9 liberi, mappa dalla scheda; in basso le azioni Smonta e Formatta"></div><figcaption><b>Scheda SD</b>Spazio, mappa in uso e un file in arrivo dal telefono. Da qui si smonta e si formatta: <em>Formatta</em> chiede un secondo OK.</figcaption></figure>
     <figure><div class="bezel"><img src="img/lcd-mappa-scheda.png" width="256" height="320" alt="Mappa di Roma larga 40 km con il raccordo anulare, le strade principali e i nomi dei centri abitati intorno"></div><figcaption><b>Mappa dalla scheda SD</b>Dalla vista da 75 km in giù compaiono strade, ferrovie, paesi e campi di volo minori.</figcaption></figure>
     <figure><div class="bezel"><img src="img/lcd-emergenza.png" width="256" height="320" alt="Mappa con un aereo disegnato in rosso e la nota ITY894 emergenza"></div><figcaption><b>Emergenza</b>Un aereo con il codice 7500, 7600 o 7700 diventa rosso e viene annunciato. (Qui il codice è stato aggiunto a mano a un volo di esempio.)</figcaption></figure>
     <figure><div class="bezel"><img src="img/lcd-codice.png" width="256" height="320" alt="Schermata Nuovo telefono con un codice di sei cifre"></div><figcaption><b>Nuovo telefono</b>Il codice da scrivere sul telefono al primo collegamento.</figcaption></figure>
@@ -146,6 +147,7 @@ ol.steps b{font-weight:600}
         <tr><td>Mappa con un aereo selezionato</td><td>Aereo precedente o successivo</td><td>Apre la scheda del volo</td><td>Toglie la selezione</td></tr>
         <tr><td>Scheda del volo</td><td>Altro aereo</td><td>Torna alla mappa</td><td>Torna alla mappa senza selezione</td></tr>
         <tr><td>Menu</td><td>Voce precedente o successiva</td><td>Cambia la voce</td><td>Esce</td></tr>
+        <tr><td>Scheda SD (dal menu)</td><td>Azione precedente o successiva</td><td>La esegue (<em>Formatta</em> chiede un secondo OK)</td><td>Torna al menu</td></tr>
       </tbody>
     </table>
   </div>
@@ -209,7 +211,7 @@ ol.steps b{font-weight:600}
   <div class="cols">
     <div>
       <h3>Scheda</h3>
-      <p>ESP32-S3 con 16 MB di flash e 8 MB di PSRAM (modulo N16R8), USB nativa. La flash ospita due copie del firmware da 3 MB e 8 MB per la mappa. Un firmware nuovo si installa dalla scheda SD, dal menu: se non parte, al riavvio torna quello di prima.</p>
+      <p>ESP32-S3 con 16 MB di flash e 8 MB di PSRAM (modulo N16R8), USB nativa. La flash ospita due copie del firmware da 3 MB e 8 MB per la mappa. Un firmware nuovo si installa dalla scheda SD, dal menu o dall'app, che ce lo copia: se non parte, al riavvio torna quello di prima.</p>
       <h3>Display</h3>
       <p>TFT SPI 1,8" 128×160 (ST7735S). I pannelli «uguali» differiscono per ordine dei colori e margini: il comando <code>lcd test</code> mostra un'immagine di prova e <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correggono senza ricompilare.</p>
       <h3>Batteria</h3>
@@ -246,6 +248,7 @@ ol.steps b{font-weight:600}
   <div class="phones">
     <figure><img src="img/app-primo-avvio.png" width="360" height="780" alt="Prima schermata dell'app: Colleghiamo il tuo Pocket Radar, con il pulsante Cerca il dispositivo"><figcaption>Primo avvio</figcaption></figure>
     <figure><img src="img/app-casa.png" width="360" height="780" alt="Schermata principale: collegato, batteria 78%, scheda SD con mappa dettagliata in uso; elenco dei luoghi con Roma e Milano; reti Wi-Fi del dispositivo"><figcaption>Stato, luoghi e reti Wi-Fi</figcaption></figure>
+    <figure><img src="img/app-scheda.png" width="360" height="836" alt="La sezione Scheda SD dell'app in tre casi: la scheda con i suoi file e il tasto Copia il firmware; la mappa dettagliata in copia, al 45% con circa cinque minuti alla fine; una scheda che il dispositivo non sa leggere, con il tasto Formatta"><figcaption>Scheda SD: i file, una copia in corso, una scheda da formattare</figcaption></figure>
     <figure><img src="img/app-schermo.png" width="360" height="528" alt="Impostazioni dello schermo: luminosità, luce che si abbassa, spegnimento, larghezza della mappa, aerei mostrati, unità di misura, aggiornamento"><figcaption>Schermo e dati</figcaption></figure>
     <figure><img src="img/app-suono.png" width="360" height="604" alt="Impostazioni del suono: volume, avviso quando un aereo passa vicino, avviso quando un aereo è in emergenza. Sotto, la batteria: Bluetooth sempre acceso, spento"><figcaption>Suono e batteria</figcaption></figure>
     <figure><img src="img/app-riposo.png" width="360" height="460" alt="L'app quando il dispositivo ha spento il Bluetooth: Il dispositivo fa da solo, sta usando il Wi-Fi; per collegarti apri il suo menu"><figcaption>A casa: il dispositivo ha spento il Bluetooth</figcaption></figure>
@@ -255,7 +258,7 @@ ol.steps b{font-weight:600}
         <li>Fino a sei luoghi, cercati per nome o presi dalla posizione attuale. Con <em>Segui il telefono</em> la mappa si sposta con te.</li>
         <li>Fino a cinque reti Wi-Fi: il dispositivo sceglie la più forte tra quelle che vede.</li>
         <li>Luminosità, spegnimento dello schermo, zoom, filtro, unità di misura, frequenza di aggiornamento, volume e avvisi, Bluetooth sempre acceso o solo quando serve. Il fuso orario lo prende dal telefono.</li>
-        <li>Dice se nel dispositivo c'è la scheda SD, quale mappa è in uso e se c'è un firmware da installare.</li>
+        <li>Mostra la scheda SD del dispositivo, con lo spazio e i file, e ci copia la mappa dettagliata e il firmware che porta con sé: anche dopo una formattazione la scheda torna com'era, senza computer. Da qui si installa il firmware, si smonta e si formatta la scheda.</li>
         <li>Un servizio in sottofondo tiene il collegamento, con una notifica e il tasto <em>Ferma</em>.</li>
       </ul>
       <p class="note">Android 12 o successivo. Chiede il permesso per i dispositivi vicini e per le notifiche; la posizione solo se usi <em>Segui il telefono</em> o <em>Sono qui</em>. Nessun account, nessuna libreria esterna oltre ad AndroidX. Le immagini di questa sezione le disegna un test automatico sul PC, con un dispositivo di esempio.</p>
@@ -291,12 +294,13 @@ ol.steps b{font-weight:600}
         <tr><td>Display, tasti, scheda SD</td><td><span class="state done">Funziona</span></td><td>Collegati su breadboard; la mappa da 22 MB è stata mandata alla scheda via Wi-Fi e viene usata</td></tr>
         <tr><td>Bluetooth: abbinamento, dati dal telefono, impostazioni</td><td><span class="state done">Funziona</span></td><td>Con un telefono Android e con un programma sul PC al posto del telefono</td></tr>
         <tr><td>Protocollo tra dispositivo e app</td><td><span class="state done">Allineato</span></td><td>Firmware, app e telefono finto producono gli stessi byte nei test automatici</td></tr>
-        <tr><td>App Android</td><td><span class="state done">Funziona</span></td><td>29 test automatici, che disegnano anche ogni schermata sul PC; collegata al dispositivo vero. Le sezioni nuove (suono, batteria) non sono ancora state provate su un telefono</td></tr>
+        <tr><td>App Android</td><td><span class="state done">Funziona</span></td><td>35 test automatici, che disegnano anche ogni schermata sul PC; collegata al dispositivo vero. Le sezioni nuove (suono, batteria, scheda SD) non sono ancora state provate su un telefono</td></tr>
         <tr><td>Risparmio di energia</td><td><span class="state done">Attivo</span></td><td>Quote di sonno misurate sulla scheda; i milliampere sono una stima da confermare con uno strumento</td></tr>
         <tr><td>Bluetooth acceso solo quando serve</td><td><span class="state todo">Da provare sul telefono</span></td><td>Sul dispositivo funziona, anche con il telefono vero e in <em>Segui il telefono</em>. Nell'app sono nuovi, e mai provati su un telefono, l'avviso «fa da solo» e il tasto <em>Collega adesso</em></td></tr>
         <tr><td>Luce del display che si abbassa da sola</td><td><span class="state todo">Da provare con il transistor</span></td><td>Il firmware la comanda (provato sulla scheda); finché il pin LED è fisso a 3V3 la luce non cambia</td></tr>
         <tr><td>Avvisi, menu esteso</td><td><span class="state done">Funziona</span></td><td>Test automatici e simulatore</td></tr>
         <tr><td>Aggiornamento del firmware dalla scheda SD</td><td><span class="state done">Funziona</span></td><td>Provato sulla scheda, anche con un firmware difettoso apposta: al riavvio è tornato da solo quello di prima</td></tr>
+        <tr><td>Scheda SD dal menu e dall'app</td><td><span class="state todo">Da provare sul telefono</span></td><td>Sul dispositivo funziona. Con un programma sul PC al posto del telefono la scheda è stata formattata e la mappa da 22 MB rimandata via Bluetooth (47 KB/s), anche perdendo pezzi apposta e interrompendo il collegamento a metà; il firmware è stato mandato e installato allo stesso modo (34 secondi più 20). Il menu è stato provato sul display. Nell'app la sezione è nuova e mai provata su un telefono</td></tr>
         <tr><td>Altoparlante</td><td><span class="state todo">Da provare</span></td><td>Firmware pronto, manca l'amplificatore</td></tr>
         <tr><td>Batteria</td><td><span class="state later">Da comprare</span></td><td>Scelta e collegamenti in <code>docs/consumi.md</code></td></tr>
         <tr><td>Contenitore</td><td><span class="state later">Più avanti</span></td><td></td></tr>
@@ -311,6 +315,7 @@ ol.steps b{font-weight:600}
     <li><b>Transistor sulla retroilluminazione</b><span>Un PNP tra 3V3 e il pin LED, comandato dal GPIO 7. È la modifica che allunga di più la batteria: oggi la luce resta accesa al massimo, anche a display spento. Con il transistor si abbassa da sola quando nessuno tocca i tasti.</span></li>
     <li><b>Comprare batteria, caricatore e regolatore</b><span>LiPo 103450 da 2000 mAh, TP4056 USB-C con protezione, regolatore a 3,3 V a bassa caduta da 600 mA, un interruttore.</span></li>
     <li><b>Misurare la corrente vera</b><span>Con un misuratore USB o un multimetro, per sostituire le stime.</span></li>
+    <li><b>Provare l'app nuova sul telefono</b><span>Le sezioni Scheda SD, suono e batteria: rimettere la mappa su una scheda appena formattata, installare un firmware, l'avviso «fa da solo».</span></li>
     <li><b>Altoparlante</b><span>MAX98357A e un altoparlante da 4–8 Ω sui GPIO 16, 17, 18 e 21; poi <code>radarctl.py sound</code>.</span></li>
     <li><b>Provare fuori casa</b><span>Senza Wi-Fi il dispositivo deve accendere il Bluetooth e passare al telefono da solo: il puntino in alto a sinistra diventa azzurro.</span></li>
     <li><b>Contenitore</b><span>Con lo spazio per batteria, altoparlante e l'apertura della scheda SD.</span></li>

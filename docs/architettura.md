@@ -68,6 +68,7 @@ tutto ciò che decide *cosa si vede*:
 | `protocol`, `settings` | messaggi Bluetooth e impostazioni ([protocollo](../protocol/ble-protocol.md)) |
 | `phone_link` | quando il Bluetooth deve restare acceso e quando può riposare |
 | `map_file` | la mappa letta da un file (la scheda SD) attraverso una piccola memoria |
+| `file_receiver` | un file che arriva dal telefono per la scheda: pezzi in ordine, riprese, scrittura a blocchi e somma di controllo, senza sapere né di Bluetooth né di schede (le prove usano una scheda finta in memoria) |
 | `ui`, `ui_screens`, `strings`, `format` | schermate, tasti, testi, unità di misura |
 
 L'interfaccia parla con il resto attraverso `pr::Host` (in `ui.h`): poche
@@ -85,7 +86,7 @@ secondo.
 | sorgenti | `sources.cpp` | scarica gli aerei e le tratte via Wi-Fi, decide quando chiedere al telefono |
 | Bluetooth | `ble.cpp` | abbinamento, ricezione dei messaggi; un'attività separata spedisce le risposte |
 | console | `console.cpp` | comandi di servizio sulla porta USB (`tools/dev/radarctl.py`) |
-| scheda SD | `card.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi, firmware nuovo da installare |
+| scheda SD | `card.cpp`, `card_files.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi o dal telefono (un'attività li scrive sulla scheda), firmware nuovo da installare. Montare, smontare e formattare tocca all'attività dell'interfaccia, perché il display usa gli stessi fili |
 | energia | `power.cpp` | lascia dormire il chip quando nessun computer ascolta sulla USB, misura quanto dorme |
 | suono | `sound.cpp` | i pochi suoni del dispositivo, calcolati mentre suonano |
 
@@ -111,8 +112,10 @@ immagini); la memoria interna resta per Wi-Fi, Bluetooth e TLS.
 
 ```
 android/app/src/main/java/app/pocketradar/
-  ble/       Protocol.kt (messaggi), RadarLink.kt (collegamento), DeviceScanner.kt (ricerca)
-  data/      AdsbApi.kt (aerei e tratte), PosixTimeZone.kt (fuso orario per il dispositivo)
+  ble/       Protocol.kt (messaggi), RadarLink.kt (collegamento), DeviceScanner.kt (ricerca),
+             FileSender.kt (un file per la scheda: finestra, riprese)
+  data/      AdsbApi.kt (aerei e tratte), PosixTimeZone.kt (fuso orario per il dispositivo),
+             CardFiles.kt (la mappa e il firmware che l'app porta per la scheda)
   gateway/   GatewayService.kt (servizio in sottofondo), Radar.kt (stato condiviso)
   ui/        schermate Compose
 ```

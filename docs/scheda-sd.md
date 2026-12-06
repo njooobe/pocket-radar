@@ -11,8 +11,51 @@ funziona uguale. Con una scheda **FAT32** inserita (collegamenti in
 | `firmware.bin` | un firmware nuovo da installare: nel menu compare la voce *Aggiorna* |
 | `log.txt` | gli avvisi del firmware con data e ora: resta anche dopo lo spegnimento. Oltre 256 KB diventa `log.old` |
 
-La cartella e il registro li crea il dispositivo. Nel menu, alla voce *Info*,
-si legge se la scheda è vista e quale mappa è in uso.
+La cartella e il registro li crea il dispositivo. La scheda si gestisce da tre
+parti: dall'app (che può anche rimetterci la mappa e il firmware), dal menu del
+dispositivo e dal computer.
+
+## Dall'app
+
+Con il dispositivo collegato, la sezione **Scheda SD** dice quanto è grande la
+scheda, quanto spazio resta e quali file ci sono, e permette di:
+
+- **copiare la mappa dettagliata** e **il firmware** che l'app porta con sé:
+  con una scheda nuova o appena formattata si rimette tutto com'era senza
+  computer. La mappa da 22 MB passa via Bluetooth in 7-8 minuti, il firmware
+  in mezzo minuto; intanto il dispositivo continua a mostrare gli aerei, la
+  notifica dell'app segna a che punto è e una riga sotto la barra in alto del
+  display fa lo stesso;
+- **installare** il firmware che aspetta sulla scheda (il dispositivo si
+  riavvia, con le stesse impostazioni);
+- **eliminare** un file, **smontare** la scheda prima di toglierla e
+  **rimontarla**, **formattarla** (dopo una conferma).
+
+Il file arriva con un altro nome e prende quello vero solo quando è completo e
+la somma di controllo coincide: un file interrotto non tocca quello vecchio. Se
+il collegamento cade a metà (il telefono si allontana, il dispositivo si spegne
+un momento), alla volta dopo il file riparte da dove era arrivato; se nel
+frattempo il dispositivo si è riavviato, ricomincia da capo. Le regole sono in
+[protocol/ble-protocol.md](../protocol/ble-protocol.md), «File per la scheda».
+
+L'app porta la mappa e il firmware solo se c'erano quando è stata costruita
+(`out/basemap-card.prmap`, vedi sotto, e `firmware/build/pocket_radar.bin`);
+altrimenti la sezione mostra la scheda e basta. Il firmware viene proposto solo
+se è di una versione diversa da quella del dispositivo.
+
+## Dal menu del dispositivo
+
+La voce **Scheda SD** (con OK lungo si apre il menu) mostra lo stato della
+scheda, lo spazio, la mappa in uso e un file in arrivo dal telefono. In basso
+le azioni, scelte con ◀ ▶ e fatte con OK:
+
+- **Smonta**: il dispositivo smette di usarla e torna alla mappa interna; la
+  scheda si può togliere. **Rimonta** la riprende.
+- **Formatta**: il primo OK chiede *Cancella tutto?*, il secondo (entro cinque
+  secondi) cancella la scheda e la rifà FAT32. Serve anche per una scheda
+  che il dispositivo non legge: quelle oltre 32 GB escono di fabbrica in exFAT.
+
+Alla voce *Info* si legge se la scheda è vista e quale mappa è in uso.
 
 ## La mappa dettagliata
 
@@ -29,10 +72,11 @@ I nomi dei centri abitati vengono da [GeoNames](https://www.geonames.org/)
 (licenza CC BY 4.0); il resto da Natural Earth e OurAirports, come la mappa
 interna.
 
-## Mandare un file alla scheda senza toglierla
+## Mandare un file alla scheda dal computer
 
-Il computer lo passa al dispositivo attraverso il Wi-Fi di casa (devono essere
-sulla stessa rete; la USB serve solo a dare l'ordine):
+Oltre che dall'app, un file si può mandare dal computer, che lo passa al
+dispositivo attraverso il Wi-Fi di casa (devono essere sulla stessa rete; la USB
+serve solo a dare l'ordine):
 
 ```sh
 tools/dev/radarctl.py sd put out/basemap-card.prmap basemap.prmap
@@ -42,18 +86,18 @@ tools/dev/radarctl.py sd put firmware/build/pocket_radar.bin firmware.bin
 Il file arriva con un altro nome e prende quello vero solo quando è completo e
 la somma di controllo coincide: se la rete cade a metà resta tutto com'era.
 La mappa da 22 MB passa in due minuti e mezzo, e il dispositivo la adotta
-subito; all'accensione la apre in mezzo secondo. In alternativa si copia il file nella cartella `pocket-radar/` dal
-computer, con un lettore di schede.
+subito; all'accensione la apre in mezzo secondo. In alternativa si copia il
+file nella cartella `pocket-radar/` dal computer, con un lettore di schede.
 
 ## Aggiornare il firmware dalla scheda
 
 Con `pocket-radar/firmware.bin` sulla scheda (è il file `build/pocket_radar.bin`
 che esce dalla compilazione, con quel nome), nel menu compare **Aggiorna** con
-la versione trovata. Scegliendola il dispositivo copia il firmware nella metà
-di memoria che non sta usando, lo controlla e riparte da lì. Se il firmware
-nuovo non arriva ad accendere l'interfaccia, al riavvio successivo torna da
-solo quello di prima, e quel file non viene più proposto. Durante
-l'installazione (una ventina di secondi) non va spento.
+la versione trovata, e l'app propone **Installa**. Scegliendola il dispositivo
+copia il firmware nella metà di memoria che non sta usando, lo controlla e
+riparte da lì. Se il firmware nuovo non arriva ad accendere l'interfaccia, al
+riavvio successivo torna da solo quello di prima, e quel file non viene più
+proposto. Durante l'installazione (una ventina di secondi) non va spento.
 
 Dal computer: `tools/dev/radarctl.py update` dice quale copia del firmware è in
 uso, se l'ultima installata non è partita e se sulla scheda ce n'è una da
@@ -76,6 +120,16 @@ tools/dev/radarctl.py sd ls       # i file nella cartella
 tools/dev/radarctl.py sd log      # le ultime righe del registro
 tools/dev/radarctl.py sd rm nome  # cancella un file della cartella
 tools/dev/radarctl.py sd eject    # prima di sfilare la scheda da acceso
+tools/dev/radarctl.py sd format si  # cancella tutta la scheda e la rifà FAT32
+```
+
+E senza app, con il telefono finto sul computer (via Bluetooth, vedi
+[tools/fakephone](../tools/fakephone/fakephone.py)):
+
+```sh
+uv run tools/fakephone/fakephone.py --card                     # com'è la scheda
+uv run tools/fakephone/fakephone.py --send-file out/basemap-card.prmap basemap.prmap
+uv run tools/fakephone/fakephone.py --card-do format           # anche eject, mount, install, delete NOME
 ```
 
 Se la scheda viene tolta mentre il dispositivo è acceso, la mappa torna quella
