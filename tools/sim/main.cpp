@@ -145,6 +145,7 @@ struct World {
         status.minute = 42;
         status.batteryPct = 78;
         status.mapOk = map.ok();
+        status.mapOnCard = map.ok() && mapFile != nullptr;  // read the way the device reads the card
         status.cardMb = 3780;  // a 4 GB card, nearly empty
         status.cardFreeMb = 3758;
         status.ssid = "CASA-2.4G";
