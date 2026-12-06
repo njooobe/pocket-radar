@@ -198,12 +198,12 @@ void updatePrint() {
     const esp_partition_t* running = esp_ota_get_running_partition();
     esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
     esp_ota_get_state_partition(running, &state);
-    const char* said = state == ESP_OTA_IMG_PENDING_VERIFY ? "appena installato, non ancora confermato" : "confermato";
-    printf("in uso        %s, nella metà %s (%s)\n", version(), running ? running->label : "?", said);
+    const char* said = state == ESP_OTA_IMG_PENDING_VERIFY ? "just installed, not confirmed yet" : "confirmed";
+    printf("running       %s, in slot %s (%s)\n", version(), running ? running->label : "?", said);
     esp_app_desc_t bad;
     const esp_partition_t* invalid = esp_ota_get_last_invalid_partition();
     if (invalid && esp_ota_get_partition_description(invalid, &bad) == ESP_OK) {
-        printf("non partito   %s (nella metà %s): è tornato quello di prima\n", bad.version, invalid->label);
+        printf("did not start %s (in slot %s): the one before is back\n", bad.version, invalid->label);
     }
 }
 

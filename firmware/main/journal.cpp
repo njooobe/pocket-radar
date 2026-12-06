@@ -100,7 +100,7 @@ bool journalNext(uint32_t& cursor, char* line, size_t cap) {
 
 void journalPrint() {
     if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) != pdTRUE) return;
-    if (s_count == 0) printf("nessun avviso da quando è acceso\n");
+    if (s_count == 0) printf("no warnings since start\n");
     for (int i = 0; i < s_count; ++i) {
         const Entry& e = s_entries[(s_next - s_count + i + kEntries) % kEntries];
         char stamp[12] = "--:--:--";

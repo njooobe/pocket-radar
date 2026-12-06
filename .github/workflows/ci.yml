@@ -1,5 +1,5 @@
-# Compila e prova le tre parti del progetto. Ogni parte parte solo se è stato
-# toccato qualcosa che la riguarda; l'avvio a mano le prova tutte.
+# Builds and tests the three parts of the project. Each part runs only when
+# something it depends on changed; a manual run tests them all.
 name: CI
 
 on:
@@ -8,7 +8,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Una prova alla volta per ramo: quella in corso finisce, poi parte la più recente.
+# One run at a time per branch: the running one finishes, then the newest starts.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
@@ -42,21 +42,21 @@ jobs:
               - '.github/workflows/**'
 
   core:
-    name: Parte portabile e protocollo
+    name: Portable part and protocol
     needs: changes
     if: needs.changes.outputs.core == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compila simulatore e test
+      - name: Build the simulator and the tests
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
           cmake -S tools/sim -B build -G Ninja
           cmake --build build
-      - name: Test
+      - name: Tests
         run: ctest --test-dir build --output-on-failure
       - uses: astral-sh/setup-uv@v5
-      - name: Il telefono finto codifica come il firmware
+      - name: The fake phone encodes as the firmware does
         run: uv run tools/fakephone/fakephone.py --self-test protocol/test-vectors.json
 
   firmware:
@@ -66,8 +66,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Libera spazio sul disco
-        # L'immagine di ESP-IDF e la compilazione non entrano nel disco così com'è.
+      - name: Free disk space
+        # The ESP-IDF image and the build do not fit on the disk as it comes.
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
@@ -87,7 +87,7 @@ jobs:
             firmware/build/flash_args
 
   android:
-    name: App Android
+    name: Android app
     needs: changes
     if: needs.changes.outputs.android == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -98,7 +98,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Test, controlli e APK
+      - name: Tests, lint and APK
         working-directory: android
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug
       - uses: actions/upload-artifact@v4

@@ -1,4 +1,4 @@
-# Segreti locali: mai nella repo
+# Local secrets: never in the repo
 wifi.env
 *.env
 secrets.*
@@ -11,13 +11,13 @@ firmware/sdkconfig.old
 firmware/managed_components/
 firmware/dependencies.lock
 
-# Simulatore e test su PC
+# Simulator and tests on the computer
 build/
 build-*/
 sim/build/
 out/
 
-# Dati scaricati e mappe generate
+# Downloaded data and built maps
 tools/basemap/cache/
 *.prmap
 
@@ -37,7 +37,7 @@ __pycache__/
 *.pyc
 .venv/
 
-# Editor e sistema
+# Editors and system
 .vscode/
 .idea/
 *.swp

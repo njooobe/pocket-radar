@@ -93,7 +93,7 @@ void appendLog(uint32_t& cursor, bool& headerDone) {
     if (!f) return;
     if (!headerDone) {
         headerDone = true;
-        fprintf(f, "---- avvio, firmware %s ----\n", version());
+        fprintf(f, "---- start, firmware %s ----\n", version());
     }
     while (journalNext(cursor, line, sizeof line)) fprintf(f, "%s\n", line);
     fclose(f);
@@ -224,11 +224,11 @@ bool plainName(const char* name) {
 
 bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     if (!plainName(name)) {
-        printf("nome non valido: solo lettere, cifre, punto, trattino\n");
+        printf("bad name: only letters, digits, dot and dash\n");
         return false;
     }
     if (!net::wifiState().connected) {
-        printf("il Wi-Fi non è collegato: il file arriva da lì\n");
+        printf("Wi-Fi is not connected: the file comes that way\n");
         return false;
     }
     char file[80], part[88];
@@ -238,7 +238,7 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     // The download goes to a file of its own; the real one is replaced only
     // when everything arrived and the checksum matches.
     if (!board::sdUse()) {
-        printf("nessuna scheda montata\n");
+        printf("no card mounted\n");
         return false;
     }
     char dir[64];
@@ -249,7 +249,7 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     const bool opened = s_fetchFile != nullptr;
     board::sdDone();
     if (!opened) {
-        printf("non riesco a scrivere sulla scheda (protetta? piena?)\n");
+        printf("cannot write to the card (locked? full?)\n");
         return false;
     }
     FetchJob job;
@@ -265,15 +265,15 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
         job.writeFailed = true;
     }
     if (job.writeFailed) {
-        printf("scrittura sulla scheda fallita dopo %u byte (piena, o smontata?)\n", unsigned(job.done));
+        printf("writing to the card failed after %u bytes (full, or ejected?)\n", unsigned(job.done));
         ok = false;
     } else if (!ok) {
-        printf("scaricamento interrotto a %u di %u byte\n", unsigned(job.done), unsigned(job.total));
+        printf("download stopped at %u of %u bytes\n", unsigned(job.done), unsigned(job.total));
     }
     if (ok && expectedCrcHex && expectedCrcHex[0]) {
         const uint32_t expected = uint32_t(strtoul(expectedCrcHex, nullptr, 16));
         if (expected != job.crc) {
-            printf("il file arrivato non è quello spedito (somma %08x, attesa %08x)\n", unsigned(job.crc), unsigned(expected));
+            printf("the file that came is not the one sent (checksum %08x, expected %08x)\n", unsigned(job.crc), unsigned(expected));
             ok = false;
         }
     }
@@ -287,10 +287,10 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     ok = cardSwapIn(part, file);
     const uint32_t ms = nowMs() - t0;
     if (ok) {
-        printf("%s: %u byte in %u.%u s (%u KB/s)\n", name, unsigned(job.done), unsigned(ms / 1000), unsigned(ms % 1000 / 100),
+        printf("%s: %u bytes in %u.%u s (%u KB/s)\n", name, unsigned(job.done), unsigned(ms / 1000), unsigned(ms % 1000 / 100),
                unsigned(job.done / (ms ? ms : 1)));
     } else {
-        printf("non riesco a dare al file il suo nome\n");
+        printf("cannot give the file its name\n");
     }
     return ok;
 }
@@ -311,14 +311,14 @@ bool cardRemove(const char* name) {
 
 void cardList() {
     if (!board::sdUse()) {
-        printf("nessuna scheda montata\n");
+        printf("no card mounted\n");
         return;
     }
     char dir[64];
     path(dir, sizeof dir, "");
     DIR* d = opendir(dir);
     if (!d) {
-        printf("la cartella %s sulla scheda non si apre (%s)\n", kCardFolder, strerror(errno));
+        printf("the folder %s on the card does not open (%s)\n", kCardFolder, strerror(errno));
     } else {
         int n = 0;
         while (dirent* e = readdir(d)) {
@@ -330,21 +330,21 @@ void cardList() {
             ++n;
         }
         closedir(d);
-        if (n == 0) printf("la cartella %s è vuota\n", kCardFolder);
+        if (n == 0) printf("the folder %s is empty\n", kCardFolder);
     }
     board::sdDone();
 }
 
 void cardPrintLog(int lines) {
     if (!board::sdUse()) {
-        printf("nessuna scheda montata\n");
+        printf("no card mounted\n");
         return;
     }
     char file[64];
     path(file, sizeof file, "log.txt");
     FILE* f = fopen(file, "r");
     if (!f) {
-        printf("nessun registro sulla scheda\n");
+        printf("no log on the card\n");
     } else {
         // The tail: roughly 100 bytes a line, then whole lines only.
         fseek(f, 0, SEEK_END);

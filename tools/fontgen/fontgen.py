@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Converte Silkscreen (OFL) nelle tabelle bitmap usate dal firmware.
+"""Turns Silkscreen (OFL) into the bitmap tables the firmware draws with.
 
-Uso:  uv run --with pillow tools/fontgen/fontgen.py
-Scrive firmware/components/core/src/font_data.cpp
+Usage:  uv run --with pillow tools/fontgen/fontgen.py
+Writes firmware/components/core/src/font_data.cpp
 
-Silkscreen è disegnato su una griglia di 8 px: a quella dimensione ogni pixel
-del font coincide con un pixel del display, quindi la conversione è esatta.
-Il font è "unicase" (minuscole = maiuscole): la tabella contiene solo le
-maiuscole e il firmware converte il testo prima di disegnarlo.
+Silkscreen is drawn on an 8 px grid: at that size each pixel of the font is a
+pixel of the display, so the conversion is exact. The font is "unicase" (small
+letters are capitals): the table holds only the capitals, and the firmware
+converts the text before drawing it.
 """
 from pathlib import Path
 
@@ -17,9 +17,9 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "firmware" / "components" / "core" / "src" / "font_data.cpp"
 
 SIZE = 8
-ROWS = 10          # 3 righe per gli accenti, 5 per le maiuscole, 2 sotto la linea di base
-TOP = 1            # riga dell'immagine che corrisponde alla riga 0 del glifo
-ASCII = [chr(c) for c in range(32, 97)] + list("{|}~")   # 32..96 e 123..126
+ROWS = 10          # 3 rows for accents, 5 for capitals, 2 below the baseline
+TOP = 1            # the row of the image that is row 0 of the glyph
+ASCII = [chr(c) for c in range(32, 97)] + list("{|}~")   # 32..96 and 123..126
 EXTRA = "°ÀÈÉÌÒÙ"
 
 
@@ -36,7 +36,7 @@ def glyph(font, ch):
             if im.getpixel((x, TOP + r)):
                 bits |= 0x8000 >> x
         rows.append(bits)
-    # nessun pixel deve cadere fuori dalla cella
+    # no pixel may fall outside the cell
     for y in range(16):
         for x in range(20):
             if im.getpixel((x, y)):
@@ -56,7 +56,7 @@ def table(name, font, chars):
 
 def main():
     out = [
-        "// File generato da tools/fontgen/fontgen.py: non modificare a mano.",
+        "// Made by tools/fontgen/fontgen.py: do not edit by hand.",
         "// Font: Silkscreen, (c) The Silkscreen Project Authors, SIL Open Font License 1.1.",
         '#include "pr/font.h"',
         "",
@@ -78,7 +78,7 @@ def main():
     out.append("}  // namespace pr")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(out) + "\n", encoding="utf-8")
-    print(f"scritto {OUT} ({len(ASCII)} + {len(EXTRA)} glifi per font)")
+    print(f"wrote {OUT} ({len(ASCII)} + {len(EXTRA)} glyphs per font)")
 
 
 if __name__ == "__main__":

@@ -135,7 +135,7 @@ void takeTasks(TaskSnapshot& out) {
 void describeTasks(const TaskSnapshot& a, const TaskSnapshot& b) {
     const uint32_t total = b.totalUs - a.totalUs;
     if (b.count == 0 || total == 0) return;
-    printf("chi lavora    (quota del tempo di un nucleo; chi dorme sta sotto IDLE)\n");
+    printf("tasks         (share of one core's time; sleeping counts as IDLE)\n");
     for (int i = 0; i < b.count; ++i) {
         uint32_t before = 0;
         for (int k = 0; k < a.count; ++k) {
@@ -144,7 +144,7 @@ void describeTasks(const TaskSnapshot& a, const TaskSnapshot& b) {
         const float share = 100.0f * float(b.tasks[i].us - before) / float(total);
         if (share < 0.15f) continue;
         printf("  %-11s %5.1f%%  %s\n", b.tasks[i].name, share,
-               b.tasks[i].core < 0 ? "nucleo qualsiasi" : b.tasks[i].core == 0 ? "nucleo 0" : "nucleo 1");
+               b.tasks[i].core < 0 ? "any core" : b.tasks[i].core == 0 ? "core 0" : "core 1");
     }
 }
 
@@ -175,19 +175,19 @@ void describe(const Snapshot& from, const Snapshot& to, uint8_t brightness, bool
     const double spi = double(to.lockUs("spi_master") - from.lockUs("spi_master")) / total;
     const double busy0 = double(to.lockUs("rtos0") - from.lockUs("rtos0")) / total;
     const double busy1 = double(to.lockUs("rtos1") - from.lockUs("rtos1")) / total;
-    printf("intervallo    %.0f s\n", total / 1e6);
-    printf("processore    dorme %.1f%%, sveglio a 40 MHz %.1f%%, a 80 MHz %.1f%%, al lavoro a 160 MHz %.1f%%\n", share[0] * 100,
+    printf("interval      %.0f s\n", total / 1e6);
+    printf("processor     asleep %.1f%%, awake at 40 MHz %.1f%%, at 80 MHz %.1f%%, working at 160 MHz %.1f%%\n", share[0] * 100,
            share[1] * 100, share[2] * 100, share[3] * 100);
-    printf("al lavoro     nucleo 0 (rete) %.1f%%, nucleo 1 (schermo) %.1f%%, display in trasmissione %.1f%%\n", busy0 * 100,
+    printf("working       core 0 (network) %.1f%%, core 1 (screen) %.1f%%, sending to the display %.1f%%\n", busy0 * 100,
            busy1 * 100, spi * 100);
-    printf("radio sveglia Wi-Fi %.1f%%, Bluetooth %.1f%% del tempo\n", wifi * 100, bt * 100);
+    printf("radio awake   Wi-Fi %.1f%%, Bluetooth %.1f%% of the time\n", wifi * 100, bt * 100);
     // Every time the chip wakes it stays up for a while whatever the reason: how often counts.
     const double seconds = total / 1e6;
     const double sleeps = double(to.sleeps - from.sleeps) / seconds;
     const double wifiWakes = double(to.lockCountOf("wifi") - from.lockCountOf("wifi")) / seconds;
     const double btWakes = double(to.lockCountOf("bt") - from.lockCountOf("bt")) / seconds;
     if (sleeps > 0) {
-        printf("risvegli      %.1f al secondo, %.1f ms svegli ogni volta (Wi-Fi %.1f/s per %.1f ms, Bluetooth %.1f/s per %.1f ms)\n",
+        printf("wake-ups      %.1f a second, awake %.1f ms each time (Wi-Fi %.1f/s for %.1f ms, Bluetooth %.1f/s for %.1f ms)\n",
                sleeps, (1 - share[0]) * 1000 / sleeps, wifiWakes, wifiWakes > 0 ? wifi * 1000 / wifiWakes : 0, btWakes,
                btWakes > 0 ? bt * 1000 / btWakes : 0);
     }
@@ -200,9 +200,9 @@ void describe(const Snapshot& from, const Snapshot& to, uint8_t brightness, bool
     const double chip = share[0] * kSleepMa + share[1] * kIdle40Ma + share[2] * kIdle80Ma + share[3] * kRun160Ma;
     // While the receiver is on the chip draws the receive figure instead of the idle one.
     const double radioMa = radio * (kRadioRxMa - kIdle80Ma) + radio * kTxShare * kRadioTxExtraMa;
-    printf("stima chip    %.1f mA (processore %.1f + radio %.1f)\n", chip + radioMa, chip, radioMa);
+    printf("chip estimate %.1f mA (processor %.1f + radio %.1f)\n", chip + radioMa, chip, radioMa);
     const double duty = displayOn ? double(brightness) * brightness / 10000.0 : 0;
-    printf("              più retroilluminazione (%d%% = %.0f%% del tempo accesa) e il resto della scheda: vedi docs/consumi.md\n",
+    printf("              plus the backlight (%d%% = on %.0f%% of the time) and the rest of the board: see docs/consumi.md\n",
            displayOn ? brightness : 0, duty * 100);
 }
 
@@ -284,11 +284,11 @@ void powerPrint(bool raw) {
         esp_pm_dump_locks(stdout);
         return;
     }
-    printf("USB           %s\n", s_usb ? "un computer ascolta: niente sonno (solo rallentamento)" : "nessuno ascolta: sonno permesso");
+    printf("USB           %s\n", s_usb ? "a computer listens: no sleep (only slower clocks)" : "nobody listens: sleep allowed");
     static Snapshot last;  // between two calls of this command
     const Snapshot now = take();
     if (!now.ok) {
-        printf("statistiche non disponibili\n");
+        printf("no statistics available\n");
         return;
     }
     uint8_t brightness;
@@ -298,14 +298,14 @@ void powerPrint(bool raw) {
         brightness = state().settings.brightness;
         displayOn = state().ui->displayOn();
     }
-    printf("--- dall'ultima volta che l'hai chiesto (o dall'accensione)\n");
+    printf("--- since you last asked (or since start)\n");
     describe(last, now, brightness, displayOn);
     last = now;
     if (s_test.running) {
-        printf("--- prova di sonno in corso\n");
+        printf("--- sleep test running\n");
     } else if (s_test.done) {
-        printf("--- ultima prova di sonno (Wi-Fi %s, telefono %s, display %s)\n", s_test.wifi ? "collegato" : "no",
-               s_test.phone ? "collegato" : "no", s_test.displayOn ? "acceso" : "spento");
+        printf("--- last sleep test (Wi-Fi %s, phone %s, display %s)\n", s_test.wifi ? "connected" : "no",
+               s_test.phone ? "connected" : "no", s_test.displayOn ? "on" : "off");
         describe(s_test.before, s_test.after, s_test.brightness, s_test.displayOn);
         describeTasks(s_test.tasksBefore, s_test.tasksAfter);
     }

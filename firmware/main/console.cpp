@@ -23,35 +23,35 @@ namespace {
 constexpr int kMaxArgs = 8;
 
 const char kHelp[] =
-    "Comandi:\n"
-    "  status                      stato del dispositivo\n"
-    "  key <l|r|o|h>...            preme i tasti: sinistra, destra, OK, OK lungo\n"
-    "  shot                        invia lo schermo (per tools/devshot)\n"
-    "  wifi list | add <rete> <password> | del <rete> | clear\n"
-    "  place <lat> <lon> [nome]    imposta il primo luogo\n"
+    "Commands:\n"
+    "  status                      the state of the device\n"
+    "  key <l|r|o|h>...            presses keys: left, right, OK, long OK (also together: key rro)\n"
+    "  shot                        sends the screen (for radarctl.py shot)\n"
+    "  wifi list | add <network> <password> | del <network> | clear\n"
+    "  place <lat> <lon> [name]    sets the first place\n"
     "  zoom <0..5>\n"
-    "  set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <valore>\n"
-    "  tz <stringa POSIX>          fuso orario, es. CET-1CEST,M3.5.0,M10.5.0/3\n"
+    "  set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <value>\n"
+    "  tz <POSIX string>           time zone, e.g. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
-    "  ble forget | off | on       dimentica i telefoni abbinati; spegne o riaccende il Bluetooth\n"
-    "  update [install]            firmware nuovo sulla scheda (pocket-radar/firmware.bin): c'è? installalo\n"
-    "  sound [start|overhead|emergency|preview]   fa sentire un suono\n"
-    "  ble pace <ms>               ogni quanto si sente il telefono quando non porta dati (prova)\n"
-    "  try fast|wifi|away on|off   prove: processore sempre veloce, Wi-Fi spento (wifi off),\n"
-    "                              come fuori casa (away on: cerca le reti e non le trova)\n"
-    "  try wifisleep deep|light|none  sonno della radio Wi-Fi: un segnale su tre, ogni DTIM, mai\n"
-    "  try wifiwide on|off         canale doppio (HT40) permesso o no: si ricollega alla rete\n"
-    "  try adsb.fi|adsb.lol off|on un servizio degli aerei spento per prova: non risponde\n"
-    "  power tasks [secondi]       chi tiene sveglio il processore\n"
-    "  power [raw|test secondi]    quanto dorme il processore e stima del consumo; prova di sonno\n"
-    "  sd [ls|log [righe]|free|mount|eject]  la scheda SD: stato, file, registro, spazio\n"
-    "  sd fetch <url> <nome> [crc32]  scarica un file nella cartella della scheda (vedi radarctl.py sd put)\n"
-    "  sd rm <nome>                toglie un file dalla cartella della scheda\n"
-    "  sd format si                cancella tutta la scheda e la riformatta FAT32\n"
-    "  buttons [secondi]           controlla i fili dei tasti: stato delle linee e pressioni viste\n"
-    "  warnings                    gli ultimi avvisi, con l'ora\n"
+    "  ble forget | off | on       forgets the paired phones; switches Bluetooth off, or on again\n"
+    "  update [install]            new firmware on the card (pocket-radar/firmware.bin): is there one? install it\n"
+    "  sound [start|overhead|emergency|preview]   plays a sound\n"
+    "  ble pace <ms>               how often the phone is heard when it carries no data (test)\n"
+    "  try fast|wifi|away on|off   tests: processor always fast, Wi-Fi off (wifi off),\n"
+    "                              as away from home (away on: looks for networks and finds none)\n"
+    "  try wifisleep deep|light|none  sleep of the Wi-Fi radio: one beacon in three, every DTIM, never\n"
+    "  try wifiwide on|off         double-width channel (HT40) allowed or not: joins the network again\n"
+    "  try adsb.fi|adsb.lol off|on an aircraft service off for a test: it does not answer\n"
+    "  power tasks [seconds]       who keeps the processor awake\n"
+    "  power [raw|test seconds]    how much the processor sleeps, and the estimated draw; a sleep test\n"
+    "  sd [ls|log [lines]|free|mount|eject]  the SD card: state, files, log, free space\n"
+    "  sd fetch <url> <name> [crc32]  downloads a file into the card's folder (see radarctl.py sd put)\n"
+    "  sd rm <name>                removes a file from the card's folder\n"
+    "  sd format yes               erases the whole card and formats it FAT32\n"
+    "  buttons [seconds]           checks the key wires: state of the lines, and the presses seen\n"
+    "  warnings                    the last warnings, with their time\n"
     "  log <none|error|warn|info|debug>\n"
-    "  reset settings              riporta le impostazioni ai valori iniziali\n"
+    "  reset settings              brings the settings back to their first values\n"
     "  reboot\n";
 
 // The screen as text: lines of base64 between two markers. Every line starts
@@ -99,22 +99,22 @@ void sendScreenshot() {
 void printProbe() {
     const board::LcdProbe p = board::displayProbe();
     if (!p.answers) {
-        printf("pannello      NON risponde (letto %02X e %02X): controlla VCC, GND, CS, SCK, SDA\n", p.idleHigh,
+        printf("panel         does NOT answer (read %02X and %02X): check VCC, GND, CS, SCK, SDA\n", p.idleHigh,
                p.idleLow);
         return;
     }
     if (!p.obeys) {
-        printf("pannello      risponde ma non esegue i comandi (stato %02X -> %02X): controlla CS, A0, RESET\n",
+        printf("panel         answers but does not obey (status %02X -> %02X): check CS, A0, RESET\n",
                p.powerBefore, p.powerAfter);
         return;
     }
-    printf("pannello      risponde (id %02X %02X %02X, stato %02X -> %02X)\n", p.id[0], p.id[1], p.id[2],
+    printf("panel         answers (id %02X %02X %02X, status %02X -> %02X)\n", p.id[0], p.id[1], p.id[2],
            p.powerBefore, p.powerAfter);
-    if (p.dataLine) printf("  linea A0    ok\n");
-    else printf("  linea A0    NON funziona (letto %02X invece di 48): controlla il filo A0\n", p.dataEcho);
-    if (p.spiOk) printf("  via SPI     ok (stato %02X, orientamento %02X, formato %02X)\n", p.spiPower, p.spiMadctl,
+    if (p.dataLine) printf("  A0 line     ok\n");
+    else printf("  A0 line     does NOT work (read %02X instead of 48): check the A0 wire\n", p.dataEcho);
+    if (p.spiOk) printf("  over SPI    ok (status %02X, orientation %02X, format %02X)\n", p.spiPower, p.spiMadctl,
                         p.spiColmod);
-    else printf("  via SPI     l'inizializzazione NON arriva (stato %02X, orientamento %02X, formato %02X)\n",
+    else printf("  over SPI    the setup does NOT get through (status %02X, orientation %02X, format %02X)\n",
                 p.spiPower, p.spiMadctl, p.spiColmod);
 }
 
@@ -123,30 +123,30 @@ void printCard(bool onCard, bool mapOk) {
     const board::SdInfo sd = board::sdInfo();
     switch (sd.state) {
         case board::SdState::Mounted:
-            printf("scheda SD     \"%s\", %u MB\n", sd.name, unsigned(sd.sizeMb));
+            printf("SD card       \"%s\", %u MB\n", sd.name, unsigned(sd.sizeMb));
             break;
         case board::SdState::Unreadable:
-            printf("scheda SD     risponde ma non è FAT32: va formattata FAT32 (exFAT non si legge)\n");
+            printf("SD card       answers but holds no FAT32: format it FAT32 (exFAT cannot be read)\n");
             break;
         default:
-            if (sd.ejected) printf("scheda SD     smontata: si può togliere ('sd mount' per riprenderla)\n");
-            else if (sd.answered) printf("scheda SD     ha risposto all'accensione ma non si lascia leggere (errore 0x%x)\n", unsigned(sd.error));
-            else printf("scheda SD     assente (all'accensione ha risposto %02X: 01 è una scheda, FF nessuno)\n", sd.firstAnswer);
+            if (sd.ejected) printf("SD card       ejected: it can be taken out ('sd mount' takes it back)\n");
+            else if (sd.answered) printf("SD card       answered at start but cannot be read (error 0x%x)\n", unsigned(sd.error));
+            else printf("SD card       none (at start the line read %02X: 01 is a card, FF nobody)\n", sd.firstAnswer);
             break;
     }
     if (onCard) {
         uint32_t size, reads, inMemory;
         cardMapStats(size, reads, inMemory);
-        printf("mappa         dalla scheda (%u KB, %u letture, %u KB in memoria)\n", unsigned(size / 1024), unsigned(reads),
+        printf("map           from the card (%u KB, %u reads, %u KB in memory)\n", unsigned(size / 1024), unsigned(reads),
                unsigned(inMemory / 1024));
     } else {
-        printf("mappa         %s\n", mapOk ? "quella interna" : "assente");
+        printf("map           %s\n", mapOk ? "built-in" : "missing");
     }
     const CardTransfer t = cardFilesProgress();
     if (t.active) {
-        printf("dal telefono  %s: %u%%, %u KB di %u, %u KB/s%s\n", t.name,
+        printf("from phone    %s: %u%%, %u KB of %u, %u KB/s%s\n", t.name,
                unsigned(t.size ? uint64_t(t.written) * 100 / t.size : 100), unsigned(t.written / 1024),
-               unsigned(t.size / 1024), unsigned(t.bytesPerSec / 1024), t.quiet ? " (fermo: il telefono non manda)" : "");
+               unsigned(t.size / 1024), unsigned(t.bytesPerSec / 1024), t.quiet ? " (stalled: the phone sends nothing)" : "");
     }
 }
 
@@ -165,67 +165,67 @@ void printStatus() {
     const net::WifiState wifi = net::wifiState();
     std::lock_guard<std::mutex> lock(st.mutex);
     const pr::LatLon c = st.ui->center();
-    static const char* const kLink[] = {"nessuno", "wifi", "telefono"};
-    static const char* const kScreen[] = {"mappa", "dettaglio", "menu", "info"};
-    printf("versione      %s\n", version());
-    printf("collegamento  %s\n", kLink[int(sourcesLink())]);
-    static const char* const kSleep[] = {"sonno profondo", "sonno leggero", "senza sonno"};
+    static const char* const kLink[] = {"none", "wifi", "phone"};
+    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card"};  // as in Ui::Screen
+    printf("version       %s\n", version());
+    printf("link          %s\n", kLink[int(sourcesLink())]);
+    static const char* const kSleep[] = {"deep sleep", "light sleep", "no sleep"};
     char channel[24] = "";
-    if (wifi.channel) snprintf(channel, sizeof channel, ", canale %u%s", unsigned(wifi.channel), wifi.wide ? " largo" : "");
-    printf("wifi          %s%s %s %d dBm%s, %s\n", wifi.connected ? "connesso " : wifi.connecting ? "in corso " : "spento ",
+    if (wifi.channel) snprintf(channel, sizeof channel, ", channel %u%s", unsigned(wifi.channel), wifi.wide ? " wide" : "");
+    printf("wifi          %s%s %s %d dBm%s, %s\n", wifi.connected ? "connected " : wifi.connecting ? "joining " : "off ",
            wifi.ssid, wifi.ip, wifi.rssi, channel, kSleep[int(net::wifiSleep()) % 3]);
     uint32_t blePackets, bleBytes;
     bleTraffic(blePackets, bleBytes);
     char link[72] = "";
     int rateMbit, packetBytes;
     if (bleLinkPaceMs() && bleRadio(rateMbit, packetBytes)) {
-        snprintf(link, sizeof link, " (%d dBm, ogni %d ms, %d Mbit/s, pacchetti radio da %d byte)", blePhoneRssi(),
+        snprintf(link, sizeof link, " (%d dBm, every %d ms, %d Mbit/s, radio packets of %d bytes)", blePhoneRssi(),
                  bleLinkPaceMs(), rateMbit, packetBytes);
     }
-    printf("telefono      %s%s%s, ricevuti %u pacchetti (%u byte)\n",
-           blePhoneReady() ? "collegato" : bleResting() ? "non serve: Bluetooth a riposo" : "assente", link,
-           sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "", unsigned(blePackets), unsigned(bleBytes));
-    printf("aerei         %d%s, dati di %u s fa\n", st.traffic.count(), st.hasData ? "" : " (nessun dato)",
+    printf("phone         %s%s%s, %u packets received (%u bytes)\n",
+           blePhoneReady() ? "connected" : bleResting() ? "not needed: Bluetooth resting" : "not connected", link,
+           sourcesWantPhoneTraffic() ? " (aircraft asked for)" : "", unsigned(blePackets), unsigned(bleBytes));
+    printf("aircraft      %d%s, data %u s old\n", st.traffic.count(), st.hasData ? "" : " (no data)",
            st.hasData ? unsigned((nowMs() - st.lastDataMs) / 1000) : 0u);
     {
         net::ServiceInfo services[4];
         const int n = net::adsbServices(services, 4);
-        printf("servizi      ");
+        printf("services     ");
         for (int i = 0; i < n; ++i) {
             const net::ServiceInfo& s = services[i];
             const unsigned min = unsigned((s.restingSec + 59) / 60);
             char why[48] = "";
-            if (s.pretendDown) snprintf(why, sizeof why, " (spento per prova)");
-            else if (s.restingSec >= 3600) snprintf(why, sizeof why, " (lasciato stare ancora %u h %02u min)", min / 60, min % 60);
-            else if (s.restingSec) snprintf(why, sizeof why, " (lasciato stare ancora %u s)", unsigned(s.restingSec));
-            printf("%s %s%s%s", i ? "," : "", s.name, s.inUse ? " in uso" : "", why);
+            if (s.pretendDown) snprintf(why, sizeof why, " (off for a test)");
+            else if (s.restingSec >= 3600) snprintf(why, sizeof why, " (left alone %u h %02u min more)", min / 60, min % 60);
+            else if (s.restingSec) snprintf(why, sizeof why, " (left alone %u s more)", unsigned(s.restingSec));
+            printf("%s %s%s%s", i ? "," : "", s.name, s.inUse ? " in use" : "", why);
         }
         printf("\n");
     }
-    printf("vista         %.4f %.4f zoom %d (%g km), raggio %.0f km\n", c.lat, c.lon, st.settings.zoom,
+    printf("view          %.4f %.4f zoom %d (%g km), radius %.0f km\n", c.lat, c.lon, st.settings.zoom,
            double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
-    printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
-           unsigned(st.ui->selected()), st.ui->displayOn() ? "acceso" : "spento");
-    printf("impostazioni  luminosità %d%% (ora %d%%), attenua dopo %d s, riposo %d s, aggiornamento %d s, filtro %d, "
-           "unità %d, volume %d%%, lingua %s\n",
+    printf("screen        %s, selected %06X, display %s\n", kScreen[int(st.ui->screen())],
+           unsigned(st.ui->selected()), st.ui->displayOn() ? "on" : "off");
+    printf("settings      brightness %d%% (now %d%%), dim after %d s, sleep after %d s, refresh %d s, filter %d, "
+           "units %d, volume %d%%, language %s\n",
            st.settings.brightness, st.ui->backlightNow(), st.settings.dimAfterSec, st.settings.screenTimeoutSec,
            st.settings.refreshSec, int(st.settings.filter), int(st.settings.units), st.settings.volume,
            pr::languageName(st.settings.language));
     if (st.settings.activePlace == pr::Settings::kFollowPhone) {
-        printf("luogo         segue il telefono\n");
+        printf("place         follows the phone\n");
     } else {
-        printf("luogo         %d di %d (%s)\n", st.settings.activePlace + 1, st.settings.placeCount,
+        printf("place         %d of %d (%s)\n", st.settings.activePlace + 1, st.settings.placeCount,
                st.settings.placeCount ? st.settings.places[st.settings.activePlace % pr::Settings::kMaxPlaces].name : "-");
     }
-    printf("bluetooth     %s\n", st.settings.phoneAlways ? "sempre acceso" : "solo quando serve il telefono");
-    printf("disegno       ultimo %.1f ms, il più lungo dall'ultima domanda %.1f ms\n", st.drawLastUs / 1000.0,
+    printf("bluetooth     %s\n", st.settings.phoneAlways ? "always on" : "only when the phone is needed");
+    printf("drawing       last %.1f ms, longest since last asked %.1f ms\n", st.drawLastUs / 1000.0,
            st.drawMaxUs / 1000.0);
     st.drawMaxUs = 0;
     printProbe();
     printCard(st.mapOnCard, st.basemap.ok());
-    printf("batteria      %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
-    printf("ora           %s\n", net::clockValid() ? "valida" : "non impostata");
-    printf("memoria       %u interna, %u esterna, minimo %u\n",
+    printf("battery       %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
+    printf("clock         %s\n", net::clockValid() ? "set" : "not set");
+    printf("memory        %u internal, %u external, lowest %u\n",
            unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
            unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
            unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
@@ -238,7 +238,7 @@ void cmdWifi(int argc, char** argv) {
         const char* ssid = argv[2];
         const char* pass = argc >= 4 ? argv[3] : "";
         if (strlen(ssid) > 32 || strlen(pass) > 64) {
-            printf("nome o password troppo lunghi\n");
+            printf("name or password too long\n");
             return;
         }
         int slot = -1;
@@ -247,7 +247,7 @@ void cmdWifi(int argc, char** argv) {
         }
         if (slot < 0) {
             if (st.wifiCount == storage::kMaxWifi) {
-                printf("elenco pieno (%d reti): cancellane una\n", storage::kMaxWifi);
+                printf("the list is full (%d networks): delete one\n", storage::kMaxWifi);
                 return;
             }
             slot = st.wifiCount++;
@@ -266,14 +266,14 @@ void cmdWifi(int argc, char** argv) {
                 return;
             }
         }
-        printf("rete non in elenco\n");
+        printf("no such network in the list\n");
     } else if (argc >= 2 && !strcmp(argv[1], "clear")) {
         st.wifiCount = 0;
         wifiListChanged();
         printf("ok\n");
     } else {
         for (int i = 0; i < st.wifiCount; ++i) printf("%d  %s\n", i + 1, st.wifi[i].ssid);
-        if (st.wifiCount == 0) printf("nessuna rete salvata\n");
+        if (st.wifiCount == 0) printf("no network saved\n");
     }
 }
 
@@ -306,10 +306,10 @@ void cmdLcd(int argc, char** argv) {
             if (!st.lcdPeek) break;
         }
         const board::LcdPeek k = board::displayPeekResult();
-        printf("stato %02X (9C = sveglio e acceso), orientamento %02X, formato %02X\n", k.power, k.madctl, k.colmod);
+        printf("status %02X (9C = awake and on), orientation %02X, format %02X\n", k.power, k.madctl, k.colmod);
         for (int i = 0; i < board::LcdPeek::kPixels; ++i) {
             const uint16_t c = k.sent[i];
-            printf("pixel %3d,%3d  inviato %02X %02X %02X  nel pannello %02X | %02X %02X %02X %02X\n", k.x[i], k.y[i],
+            printf("pixel %3d,%3d  sent %02X %02X %02X  in the panel %02X | %02X %02X %02X %02X\n", k.x[i], k.y[i],
                    (c >> 8) & 0xF8, (c >> 3) & 0xFC, (c << 3) & 0xF8, k.raw[i][0], k.raw[i][1], k.raw[i][2],
                    k.raw[i][3], k.raw[i][4]);
         }
@@ -331,25 +331,25 @@ void cmdLcd(int argc, char** argv) {
         cfg = board::lcdDefaults();
     } else if (!strcmp(sub, "save")) {
         storage::saveBlob("lcd", &cfg, sizeof cfg);
-        printf("salvato\n");
+        printf("saved\n");
     }
     st.lcdChanged = true;  // the display task applies it: only that task talks to the panel
     printf("lcd: %s invert=%d flip=%d offset=%d,%d%s\n", cfg.bgr ? "bgr" : "rgb", cfg.invert, cfg.flip,
-           cfg.offsetX, cfg.offsetY, st.testPattern ? " (immagine di prova)" : "");
+           cfg.offsetX, cfg.offsetY, st.testPattern ? " (test pattern)" : "");
 }
 
 // Watches the three key lines for a while and counts the presses on each,
 // before any debouncing: tells a dead line from a key that works.
 void cmdButtons(int argc, char** argv) {
-    static const char* const kName[] = {"sinistro", "centrale", "destro"};
-    static const char* const kState[] = {"tenuta bassa (premuto o in corto verso GND)", "libera", "tenuta alta"};
+    static const char* const kName[] = {"left", "middle", "right"};
+    static const char* const kState[] = {"held low (pressed, or shorted to GND)", "free", "held high"};
     for (int i = 0; i < 3; ++i) {
-        printf("tasto %-8s GPIO %-2d linea %s\n", kName[i], board::buttonPin(i), kState[board::buttonLineState(i) + 1]);
+        printf("key %-6s GPIO %-2d line %s\n", kName[i], board::buttonPin(i), kState[board::buttonLineState(i) + 1]);
     }
     int seconds = argc >= 2 ? atoi(argv[1]) : 10;
     if (seconds < 1) seconds = 1;
     if (seconds > 60) seconds = 60;
-    printf("premi i tasti: guardo per %d secondi\n", seconds);
+    printf("press the keys: watching for %d seconds\n", seconds);
     fflush(stdout);
     int presses[3] = {};
     bool down[3] = {};
@@ -365,7 +365,7 @@ void cmdButtons(int argc, char** argv) {
         }
         vTaskDelay(pdMS_TO_TICKS(5));
     }
-    for (int i = 0; i < 3; ++i) printf("tasto %-8s %d contatti\n", kName[i], presses[i]);
+    for (int i = 0; i < 3; ++i) printf("key %-6s %d contacts\n", kName[i], presses[i]);
 }
 
 void cmdCard(int argc, char** argv) {
@@ -375,19 +375,19 @@ void cmdCard(int argc, char** argv) {
     } else if (!strcmp(sub, "log")) {
         cardPrintLog(argc >= 3 ? atoi(argv[2]) : 40);
     } else if (!strcmp(sub, "fetch") && argc >= 4) {
-        printf("%s\n", cardFetch(argv[2], argv[3], argc >= 5 ? argv[4] : "") ? "ok" : "non riuscito");
+        printf("%s\n", cardFetch(argv[2], argv[3], argc >= 5 ? argv[4] : "") ? "ok" : "failed");
     } else if (!strcmp(sub, "rm") && argc >= 3) {
-        printf("%s\n", cardRemove(argv[2]) ? "ok" : "non c'era, o non si può togliere");
+        printf("%s\n", cardRemove(argv[2]) ? "ok" : "not there, or it cannot be removed");
     } else if (!strcmp(sub, "free")) {
         uint32_t freeMb;
-        if (board::sdFreeMb(freeMb)) printf("liberi %u MB\n", unsigned(freeMb));
-        else printf("nessuna scheda montata\n");
+        if (board::sdFreeMb(freeMb)) printf("%u MB free\n", unsigned(freeMb));
+        else printf("no card mounted\n");
     } else if (!strcmp(sub, "mount") || !strcmp(sub, "eject")) {
         cardRequest(sub[0] == 'm' ? CardRequest::Look : CardRequest::Eject, 5000);
         printCard();
     } else if (!strcmp(sub, "format")) {
-        if (argc < 3 || strcmp(argv[2], "si") != 0) {
-            printf("cancella tutto quello che c'è sulla scheda: per farlo davvero, 'sd format si'\n");
+        if (argc < 3 || strcmp(argv[2], "yes") != 0) {
+            printf("erases everything on the card: to do it, 'sd format yes'\n");
             return;
         }
         const uint32_t t0 = nowMs();
@@ -397,7 +397,7 @@ void cmdCard(int argc, char** argv) {
             std::lock_guard<std::mutex> lock(state().mutex);
             ok = done && state().cardFormatted;
         }
-        printf("%s in %u s\n", ok ? "formattata" : "formattazione non riuscita", unsigned((nowMs() - t0) / 1000));
+        printf("%s in %u s\n", ok ? "formatted" : "format failed", unsigned((nowMs() - t0) / 1000));
         printCard();
     } else {
         printCard();
@@ -406,7 +406,7 @@ void cmdCard(int argc, char** argv) {
 
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
-        printf("uso: set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <valore>\n");
+        printf("usage: set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <value>\n");
         return;
     }
     State& st = state();
@@ -427,7 +427,7 @@ void cmdSet(int argc, char** argv) {
         st.settings.alertEmergency = v & 2;
     }
     else {
-        printf("impostazione sconosciuta\n");
+        printf("unknown setting\n");
         return;
     }
     settingsApplied();
@@ -463,7 +463,7 @@ void run(int argc, char** argv) {
         std::lock_guard<std::mutex> lock(st.mutex);
         pr::Place& p = st.settings.places[0];
         p.pos = {atof(argv[1]), atof(argv[2])};
-        snprintf(p.name, sizeof p.name, "%s", argc >= 4 ? argv[3] : "LUOGO");
+        snprintf(p.name, sizeof p.name, "%s", argc >= 4 ? argv[3] : "PLACE");
         if (st.settings.placeCount == 0) st.settings.placeCount = 1;
         st.settings.activePlace = 0;
         settingsApplied();
@@ -510,25 +510,25 @@ void run(int argc, char** argv) {
         const char* which = argc >= 2 ? argv[1] : "start";
         soundPlay(!strcmp(which, "overhead") ? Chime::Overhead : !strcmp(which, "emergency") ? Chime::Emergency
                   : !strcmp(which, "preview") ? Chime::Preview : Chime::Start);
-        printf("%s\n", soundFitted() ? "ok (se il volume non è 0 e l'amplificatore è collegato, si sente)"
-                                     : "questo firmware è stato compilato senza altoparlante");
+        printf("%s\n", soundFitted() ? "ok (heard if the volume is not 0 and the amplifier is wired)"
+                                     : "this firmware was built without a speaker");
     } else if (!strcmp(cmd, "update")) {
         char v[40];
         if (argc >= 2 && !strcmp(argv[1], "install")) {
-            printf("%s\n", updateStart() ? "installazione avviata: alla fine il dispositivo si riavvia"
-                                         : "niente da installare (serve pocket-radar/firmware.bin diverso da quello in uso)");
+            printf("%s\n", updateStart() ? "installing: the device restarts at the end"
+                                         : "nothing to install (it takes a pocket-radar/firmware.bin other than the running one)");
         } else {
             updatePrint();
             if (updateAvailable(v, sizeof v)) {
-                printf("sulla scheda  %s, diverso da quello in uso: 'update install' lo installa\n", v);
+                printf("on the card   %s, not the running one: 'update install' installs it\n", v);
             } else {
-                printf("sulla scheda  nessun firmware da installare\n");
+                printf("on the card   no firmware to install\n");
             }
         }
     } else if (!strcmp(cmd, "power")) {
         if (argc >= 3 && !strcmp(argv[1], "test")) {
             powerTest(atoi(argv[2]));
-            printf("prova di sonno avviata: la porta USB tace finché dura, poi 'power' dà il risultato\n");
+            printf("sleep test started: the USB port is silent while it lasts, then 'power' gives the result\n");
         } else if (argc >= 2 && !strcmp(argv[1], "tasks")) {
             powerTasks(argc >= 3 ? atoi(argv[2]) : 5);
         } else {
@@ -556,12 +556,12 @@ void run(int argc, char** argv) {
             std::lock_guard<std::mutex> lock(st.mutex);
             settingsFlush();  // a change made in the last seconds must not be lost
         }
-        printf("riavvio\n");
+        printf("restarting\n");
         fflush(stdout);
         vTaskDelay(pdMS_TO_TICKS(100));
         esp_restart();
     } else {
-        printf("comando sconosciuto: scrivi help\n");
+        printf("unknown command: type help\n");
     }
 }
 
@@ -599,7 +599,7 @@ void task(void*) {
             const int argc = split(line, argv);
             if (argc != 0) {
                 if (argc > 0) run(argc, argv);
-                else printf("troppe parole: al massimo %d (i tasti si scrivono anche attaccati: key rro)\n", kMaxArgs);
+                else printf("too many words: at most %d (keys can also be written together: key rro)\n", kMaxArgs);
                 printf("#DONE\n");  // lets the PC tools know the answer is complete
                 fflush(stdout);
             }

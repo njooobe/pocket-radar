@@ -1,33 +1,33 @@
-menu "Pocket Radar: applicazione"
+menu "Pocket Radar: application"
 
     config PR_BLE_NAME
-        string "Nome Bluetooth del dispositivo"
+        string "Bluetooth name of the device"
         default "Pocket Radar"
 
     config PR_BLE_PAIRING
-        bool "Richiedi l'abbinamento con codice"
+        bool "Ask for pairing with a code"
         default y
         help
-            Il telefono deve inserire il codice a sei cifre mostrato sul
-            display prima di poter leggere o cambiare qualcosa. Disattivalo
-            solo per le prove automatiche da PC.
+            The phone must type the six-digit code shown on the display before
+            it can read or change anything. Turn it off only for automatic
+            tests from a computer.
 
     config PR_BLE_IDLE_PACE_MS
-        int "Ogni quanti millisecondi si sente il telefono quando non porta dati"
+        int "How often, in milliseconds, the phone is heard when it carries no data"
         range 30 1000
         default 250
         help
-            Finché gli aerei arrivano dal Wi-Fi il telefono serve solo per le
-            impostazioni: sentirlo più di rado fa dormire di più la radio.
-            Quando è il telefono a portare gli aerei il ritmo è sempre 75-100 ms.
+            While the aircraft come over Wi-Fi the phone is needed only for the
+            settings: hearing it less often lets the radio sleep more. When the
+            phone brings the aircraft the pace is always 75-100 ms.
 
     config PR_TEST_BAD_FIRMWARE
-        bool "Firmware di prova che non arriva a confermarsi"
+        bool "Test firmware that never confirms itself"
         default n
         help
-            Solo per provare il ritorno al firmware precedente: questo firmware
-            si ferma prima di dichiararsi funzionante, come farebbe uno
-            difettoso. Installato dalla scheda SD, al riavvio deve tornare
-            quello di prima. Vedi docs/scheda-sd.md.
+            Only to try the return to the previous firmware: this firmware
+            stops before declaring itself good, as a faulty one would.
+            Installed from the SD card, the restart must bring back the one
+            before. See docs/scheda-sd.md.
 
 endmenu

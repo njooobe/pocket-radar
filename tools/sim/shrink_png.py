@@ -3,11 +3,11 @@
 # requires-python = ">=3.10"
 # dependencies = ["pillow"]
 # ///
-"""Rimpicciolisce le immagini del simulatore senza cambiarne un pixel.
+"""Makes the simulator's pictures smaller without changing a pixel.
 
-Il simulatore scrive PNG non compressi (non dipende da nessuna libreria): una
-schermata pesa 250 KB, il foglio con tutte le schermate 14 MB. Hanno pochi
-colori: con una tavolozza e la compressione scendono a pochi KB.
+The simulator writes uncompressed PNGs (it depends on no library): a screen
+weighs 250 KB, the sheet with every screen 14 MB. They have few colours: with a
+palette and compression they come down to a few KB.
 
     tools/sim/shrink_png.py docs/img/lcd-*.png docs/img/schermate.png
 """
@@ -24,7 +24,7 @@ def shrink(path: str) -> tuple[int, int]:
     out = rgb
     if colors:
         indexed = rgb.quantize(colors=len(colors), method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-        if indexed.convert("RGB").tobytes() == rgb.tobytes():  # solo se resta identica
+        if indexed.convert("RGB").tobytes() == rgb.tobytes():  # only if it stays the same
             out = indexed
     tmp = path + ".tmp"
     out.save(tmp, format="PNG", optimize=True)
@@ -41,7 +41,7 @@ def main() -> int:
         return 1
     for path in sys.argv[1:]:
         before, after = shrink(path)
-        print(f"{path}: {before} -> {after} byte")
+        print(f"{path}: {before} -> {after} bytes")
     return 0
 
 

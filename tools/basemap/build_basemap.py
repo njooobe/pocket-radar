@@ -3,24 +3,24 @@
 # requires-python = ">=3.10"
 # dependencies = ["shapely>=2.0", "numpy"]
 # ///
-"""Costruisce la mappa vettoriale del dispositivo (.prmap).
+"""Builds the device's vector map (.prmap).
 
-Uso:  uv run tools/basemap/build_basemap.py [--out out/basemap.prmap]
-      uv run tools/basemap/build_basemap.py --card [--out out/basemap-card.prmap]
+Usage:  uv run tools/basemap/build_basemap.py [--out out/basemap.prmap]
+        uv run tools/basemap/build_basemap.py --card [--out out/basemap-card.prmap]
 
-Senza opzioni produce la mappa che sta nella flash (meno di 8 MB). Con --card
-produce quella per la scheda SD (da copiare in pocket-radar/basemap.prmap): la
-stessa, più un terzo livello di dettaglio con strade, ferrovie, i paesi e i
-campi di volo minori.
+With no options it makes the map that lives in the flash (under 8 MB). With
+--card it makes the one for the SD card (to copy to pocket-radar/basemap.prmap):
+the same, plus a third level of detail with roads, railways, towns and the
+smaller airfields.
 
-Dati di partenza, scaricati alla prima esecuzione in tools/basemap/cache/:
-  - Natural Earth (pubblico dominio): terre, laghi, fiumi, confini, aree
-    urbane, città; per la scheda anche strade e ferrovie
-  - OurAirports (pubblico dominio): aeroporti
-  - GeoNames (CC BY 4.0, https://www.geonames.org), solo per la scheda: i
-    centri abitati da 500 abitanti in su (cities500)
+Source data, downloaded on the first run into tools/basemap/cache/:
+  - Natural Earth (public domain): land, lakes, rivers, borders, urban areas,
+    cities; for the card also roads and railways
+  - OurAirports (public domain): airports
+  - GeoNames (CC BY 4.0, https://www.geonames.org), for the card only: the
+    places with 500 inhabitants or more (cities500)
 
-Il formato del file è descritto in tools/basemap/FORMAT.md.
+The file format is described in tools/basemap/FORMAT.md.
 """
 from __future__ import annotations
 
@@ -47,15 +47,15 @@ NE_URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 GEONAMES_URL = "https://download.geonames.org/export/dump/cities500.zip"
 
-# Tipi di elemento dentro un tile.
+# Kinds of element in a tile.
 LAND, URBAN, LAKE, RIVER, BORDER = 1, 2, 3, 4, 5
-ROAD, RAIL, PLACE, AIRFIELD = 6, 7, 8, 9   # solo nella mappa per la scheda
+ROAD, RAIL, PLACE, AIRFIELD = 6, 7, 8, 9   # only in the map for the card
 LINES = (RIVER, BORDER, ROAD, RAIL)
-# L'ordine in cui il dispositivo li disegna: è l'ordine in cui stanno nel tile.
+# The order the device draws them in: the order they have in the tile.
 DRAW_ORDER = {LAND: 0, URBAN: 1, LAKE: 2, RIVER: 3, BORDER: 4, RAIL: 5, ROAD: 6, AIRFIELD: 7, PLACE: 8}
 
-# Livelli di dettaglio, dal più largo al più fine. Il dispositivo usa il primo
-# il cui min_mpp (metri per pixel) non supera la scala della vista.
+# Levels of detail, from the widest to the finest. The device uses the first
+# whose min_mpp (metres per pixel) is not above the scale of the view.
 LODS = [
     dict(
         tile_deg=10.0, min_mpp=2000, simplify=0.004, min_area=2e-5,
@@ -70,8 +70,8 @@ LODS = [
     ),
 ]
 
-# La mappa per la scheda: i primi due livelli sono gli stessi (il secondo si
-# ferma prima), il terzo ha tile di 1° e porta con sé strade, ferrovie e nomi.
+# The map for the card: the first two levels are the same (the second stops
+# sooner), the third has tiles of 1° and brings roads, railways and names.
 CARD_LODS = [
     LODS[0],
     dict(LODS[1], min_mpp=800),
@@ -83,11 +83,11 @@ CARD_LODS = [
         roads="ne_10m_roads", rails="ne_10m_railroads", names=True,
     ),
 ]
-LOD_HAS_NAMES = 1          # bit del campo "opzioni" di un livello
-MAX_TOWNS_PER_TILE = 800   # i più importanti: una vista ne mostra una manciata
+LOD_HAS_NAMES = 1          # bit of the "options" field of a level
+MAX_TOWNS_PER_TILE = 800   # the most important: a view shows a handful
 
 PLACE_SIZE, AIRPORT_SIZE = 32, 16
-KEPT_ACCENTS = "ÀÈÉÌÒÙ"  # gli unici accenti che il font del dispositivo disegna
+KEPT_ACCENTS = "ÀÈÉÌÒÙ"  # the only accents the device's font draws
 
 
 def log(msg: str) -> None:
@@ -98,7 +98,7 @@ def fetch(url: str, name: str) -> Path:
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / name
     if not path.exists():
-        log(f"scarico {name} ...")
+        log(f"downloading {name} ...")
         req = urllib.request.Request(url, headers={"User-Agent": "pocket-radar-basemap"})
         with urllib.request.urlopen(req, timeout=120) as r, open(path, "wb") as f:
             while chunk := r.read(1 << 16):
@@ -107,7 +107,7 @@ def fetch(url: str, name: str) -> Path:
 
 
 def load(name: str):
-    """Restituisce (geometrie, proprietà) di un file Natural Earth."""
+    """Returns (geometries, properties) of a Natural Earth file."""
     data = json.loads(fetch(NE_URL + name + ".geojson", name + ".geojson").read_text(encoding="utf-8"))
     geoms, props = [], []
     for feat in data["features"]:
@@ -122,7 +122,7 @@ def load(name: str):
 
 
 class Tiler:
-    """Ritaglia le geometrie sulla griglia di un livello di dettaglio."""
+    """Cuts geometries along the grid of a level of detail."""
 
     def __init__(self, tile_deg: float):
         self.tile = tile_deg
@@ -136,7 +136,7 @@ class Tiler:
     def lon(self, tx: int) -> float:
         return -180.0 + tx * self.tile
 
-    def lat(self, ty: int) -> float:  # bordo nord della riga ty
+    def lat(self, ty: int) -> float:  # north edge of row ty
         return 90.0 - ty * self.tile
 
     def add_layer(self, geoms, kind: int, ranks=None, polygons=True, detect_full=False):
@@ -168,7 +168,7 @@ class Tiler:
         bounds = shapely.bounds(geoms)
         for a, b, c, d in halves:
             x0, x1 = self.lon(a), self.lon(c)
-            y1, y0 = self.lat(b), self.lat(d)  # b è la riga più a nord
+            y1, y0 = self.lat(b), self.lat(d)  # b is the northern row
             mask = (bounds[:, 0] < x1) & (bounds[:, 2] > x0) & (bounds[:, 1] < y1) & (bounds[:, 3] > y0)
             if not mask.any():
                 continue
@@ -181,7 +181,7 @@ class Tiler:
         v = np.rint((self.lat(ty) - coords[:, 1]) / self.tile * 65535)
         q = np.stack([np.clip(u, 0, 65535), np.clip(v, 0, 65535)], axis=1).astype(np.int64)
         keep = np.ones(len(q), dtype=bool)
-        keep[1:] = np.any(q[1:] != q[:-1], axis=1)  # via i punti consecutivi identici
+        keep[1:] = np.any(q[1:] != q[:-1], axis=1)  # no identical consecutive points
         return q[keep]
 
     def _emit(self, geoms, ranks, tx, ty, kind, polygons):
@@ -201,11 +201,11 @@ class Tiler:
                     q = self._quantize(np.asarray(part.coords)[:, :2], tx, ty)
                     if len(q) >= 2:
                         out.append((kind, int(rank), q))
-                elif tid == 7:  # GeometryCollection prodotta dal ritaglio
+                elif tid == 7:  # GeometryCollection left by the cutting
                     self._emit(np.array([part], dtype=object), [rank], tx, ty, kind, polygons)
 
     def add_point(self, kind: int, rank: int, lat: float, lon: float, text: bytes):
-        """Un punto con un nome (un paese, un campo di volo) nel tile che lo contiene."""
+        """A point with a name (a town, an airfield) in the tile that holds it."""
         tx = min(self.cols - 1, max(0, int((lon + 180.0) // self.tile)))
         ty = min(self.rows - 1, max(0, int((90.0 - lat) // self.tile)))
         u = int(min(65535, max(0, round((lon - self.lon(tx)) / self.tile * 65535))))
@@ -214,14 +214,14 @@ class Tiler:
         self.has_names = True
 
     def tile_bytes(self, tx: int, ty: int) -> bytes:
-        # Nell'ordine di disegno; tra le strade prima le minori, così le
-        # autostrade passano sopra. (L'ordinamento è stabile: a parità resta
-        # l'ordine di arrivo, e la mappa per la flash esce identica a prima.)
+        # In drawing order; among the roads the minor ones first, so that the
+        # motorways pass over them. (The sort is stable: ties keep the order in
+        # which they came, and the map for the flash comes out as before.)
         feats = sorted(self.features.get((tx, ty), []),
                        key=lambda f: (DRAW_ORDER[f[0]], -f[1] if f[0] == ROAD else 0))
         chunks = []
         for kind, rank, q in feats:
-            # un anello o una linea non può superare 65535 punti: si spezza
+            # a ring or a line cannot have more than 65535 points: it is split
             step = 65535
             for i in range(0, len(q), step - 1 if kind in LINES else step):
                 part = q[i:i + step]
@@ -229,8 +229,8 @@ class Tiler:
                     continue
                 chunks.append(struct.pack("<BBH", kind, min(rank, 255), len(part)))
                 chunks.append(part.astype("<u2").tobytes())
-        # I nomi: il primo "punto" è la posizione, i seguenti sono il testo a
-        # gruppi di quattro byte. Dal più importante, i campi di volo prima.
+        # The names: the first "point" is the position, the next ones are the
+        # text in groups of four bytes. Most important first, airfields first.
         pts = sorted(self.points.get((tx, ty), []), key=lambda f: (DRAW_ORDER[f[0]], f[1]))
         towns = 0
         for kind, rank, u, v, text in pts:
@@ -244,13 +244,13 @@ class Tiler:
         return b"".join(chunks)
 
 
-# Le strade di Natural Earth sono tracciate a grandi linee: più precisione di
-# così (circa 50 m) sarebbe finta.
+# Natural Earth's roads are traced roughly: more precision than this (about
+# 50 m) would be fake.
 ROAD_TOLERANCE = 0.0005
 
 
 def road_rank(p: dict) -> int:
-    """0 autostrade e superstrade, 1 strade principali, 2 le altre; -1 = da scartare."""
+    """0 motorways and expressways, 1 main roads, 2 the others; -1 = dropped."""
     kind = str(p.get("type") or "")
     scale = int(p.get("scalerank") or 9)
     if kind.startswith("Ferry"):
@@ -259,7 +259,7 @@ def road_rank(p: dict) -> int:
         return 0 if int(p.get("expressway") or 0) or scale <= 4 else 1
     if kind == "Secondary Highway":
         return 1
-    if kind == "Unknown":  # quasi tutta l'Asia: decide la scala
+    if kind == "Unknown":  # most of Asia: the scale decides
         return 0 if scale <= 4 else 1 if scale <= 7 else 2
     return 2
 
@@ -290,8 +290,8 @@ def build_lod(cfg: dict) -> Tiler:
 
     if cfg.get("rails"):
         geoms, props = load(cfg["rails"])
-        # category 1 e 2 sono le linee in esercizio; il resto (in costruzione,
-        # dismesse, traghetti ferroviari) non serve a orientarsi.
+        # category 1 and 2 are the lines in service; the rest (being built,
+        # closed, train ferries) does not help to find one's way.
         keep = np.array([int(p.get("category") or 0) in (1, 2) for p in props])
         tiler.add_layer(shapely.simplify(geoms[keep], ROAD_TOLERANCE), RAIL, polygons=False)
     if cfg.get("roads"):
@@ -301,8 +301,8 @@ def build_lod(cfg: dict) -> Tiler:
         tiler.add_layer(shapely.simplify(geoms[keep], ROAD_TOLERANCE), ROAD, ranks[keep], polygons=False)
 
     n = sum(len(v) for v in tiler.features.values())
-    log(f"livello {cfg['tile_deg']:g}°: {len(tiler.features)} tile con geometria, "
-        f"{len(tiler.base_land)} di sola terra, {n} elementi ({time.time() - t0:.0f} s)")
+    log(f"level {cfg['tile_deg']:g}°: {len(tiler.features)} tiles with geometry, "
+        f"{len(tiler.base_land)} all land, {n} elements ({time.time() - t0:.0f} s)")
     return tiler
 
 
@@ -310,7 +310,7 @@ def build_lod(cfg: dict) -> Tiler:
 
 
 def device_text(s: str, max_bytes: int) -> bytes:
-    """Maiuscole, senza segni che il font non ha, al più max_bytes in UTF-8."""
+    """Capitals, without the marks the font lacks, at most max_bytes in UTF-8."""
     out = []
     for ch in s.upper():
         if ch in KEPT_ACCENTS or (ch.isascii() and (ch.isalnum() or ch in " .'-")):
@@ -346,15 +346,15 @@ def build_places() -> bytes:
     for rank, _, lat, lon, text in rows:
         out += struct.pack("<iiBB22s", round(lat * 1e5), round(lon * 1e5), rank, 0, text)
     assert len(out) == len(rows) * PLACE_SIZE
-    log(f"città: {len(rows)}")
+    log(f"cities: {len(rows)}")
     return bytes(out)
 
 
 def build_airports() -> bytes:
-    """Aeroporti con codice IATA. Il rango decide a quale zoom compaiono:
-    2 = grandi e noti, 3 = grandi oppure medi noti, 4 = medi con voli di linea,
-    6 = medi senza voli di linea, 8 = piccoli con voli di linea."""
-    # Natural Earth elenca circa 900 aeroporti di rilievo: serve a ordinare per importanza.
+    """Airports with an IATA code. The rank decides from which zoom they show:
+    2 = large and notable, 3 = large, or medium and notable, 4 = medium with
+    scheduled flights, 6 = medium without them, 8 = small with scheduled flights."""
+    # Natural Earth lists about 900 notable airports: it helps to sort by importance.
     _, ne_props = load("ne_10m_airports")
     notable = {str(p.get("iata_code") or "").upper(): int(p.get("scalerank") or 9) for p in ne_props}
     path = fetch(AIRPORTS_URL, "airports.csv")
@@ -386,15 +386,15 @@ def build_airports() -> bytes:
         out += struct.pack("<iiB3s4s", round(lat * 1e5), round(lon * 1e5), rank,
                            iata.encode("ascii"), icao.encode("ascii", "ignore"))
     assert len(out) == len(rows) * AIRPORT_SIZE
-    log(f"aeroporti: {len(rows)}")
+    log(f"airports: {len(rows)}")
     return bytes(out)
 
 
-# Lo schermo è largo 128 pixel: un nome oltre i 18 caratteri non trova posto.
+# The screen is 128 pixels wide: a name over 18 characters finds no room.
 TOWN_NAME_CHARS = 18
 SAINTS = [("SANT'", "S."), ("SANTA ", "S. "), ("SANTO ", "S. "), ("SAN ", "S. "), ("SAO ", "S. "),
           ("SAINTE-", "STE-"), ("SAINT-", "ST-"), ("SAINTE ", "STE. "), ("SAINT ", "ST. "), ("SANKT ", "ST. ")]
-# Parole che non possono chiudere un nome accorciato ("CASTELNUOVO DI").
+# Words that cannot end a shortened name ("CASTELNUOVO DI").
 CONNECTORS = {"DEL", "DELLA", "DELLO", "DEI", "DEGLI", "DELLE", "DI", "DE", "DA", "SUL", "SULLA", "SULLO",
               "IN", "A", "AL", "ALLA", "NEL", "CON", "E", "ED", "LA", "LE", "LES", "DU", "DES", "SUR", "EN",
               "AN", "AM", "DER", "IM", "BEI", "ZU", "UND", "OF", "ON", "UPON", "THE", "AND", "Y", "VON", "VAN",
@@ -403,7 +403,7 @@ CONNECTORS = {"DEL", "DELLA", "DELLO", "DEI", "DEGLI", "DELLE", "DI", "DE", "DA"
 
 
 def short_town_name(name: str) -> str:
-    """Accorcia come fanno i cartelli: S. BENEDETTO DEL TRONTO diventa S. BENEDETTO."""
+    """Shortens as road signs do: S. BENEDETTO DEL TRONTO becomes S. BENEDETTO."""
     if len(name) <= TOWN_NAME_CHARS:
         return name
     for long, short in SAINTS:
@@ -418,8 +418,8 @@ def short_town_name(name: str) -> str:
     while len(words) > 1 and (words[-1] in CONNECTORS or words[-1].endswith("'")):
         words.pop()
     name = " ".join(words)
-    # Un nome doppio tagliato a metà (ACILIA-CASTEL FUSANO-OSTIA ANTICA) si
-    # ferma al primo dei due; uno troppo lungo senza spazi, al trattino.
+    # A double name cut in the middle (ACILIA-CASTEL FUSANO-OSTIA ANTICA) stops
+    # at the first of the two; one too long without spaces, at the dash.
     if cut and "-" in words[-1]:
         name = name[:name.rindex("-")]
     if len(name) > TOWN_NAME_CHARS and "-" in name[:TOWN_NAME_CHARS + 1]:
@@ -432,23 +432,23 @@ def town_text(name: str) -> bytes:
 
 
 def town_importance(population: float) -> int:
-    """Da 0 (le metropoli) a 255 (nessun abitante noto), in scala logaritmica:
-    serve a mettere in fila i paesi di tile diversi."""
+    """From 0 (the largest cities) to 255 (no known inhabitants), on a log
+    scale: it puts the towns of different tiles in one order."""
     return int(min(255, max(0, round(255 - 14.2 * math.log(max(population, 0) + 1)))))
 
 
 def add_towns(tiler: Tiler) -> None:
-    """I centri abitati di GeoNames, con i nomi italiani di Natural Earth per le
-    città che li hanno (Parigi, Monaco di Baviera)."""
+    """GeoNames' towns, with Natural Earth's Italian names for the cities that
+    have one (Parigi, Monaco di Baviera)."""
     with zipfile.ZipFile(fetch(GEONAMES_URL, "cities500.zip")) as z:
         lines = io.TextIOWrapper(z.open("cities500.txt"), encoding="utf-8").read().splitlines()
-    towns = []   # [lat, lon, abitanti, testo]
+    towns = []   # [lat, lon, inhabitants, text]
     cells: dict[tuple[int, int], list[int]] = {}
-    names = []   # per ogni paese, l'insieme dei suoi nomi (per riconoscere le città di Natural Earth)
+    names = []   # for each town, the set of its names (to recognise Natural Earth's cities)
     for line in lines:
         f = line.split("\t")
         if len(f) < 15 or f[7] in ("PPLX", "PPLH", "PPLQ", "PPLW", "PPLCH"):
-            continue  # quartieri, luoghi abbandonati o scomparsi
+            continue  # districts, places abandoned or gone
         lat, lon, pop = float(f[4]), float(f[5]), float(f[14] or 0)
         text = town_text(f[1]) or town_text(f[2])
         if not text:
@@ -476,7 +476,7 @@ def add_towns(tiler: Tiler) -> None:
                         continue
                     if names[i] & known and (best < 0 or t[2] > towns[best][2]):
                         best = i
-        if best >= 0:  # la stessa città: prende il nome italiano e la popolazione dell'area urbana
+        if best >= 0:  # the same city: it takes the Italian name and the population of the urban area
             towns[best][3] = italian
             towns[best][2] = max(towns[best][2], pop)
             renamed += 1
@@ -485,13 +485,13 @@ def add_towns(tiler: Tiler) -> None:
             added += 1
     for lat, lon, pop, text in sorted(towns, key=lambda t: -t[2]):
         tiler.add_point(PLACE, town_importance(pop), lat, lon, text)
-    log(f"paesi: {len(towns)} ({renamed} con il nome di Natural Earth, {added} solo lì)")
+    log(f"towns: {len(towns)} ({renamed} with Natural Earth's name, {added} only there)")
 
 
 def add_airfields(tiler: Tiler) -> None:
-    """I campi che l'elenco generale lascia fuori: aeroporti medi senza codice
-    IATA (rango 6), piccoli con codice IATA ma senza voli di linea (9), piccoli
-    con il solo codice ICAO (10). Quelli senza un vero codice restano fuori."""
+    """The fields the general list leaves out: medium airports without an IATA
+    code (rank 6), small ones with an IATA code but no scheduled flights (9),
+    small ones with only an ICAO code (10). Those without a real code stay out."""
     n = 0
     with open(fetch(AIRPORTS_URL, "airports.csv"), newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
@@ -508,7 +508,7 @@ def add_airfields(tiler: Tiler) -> None:
             elif kind == "small_airport" and not iata:
                 code, rank = (icao if len(icao) == 4 and icao.isalnum() else ""), 10
             else:
-                continue  # già nell'elenco generale, oppure eliporti, idroscali, chiusi
+                continue  # already in the general list, or heliports, seaplane bases, closed
             if not code or not code.isascii():
                 continue
             try:
@@ -517,7 +517,7 @@ def add_airfields(tiler: Tiler) -> None:
                 continue
             tiler.add_point(AIRFIELD, rank, lat, lon, code.encode("ascii"))
             n += 1
-    log(f"campi di volo minori: {n}")
+    log(f"minor airfields: {n}")
 
 
 # ------------------------------------------------------------------- output ---
@@ -526,7 +526,7 @@ def add_airfields(tiler: Tiler) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--card", action="store_true",
-                    help="la mappa per la scheda SD: strade, ferrovie, paesi e campi di volo minori")
+                    help="the map for the SD card: roads, railways, towns and minor airfields")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     lods = CARD_LODS if args.card else LODS
@@ -580,8 +580,8 @@ def main() -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(out)
     sizes = sorted((len(b) for b in blobs), reverse=True)
-    log(f"scritto {path}: {file_size / 1e6:.2f} MB (tile più grande {sizes[0] / 1024:.0f} KB, "
-        f"il centesimo {sizes[min(99, len(sizes) - 1)] / 1024:.0f} KB)")
+    log(f"wrote {path}: {file_size / 1e6:.2f} MB (largest tile {sizes[0] / 1024:.0f} KB, "
+        f"the hundredth {sizes[min(99, len(sizes) - 1)] / 1024:.0f} KB)")
 
 
 if __name__ == "__main__":

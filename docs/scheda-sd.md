@@ -122,7 +122,7 @@ tools/dev/radarctl.py sd ls       # i file nella cartella
 tools/dev/radarctl.py sd log      # le ultime righe del registro
 tools/dev/radarctl.py sd rm nome  # cancella un file della cartella
 tools/dev/radarctl.py sd eject    # prima di sfilare la scheda da acceso
-tools/dev/radarctl.py sd format si  # cancella tutta la scheda e la rifà FAT32
+tools/dev/radarctl.py sd format yes  # cancella tutta la scheda e la rifà FAT32
 ```
 
 E senza app, con il telefono finto sul computer (via Bluetooth, vedi

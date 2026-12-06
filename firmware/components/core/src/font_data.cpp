@@ -1,4 +1,4 @@
-// File generato da tools/fontgen/fontgen.py: non modificare a mano.
+// Made by tools/fontgen/fontgen.py: do not edit by hand.
 // Font: Silkscreen, (c) The Silkscreen Project Authors, SIL Open Font License 1.1.
 #include "pr/font.h"
 
