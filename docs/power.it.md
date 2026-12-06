@@ -9,6 +9,13 @@ datasheet dell'ESP32-S3. Retroilluminazione e resto della scheda non sono
 misurati: sono ipotesi. Un misuratore USB, o un multimetro in serie sul filo
 3V3, trasforma la stima in una misura.
 
+Il tempo di sonno è la somma dei sonni, cronometrati uno per uno. Le
+statistiche di ESP-IDF ne contano una parte come lavoro alla massima velocità:
+un core svegliato proprio mentre l'altro va a dormire conta tutto il sonno come
+suo. Con il menu aperto e il Bluetooth che chiama dicevano addormentato il 72%
+dove i sonni sommano il 77% (il 75% senza l'entrata e l'uscita di ognuno), e la
+stima scende da 22,0 a 19,6 mA. `power` mostra entrambe le cifre.
+
 ## Il chip
 
 Quote di tempo misurate sulla scheda con prove di 60–240 secondi

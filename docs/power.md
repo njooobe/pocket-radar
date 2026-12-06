@@ -9,6 +9,13 @@ typical values in the ESP32-S3 datasheet. The backlight and the rest of the
 board are not measured: they are assumptions. A USB meter, or a multimeter in
 series on the 3V3 wire, turns the estimate into a measurement.
 
+The time asleep is the sum of the sleeps, timed one by one. ESP-IDF's own
+statistics book part of it as work at full speed: a core woken just as the
+other one goes to sleep counts the whole sleep as its own. With the menu open
+and Bluetooth calling out they said asleep 72% where the sleeps add up to 77%
+(75% without the way in and out of each), and the estimate drops from 22.0 to
+19.6 mA. `power` shows both figures.
+
 ## The chip
 
 Shares of time measured on the board with runs of 60–240 seconds

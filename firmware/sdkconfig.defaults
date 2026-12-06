@@ -64,6 +64,9 @@ CONFIG_PM_ENABLE=y
 # needs memory that is not there.
 CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP=n
 CONFIG_PM_PROFILING=y
+# The sleeps timed one by one, for the "power" command: the statistics above
+# book part of the sleep as work at 160 MHz.
+CONFIG_PM_LIGHT_SLEEP_CALLBACKS=y
 CONFIG_PM_SLP_IRAM_OPT=y
 CONFIG_PM_RTOS_IDLE_OPT=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y

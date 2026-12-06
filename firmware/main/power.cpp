@@ -6,6 +6,7 @@
 // is measured here, the current of each state is the typical figure from the
 // ESP32-S3 datasheet (v2.2, tables 5-7 to 5-10), and what the rest of the
 // hardware draws (backlight, board) is assumed and said so.
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +37,35 @@ constexpr float kRadioRxMa = 88.0f;  // receiver on (Wi-Fi 88, Bluetooth 93)
 constexpr float kRadioTxExtraMa = 200.0f;  // a transmission adds this much while it lasts
 constexpr float kBtRfShare = 0.35f;  // assumed share of the Bluetooth controller's awake time with the radio on
 constexpr float kTxShare = 0.04f;    // assumed share of the radio's awake time spent transmitting
+// Going into a light sleep and coming out of it, time awake at 40 MHz: on the S3
+// ESP-IDF counts 382 us of software and 133 of hardware to come out (sleep_modes.c);
+// going in is assumed to take a hundred more.
+constexpr double kSleepEdgesUs = 600;
+
+// The sleeps, timed one by one. The SDK's own statistics (esp_pm_dump_locks)
+// book part of the sleep as work at 160 MHz: a core woken by an interrupt reads
+// the clock for its lock, then waits for the other core, which may be on its
+// way into a sleep; when it gets on, the whole sleep counts as its work, from
+// the time it read. With the menu open and Bluetooth calling out the SDK said
+// asleep 70% where the sleeps add up to 82% (both clocks working the same 7.5%
+// at 160 MHz once that is taken back).
+portMUX_TYPE s_sleptLock = portMUX_INITIALIZER_UNLOCKED;
+int64_t s_sleptUs = 0;  // the way in and out included
+int64_t s_sleeps = 0;
+
+#if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+// Called by the idle task of the core that slept, while the SDK holds its lock
+// for switching speeds: kept short, and in IRAM.
+esp_err_t IRAM_ATTR onSleepEnd(int64_t sleptUs, void*) {
+    if (sleptUs > 0) {  // 0: the sleep was not even tried
+        portENTER_CRITICAL_SAFE(&s_sleptLock);
+        s_sleptUs += sleptUs;
+        ++s_sleeps;
+        portEXIT_CRITICAL_SAFE(&s_sleptLock);
+    }
+    return ESP_OK;
+}
+#endif
 
 struct Lock {
     char name[16];
@@ -49,7 +79,9 @@ struct Snapshot {
     int64_t modeUs[4] = {};  // SLEEP, APB_MIN, APB_MAX, CPU_MAX
     Lock locks[24] = {};
     int lockCount = 0;
-    int64_t sleeps = 0;      // times the chip went to sleep
+    int64_t sleeps = 0;      // times the chip went to sleep, by the SDK's count
+    int64_t sleptUs = 0;     // the timed sleeps (see onSleepEnd)
+    int64_t timedSleeps = 0;
     int64_t lockUs(const char* name) const {
         for (int i = 0; i < lockCount; ++i) {
             if (!strcmp(locks[i].name, name)) return locks[i].us;
@@ -74,6 +106,10 @@ Snapshot take() {
     esp_pm_dump_locks(f);
     fclose(f);
     s.atUs = esp_timer_get_time();
+    portENTER_CRITICAL(&s_sleptLock);
+    s.sleptUs = s_sleptUs;
+    s.timedSleeps = s_sleeps;
+    portEXIT_CRITICAL(&s_sleptLock);
     static const char* const kModes[] = {"SLEEP", "APB_MIN", "APB_MAX", "CPU_MAX"};
     char* save = nullptr;
     for (char* line = strtok_r(text, "\n", &save); line; line = strtok_r(nullptr, "\n", &save)) {
@@ -163,32 +199,51 @@ volatile bool s_usb = true;
 void describe(const Snapshot& from, const Snapshot& to, uint8_t brightness, bool displayOn) {
     const double total = double(to.atUs - from.atUs);
     if (total <= 0) return;
-    double share[4];
-    double known = 0;
-    for (int i = 0; i < 4; ++i) {
-        share[i] = double(to.modeUs[i] - from.modeUs[i]) / total;
-        known += share[i];
+    const double seconds = total / 1e6;
+    double sdk[4];  // the SDK's shares of time: asleep, at 40 MHz, at 80, at 160
+    for (int i = 0; i < 4; ++i) sdk[i] = double(to.modeUs[i] - from.modeUs[i]) / total;
+    double asleep = sdk[0], at40 = sdk[1], at80 = sdk[2], at160 = sdk[3];
+    double sleeps = double(to.sleeps - from.sleeps) / seconds;
+    const int64_t timed = to.timedSleeps - from.timedSleeps;
+    if (timed > 0) {
+        // The sleeps as timed, less the way in and out of each, which is time
+        // at 40 MHz. Sleep the SDK booked as work goes back to sleep; what it
+        // booked as asleep beyond the timed sleeps was idle at 40 MHz.
+        const double slept = double(to.sleptUs - from.sleptUs) / total;
+        const double edges = std::min(slept, double(timed) * kSleepEdgesUs / total);
+        const double booked = slept - sdk[0];
+        if (booked > 0) {
+            const double from160 = std::min(booked, at160);
+            at160 -= from160;
+            at80 -= std::min(booked - from160, at80);
+        } else {
+            at40 -= booked;
+        }
+        asleep = slept - edges;
+        at40 += edges;
+        sleeps = double(timed) / seconds;
     }
     // Each radio holds a lock of its own for as long as it is awake.
     const double wifi = double(to.lockUs("wifi") - from.lockUs("wifi")) / total;
     const double bt = double(to.lockUs("bt") - from.lockUs("bt")) / total;
     const double spi = double(to.lockUs("spi_master") - from.lockUs("spi_master")) / total;
-    const double busy0 = double(to.lockUs("rtos0") - from.lockUs("rtos0")) / total;
-    const double busy1 = double(to.lockUs("rtos1") - from.lockUs("rtos1")) / total;
-    printf("interval      %.0f s\n", total / 1e6);
-    printf("processor     asleep %.1f%%, awake at 40 MHz %.1f%%, at 80 MHz %.1f%%, working at 160 MHz %.1f%%\n", share[0] * 100,
-           share[1] * 100, share[2] * 100, share[3] * 100);
-    printf("working       core 0 (network) %.1f%%, core 1 (screen) %.1f%%, sending to the display %.1f%%\n", busy0 * 100,
-           busy1 * 100, spi * 100);
+    printf("interval      %.0f s\n", seconds);
+    printf("processor     asleep %.1f%%, awake at 40 MHz %.1f%%, at 80 MHz %.1f%%, working at 160 MHz %.1f%%\n", asleep * 100,
+           at40 * 100, at80 * 100, at160 * 100);
+    if (timed > 0) {
+        printf("              (the SDK's count: asleep %.1f%%, at 160 MHz %.1f%%; it books part of the sleep as work)\n",
+               sdk[0] * 100, sdk[3] * 100);
+    } else if (sleeps > 0) {
+        printf("              (the sleeps were not timed: these are the SDK's figures, which book part of the sleep as work)\n");
+    }
     printf("radio awake   Wi-Fi %.1f%%, Bluetooth %.1f%% of the time\n", wifi * 100, bt * 100);
+    printf("display       sending to it %.1f%% of the time\n", spi * 100);
     // Every time the chip wakes it stays up for a while whatever the reason: how often counts.
-    const double seconds = total / 1e6;
-    const double sleeps = double(to.sleeps - from.sleeps) / seconds;
     const double wifiWakes = double(to.lockCountOf("wifi") - from.lockCountOf("wifi")) / seconds;
     const double btWakes = double(to.lockCountOf("bt") - from.lockCountOf("bt")) / seconds;
     if (sleeps > 0) {
         printf("wake-ups      %.1f a second, awake %.1f ms each time (Wi-Fi %.1f/s for %.1f ms, Bluetooth %.1f/s for %.1f ms)\n",
-               sleeps, (1 - share[0]) * 1000 / sleeps, wifiWakes, wifiWakes > 0 ? wifi * 1000 / wifiWakes : 0, btWakes,
+               sleeps, (1 - asleep) * 1000 / sleeps, wifiWakes, wifiWakes > 0 ? wifi * 1000 / wifiWakes : 0, btWakes,
                btWakes > 0 ? bt * 1000 / btWakes : 0);
     }
 
@@ -197,7 +252,7 @@ void describe(const Snapshot& from, const Snapshot& to, uint8_t brightness, bool
     // and listens for a part of them (kBtRfShare, assumed).
     double radio = wifi + bt * kBtRfShare;
     if (radio > 1) radio = 1;
-    const double chip = share[0] * kSleepMa + share[1] * kIdle40Ma + share[2] * kIdle80Ma + share[3] * kRun160Ma;
+    const double chip = asleep * kSleepMa + at40 * kIdle40Ma + at80 * kIdle80Ma + at160 * kRun160Ma;
     // While the receiver is on the chip draws the receive figure instead of the idle one.
     const double radioMa = radio * (kRadioRxMa - kIdle80Ma) + radio * kTxShare * kRadioTxExtraMa;
     printf("chip estimate %.1f mA (processor %.1f + radio %.1f)\n", chip + radioMa, chip, radioMa);
@@ -252,6 +307,11 @@ void monitorTask(void*) {
 
 void powerInit() {
     board::powerSaveInit();
+#if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+    esp_pm_sleep_cbs_register_config_t sleepEnd = {};
+    sleepEnd.exit_cb = onSleepEnd;
+    if (esp_pm_light_sleep_register_cbs(&sleepEnd) != ESP_OK) ESP_LOGW(TAG, "the sleeps cannot be timed");
+#endif
     xTaskCreate(monitorTask, "power", 6144, nullptr, 2, nullptr);
 }
 
