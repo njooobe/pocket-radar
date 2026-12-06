@@ -35,7 +35,9 @@ struct Status {
     const char* updateVersion = "";  // a firmware waiting on the card: its version ("" = none)
     bool mapOk = false;
     bool mapOnCard = false;          // the map in use comes from the SD card
-    int32_t cardMb = -1;             // size of the SD card; -1 no card, -2 a card that cannot be read
+    int32_t cardMb = -1;             // size of the SD card in MiB; -1 no card, -2 a card that cannot be read, -3 ejected
+    int32_t cardFreeMb = -1;         // free space on it, -1 not known
+    int8_t cardIncomingPct = -1;     // a file coming from the phone: how much of it is on the card (-1: none)
     const char* ssid = "";
     const char* ip = "";
     const char* version = "";
@@ -53,6 +55,9 @@ public:
     virtual void powerOff() {}
     virtual void settingsChanged() {}                               // persist them
     virtual void installUpdate() {}                                 // the firmware waiting on the card
+    virtual void cardEject() {}                                     // stop using the card: it can be taken out
+    virtual void cardMount() {}                                     // use it again
+    virtual void cardFormat() {}                                    // erase it and give it a FAT32 file system
     virtual void soundPreview() {}                                  // the volume changed: let it be heard
     virtual void alert(Alert kind) { (void)kind; }                  // something worth a sound just appeared
 };
@@ -61,7 +66,7 @@ class PlaneSprites;
 
 class Ui {
 public:
-    enum class Screen : uint8_t { Map, Detail, Menu, Info };
+    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card };
 
     Ui(Settings& settings, Traffic& traffic, RouteCache& routes, Basemap* map, Host& host);
     ~Ui();
@@ -91,7 +96,9 @@ public:
     // With the menu or the information screen open, the phone is let in even
     // when Bluetooth is otherwise resting: opening the menu is how one says
     // "I want to use the app now".
-    bool doorOpen() const { return !asleep_ && (screen_ == Screen::Menu || screen_ == Screen::Info); }
+    bool doorOpen() const {
+        return !asleep_ && (screen_ == Screen::Menu || screen_ == Screen::Info || screen_ == Screen::Card);
+    }
     Screen screen() const { return screen_; }
     uint32_t selected() const { return sel_; }
     const char* toastText() const { return toastUntil_ ? toast_ : ""; }  // what the note on screen says
@@ -109,10 +116,12 @@ private:
     void lookForAlerts(uint32_t nowMs);
     bool alertOnce(uint32_t hex, uint32_t nowMs);
 
-    void drawMap(Canvas& fb, const Status& st, uint32_t nowMs);
+    void drawMap(Canvas& fb, const Status& st);
     void drawDetail(Canvas& fb);
     void drawMenu(Canvas& fb, const Status& st);
     void drawInfo(Canvas& fb, const Status& st);
+    void drawCard(Canvas& fb, const Status& st);
+    void drawToast(Canvas& fb);
     void drawPairing(Canvas& fb, const Status& st);
     void drawUpdating(Canvas& fb, const Status& st);
     void drawStatusBar(Canvas& fb, const Status& st);
@@ -129,9 +138,18 @@ private:
     uint32_t sel_ = 0;
     // The menu is a list that depends on what is there (a firmware to install).
     enum class MenuItem : uint8_t {
-        Place, Brightness, Filter, DimAfter, SleepAfter, Units, DataEvery, Sound, Phone, Info, Update, PowerOff
+        Place, Brightness, Filter, DimAfter, SleepAfter, Units, DataEvery, Sound, Phone, Info, Card, Update, PowerOff
     };
+    static constexpr int kMenuMax = 16;
     int menuItems(MenuItem* out) const;
+    // The card screen: what can be done with the card as it is.
+    enum class CardDo : uint8_t { Eject, Mount, Format };
+    int cardActions(CardDo* out) const;
+    void cardAction();
+    bool formatArmed() const;
+    int cardRow_ = 0;
+    int32_t cardMb_ = -1;          // as the platform said at the latest frame
+    uint32_t formatArmedMs_ = 0;   // the first OK on "format": a second one soon after erases the card
     int menuIndex_ = 0;
     int menuTop_ = 0;              // first row shown
     bool updateWaiting_ = false;

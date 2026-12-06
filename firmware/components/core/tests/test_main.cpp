@@ -20,6 +20,7 @@
 #include "pr/providers.h"
 #include "pr/settings.h"
 #include "pr/strings.h"
+#include "pr/theme.h"
 #include "pr/traffic.h"
 #include "pr/ui.h"
 
@@ -1365,8 +1366,12 @@ static void testMapFile() {
 struct RecordingHost : Host {
     int viewChanges = 0, saves = 0, powerOffs = 0, updates = 0, soundPreviews = 0;
     int overheads = 0, emergencies = 0;
+    int ejects = 0, mounts = 0, formats = 0;
     void alert(Alert kind) override { ++(kind == Alert::Emergency ? emergencies : overheads); }
     void installUpdate() override { ++updates; }
+    void cardEject() override { ++ejects; }
+    void cardMount() override { ++mounts; }
+    void cardFormat() override { ++formats; }
     void soundPreview() override { ++soundPreviews; }
     int backlight = -1;
     std::string route;
@@ -1536,10 +1541,72 @@ static void testUi() {
     }
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Menu);
+    ui.key(Key::Right, now += 100);  // the card
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Card && ui.doorOpen());
+    {
+        // Ready: eject it, or format it. Formatting asks for a second OK, soon and on that row.
+        st.cardMb = 3780;
+        st.cardFreeMb = 3758;
+        ui.render(fb, st, now += 100);
+        ui.key(Key::Right, now += 100);   // "format"
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.formats == 0);         // the first OK only asks
+        ui.render(fb, st, now += 100);    // "erase everything?"
+        ui.key(Key::Ok, now += 6000);     // too late: this one asks again
+        CHECK(host.formats == 0);
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.formats == 1 && std::strcmp(ui.toastText(), tr(Str::CardFormatting)) == 0);
+        ui.render(fb, st, now += 100);    // the note is drawn on this screen too
+        ui.key(Key::Right, now += 100);   // "format" again (the choices start over after an action)
+        ui.key(Key::Ok, now += 100);
+        ui.key(Key::Left, now += 100);    // moving away is a "no"...
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);      // ...so this OK asks again
+        CHECK(host.formats == 1);
+        ui.key(Key::Left, now += 100);    // "eject"
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.ejects == 1 && host.formats == 1);
+        // Ejected: it can only be taken back.
+        st.cardMb = -3;
+        ui.render(fb, st, now += 100);
+        ui.key(Key::Right, now += 100);   // a single choice: the keys stay on it
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.mounts == 1 && host.formats == 1);
+        // A card that cannot be read: it can only be formatted.
+        st.cardMb = -2;
+        ui.render(fb, st, now += 100);
+        ui.key(Key::Ok, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.formats == 2 && host.ejects == 1);
+        // A file the phone is copying: a line on this screen, and one on the map.
+        st.cardMb = 3780;
+        st.cardIncomingPct = 45;
+        ui.render(fb, st, now += 100);
+        // No card: nothing to do, and OK goes back to the menu.
+        st.cardMb = -1;
+        st.cardIncomingPct = -1;
+        ui.render(fb, st, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Menu);
+        ui.key(Key::Ok, now += 100);      // in again, and out with a long press
+        ui.key(Key::OkLong, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Menu);
+        st.cardMb = 3780;
+    }
     ui.key(Key::Right, now += 100);  // power off (no firmware waiting: no "update" row)
     ui.key(Key::Ok, now += 100);
     CHECK(host.powerOffs == 1 && ui.screen() == Ui::Screen::Map);
     CHECK(!ui.doorOpen());
+    {
+        // The line under the bar while a file comes from the phone: a share of it in amber.
+        st.cardIncomingPct = 50;
+        ui.render(fb, st, now += 100);
+        CHECK(fb.data()[theme::kBarH * kScreenW] == theme::kAmber && fb.data()[theme::kBarH * kScreenW + kScreenW - 1] != theme::kAmber);
+        st.cardIncomingPct = -1;
+        ui.render(fb, st, now += 100);
+        CHECK(fb.data()[theme::kBarH * kScreenW] != theme::kAmber);
+    }
 
     // Frame pacing: an empty sky is drawn once a second, a fast aircraft in a
     // close view as often as it takes to see it glide.

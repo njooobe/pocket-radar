@@ -57,6 +57,18 @@ void row(Canvas& c, int y, const char* label, const char* value) {
     c.text(W - 6, y, value, kText, kFontRegular, Align::Right);
 }
 
+// A size the platform gives in MiB, written as the phone writes it: decimal
+// units, one decimal place for gigabytes ("4.0 GB" for a 4 GB card).
+void cardSize(int32_t mb, char* out, size_t cap) {
+    const uint64_t bytes = uint64_t(mb) * 1024 * 1024;
+    if (bytes >= 1000000000ull) {
+        const unsigned tenths = unsigned((bytes + 50000000ull) / 100000000ull);
+        std::snprintf(out, cap, "%u.%u GB", tenths / 10, tenths % 10);
+    } else {
+        std::snprintf(out, cap, "%u MB", unsigned((bytes + 500000) / 1000000));
+    }
+}
+
 void title(Canvas& c, const char* text) {
     c.clear(kPanel);
     c.text(6, 31, text, kWhite, kFontRegular, Align::Left, 2);
@@ -100,7 +112,7 @@ void Ui::refreshBackground() {
     bgZoom_ = s_.zoom;
 }
 
-void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
+void Ui::drawMap(Canvas& fb, const Status& st) {
     refreshBackground();
     fb.copyFrom(bg_);
     fb.setClip(0, kBarH, W, H - kBarH);
@@ -209,12 +221,17 @@ void Ui::drawMap(Canvas& fb, const Status& st, uint32_t nowMs) {
     }
 
     drawBanner(fb, st);
-    if (toastUntil_ && int32_t(nowMs - toastUntil_) <= 0) {
-        const int w = Canvas::textWidth(toast_) + 12;
-        fb.fillRect((W - w) / 2, H - 42, w, 14, kBar);
-        fb.text(W / 2, H - 32, toast_, kText, kFontRegular, Align::Center);
+    if (st.cardIncomingPct >= 0) {  // a file coming from the phone: how far it got, under the bar
+        fb.fillRect(0, kBarH, W, 2, kRule);
+        fb.fillRect(0, kBarH, W * st.cardIncomingPct / 100, 2, kAmber);
     }
     fb.resetClip();
+}
+
+void Ui::drawToast(Canvas& fb) {
+    const int w = Canvas::textWidth(toast_) + 12;
+    fb.fillRect((W - w) / 2, H - 42, w, 14, kBar);
+    fb.text(W / 2, H - 32, toast_, kText, kFontRegular, Align::Center);
 }
 
 void Ui::drawBanner(Canvas& fb, const Status& st) {
@@ -305,7 +322,7 @@ void Ui::drawDetail(Canvas& fb) {
 void Ui::drawMenu(Canvas& fb, const Status& st) {
     (void)st;
     title(fb, tr(Str::Menu));
-    MenuItem items[12];
+    MenuItem items[kMenuMax];
     const int count = menuItems(items);
     if (menuIndex_ >= count) menuIndex_ = count - 1;
     constexpr int kRows = 6, kPitch = 15, kTopY = 42;
@@ -360,6 +377,12 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
                 std::snprintf(value, sizeof value, "%s", tr(s_.phoneAlways ? Str::PhoneAlways : Str::PhoneWhenNeeded));
                 break;
             case MenuItem::Info: label = tr(Str::Info); break;
+            case MenuItem::Card:
+                label = tr(Str::Card);
+                if (cardMb_ >= 0) cardSize(cardMb_, value, sizeof value);
+                else std::snprintf(value, sizeof value, "%s", cardMb_ == -2 ? tr(Str::CardBad)
+                                   : cardMb_ == -3 ? tr(Str::CardEjected) : "--");
+                break;
             case MenuItem::Update:
                 label = tr(Str::Update);
                 std::snprintf(value, sizeof value, "%s", updateVersion_);
@@ -401,14 +424,59 @@ void Ui::drawInfo(Canvas& fb, const Status& st) {
     else std::snprintf(v, sizeof v, "--");
     row(fb, y += 10, tr(Str::Battery), v);
     row(fb, y += 10, tr(Str::MapData), tr(!st.mapOk ? Str::Missing : st.mapOnCard ? Str::MapOnCard : Str::Present));
-    if (st.cardMb >= 1000) std::snprintf(v, sizeof v, "%d.%d GB", int(st.cardMb / 1000), int(st.cardMb % 1000 / 100));
-    else if (st.cardMb >= 0) std::snprintf(v, sizeof v, "%d MB", int(st.cardMb));
-    else std::snprintf(v, sizeof v, "%s", st.cardMb == -2 ? tr(Str::CardBad) : "--");
+    if (st.cardMb >= 0) cardSize(st.cardMb, v, sizeof v);
+    else std::snprintf(v, sizeof v, "%s", st.cardMb == -2 ? tr(Str::CardBad) : st.cardMb == -3 ? tr(Str::CardEjected) : "--");
     row(fb, y += 10, tr(Str::Card), v);
     std::snprintf(v, sizeof v, "%d", traffic_.count());
     row(fb, y += 10, tr(Str::Aircraft), v);
     row(fb, y += 10, tr(Str::Version), st.version);
     hints(fb, nullptr, tr(Str::HintBack));
+}
+
+// ---------------------------------------------------------------- card ------
+
+void Ui::drawCard(Canvas& fb, const Status& st) {
+    title(fb, tr(Str::Card));
+    char v[24];
+    int y = 48;
+    const Str state = st.cardMb >= 0 ? Str::CardReady : st.cardMb == -2 ? Str::CardBad
+                      : st.cardMb == -3 ? Str::CardEjected : Str::Missing;
+    row(fb, y, tr(Str::CardState), tr(state));
+    if (st.cardMb >= 0) {
+        cardSize(st.cardMb, v, sizeof v);
+        row(fb, y += 10, tr(Str::CardTotal), v);
+        if (st.cardFreeMb >= 0) cardSize(st.cardFreeMb, v, sizeof v);
+        else std::snprintf(v, sizeof v, "--");
+        row(fb, y += 10, tr(Str::CardFree), v);
+    }
+    row(fb, y += 10, tr(Str::MapData), tr(!st.mapOk ? Str::Missing : st.mapOnCard ? Str::MapOnCard : Str::Present));
+    if (st.cardIncomingPct >= 0) {
+        std::snprintf(v, sizeof v, "%d%%", st.cardIncomingPct);
+        row(fb, y += 10, tr(Str::FromPhone), v);
+        fb.fillRect(6, y + 4, W - 12, 2, kRule);
+        fb.fillRect(6, y + 4, (W - 12) * st.cardIncomingPct / 100, 2, kAmber);
+    }
+
+    // What can be done, at the bottom, chosen like the rows of the menu. While
+    // a note is up (the card is being formatted) the rows give way to it.
+    CardDo actions[3];
+    const int count = cardActions(actions);
+    if (cardRow_ >= count) cardRow_ = 0;
+    constexpr int kPitch = 15;
+    const int top = H - 13 - 4 - count * kPitch;
+    const bool note = toastUntil_ && int32_t(nowMs_ - toastUntil_) <= 0;
+    for (int i = 0; i < count && !note; ++i) {
+        const bool on = i == cardRow_;
+        const bool sure = on && actions[i] == CardDo::Format && formatArmed();
+        const Str label = actions[i] == CardDo::Eject ? Str::CardEject
+                          : actions[i] == CardDo::Mount ? Str::CardMount
+                          : sure ? Str::CardFormatSure : Str::CardFormat;
+        const int ry = top + i * kPitch;
+        if (on) fb.fillRect(3, ry, W - 6, 14, sure ? kWarn : kAmber);
+        fb.text(7, ry + 10, tr(label), on ? kAmberInk : kText, on ? kFontBold : kFontRegular);
+    }
+    if (count == 0) hints(fb, nullptr, tr(Str::HintBack));
+    else hints(fb, count > 1 ? tr(Str::HintItem) : nullptr, tr(formatArmed() ? Str::HintConfirm : Str::HintDo));
 }
 
 // ------------------------------------------------------------- pairing ------

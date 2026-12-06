@@ -80,6 +80,20 @@ enum class Str : uint8_t {
     Card,
     CardBad,        // a card that is not FAT32
     Aircraft,
+    // card
+    CardState,
+    CardReady,
+    CardEjected,    // taken out of use on request: it can be removed
+    CardTotal,
+    CardFree,
+    FromPhone,      // a file the phone is copying to the card
+    CardEject,
+    CardMount,
+    CardFormat,
+    CardFormatSure, // the format row after the first OK: a second one erases everything
+    CardFormatting,
+    HintDo,
+    HintConfirm,
     // pairing
     NewPhone,
     Code,

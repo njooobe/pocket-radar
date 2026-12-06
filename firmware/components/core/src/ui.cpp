@@ -14,6 +14,7 @@ namespace pr {
 
 namespace {
 constexpr int kMenuRows = 6;   // rows of the menu on screen at once
+constexpr uint32_t kFormatConfirmMs = 5000;  // how long "format" waits for the second OK
 constexpr uint16_t kSleepSteps[] = {0, 30, 60, 300};  // seconds; 0 = never
 constexpr uint8_t kDimSteps[] = {0, 15, 30, 60};      // seconds; 0 = never
 constexpr uint8_t kRefreshSteps[] = {5, 8, 15, 30};
@@ -252,13 +253,14 @@ int Ui::menuItems(MenuItem* out) const {
     out[n++] = MenuItem::Sound;
     out[n++] = MenuItem::Phone;
     out[n++] = MenuItem::Info;
+    out[n++] = MenuItem::Card;
     if (updateWaiting_) out[n++] = MenuItem::Update;
     out[n++] = MenuItem::PowerOff;
     return n;
 }
 
 void Ui::menuAction() {
-    MenuItem items[12];
+    MenuItem items[kMenuMax];
     const int count = menuItems(items);
     if (menuIndex_ >= count) menuIndex_ = count - 1;
     switch (items[menuIndex_]) {
@@ -306,6 +308,11 @@ void Ui::menuAction() {
         case MenuItem::Info:
             screen_ = Screen::Info;
             break;
+        case MenuItem::Card:
+            screen_ = Screen::Card;
+            cardRow_ = 0;
+            formatArmedMs_ = 0;
+            break;
         case MenuItem::Update:
             screen_ = Screen::Map;
             host_.installUpdate();
@@ -315,6 +322,44 @@ void Ui::menuAction() {
             host_.powerOff();
             break;
     }
+}
+
+int Ui::cardActions(CardDo* out) const {
+    int n = 0;
+    if (cardMb_ >= 0) {
+        out[n++] = CardDo::Eject;
+        out[n++] = CardDo::Format;
+    } else if (cardMb_ == -3) {
+        out[n++] = CardDo::Mount;  // ejected on purpose: formatting waits until it is back
+    } else if (cardMb_ == -2) {
+        out[n++] = CardDo::Format;
+    }
+    return n;
+}
+
+bool Ui::formatArmed() const {
+    return formatArmedMs_ && nowMs_ - formatArmedMs_ < kFormatConfirmMs;
+}
+
+void Ui::cardAction() {
+    CardDo actions[3];
+    const int count = cardActions(actions);
+    if (count == 0) return;
+    if (cardRow_ >= count) cardRow_ = 0;
+    switch (actions[cardRow_]) {
+        case CardDo::Eject: host_.cardEject(); break;
+        case CardDo::Mount: host_.cardMount(); break;
+        case CardDo::Format:
+            if (!formatArmed()) {  // the first OK only asks: everything on the card is about to go
+                formatArmedMs_ = nowMs_ ? nowMs_ : 1;
+                return;
+            }
+            formatArmedMs_ = 0;
+            toast(tr(Str::CardFormatting), nowMs_);  // the frame before the formatting, which holds the screen
+            host_.cardFormat();
+            break;
+    }
+    cardRow_ = 0;  // the choices change with the card
 }
 
 void Ui::key(Key k, uint32_t nowMs) {
@@ -365,7 +410,7 @@ void Ui::key(Key k, uint32_t nowMs) {
             }
             break;
         case Screen::Menu: {
-            MenuItem items[12];
+            MenuItem items[kMenuMax];
             const int count = menuItems(items);
             if (k == Key::Left) menuIndex_ = (menuIndex_ + count - 1) % count;
             else if (k == Key::Right) menuIndex_ = (menuIndex_ + 1) % count;
@@ -379,6 +424,20 @@ void Ui::key(Key k, uint32_t nowMs) {
         case Screen::Info:
             screen_ = Screen::Menu;
             break;
+        case Screen::Card: {
+            CardDo actions[3];
+            const int count = cardActions(actions);
+            if (k == Key::OkLong || (k == Key::Ok && count == 0)) {
+                screen_ = Screen::Menu;
+                formatArmedMs_ = 0;
+            } else if (k == Key::Left || k == Key::Right) {
+                if (count) cardRow_ = (cardRow_ + (k == Key::Left ? count - 1 : 1)) % count;
+                formatArmedMs_ = 0;  // moving away is a "no"
+            } else {
+                cardAction();
+            }
+            break;
+        }
     }
 }
 
@@ -409,6 +468,7 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     if (lastKeyMs_ == 0) lastKeyMs_ = nowMs ? nowMs : 1;
     updating_ = st.updatePercent != -1;
     updateWaiting_ = st.updateVersion[0] != 0;
+    cardMb_ = st.cardMb;
     std::snprintf(updateVersion_, sizeof updateVersion_, "%s", st.updateVersion);
     if ((asleep_ || dimmed_) && (st.passkey || updating_)) {  // pairing must be visible, and so must an installation
         asleep_ = dimmed_ = false;
@@ -460,11 +520,14 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         drawPairing(fb, st);
     } else {
         switch (screen_) {
-            case Screen::Map: drawMap(fb, st, nowMs); break;
+            case Screen::Map: drawMap(fb, st); break;
             case Screen::Detail: drawDetail(fb); break;
             case Screen::Menu: drawMenu(fb, st); break;
             case Screen::Info: drawInfo(fb, st); break;
+            case Screen::Card: drawCard(fb, st); break;
         }
+        fb.resetClip();
+        if (toastUntil_ && int32_t(nowMs - toastUntil_) <= 0) drawToast(fb);
     }
     fb.resetClip();
     drawStatusBar(fb, st);

@@ -36,6 +36,9 @@ public:
     void powerOff() override { s_powerOff = true; }
     void settingsChanged() override { settingsTouched(); }
     void installUpdate() override { updateStart(); }
+    void cardEject() override { askCard(CardRequest::Eject); }
+    void cardMount() override { askCard(CardRequest::Look); }
+    void cardFormat() override { askCard(CardRequest::Format); }
     void soundPreview() override { soundPlay(Chime::Preview); }
     void alert(pr::Alert kind) override { soundPlay(kind == pr::Alert::Emergency ? Chime::Emergency : Chime::Overhead); }
 };
@@ -63,7 +66,22 @@ pr::Status buildStatus(State& st, const net::WifiState& wifi, uint32_t now) {
     s.mapOk = st.basemap.ok();
     s.mapOnCard = st.mapOnCard;
     const board::SdInfo sd = board::sdInfo();
-    s.cardMb = sd.state == board::SdState::Mounted ? int32_t(sd.sizeMb) : sd.state == board::SdState::Unreadable ? -2 : -1;
+    s.cardMb = sd.state == board::SdState::Mounted      ? int32_t(sd.sizeMb)
+               : sd.state == board::SdState::Unreadable ? -2
+               : sd.ejected                             ? -3
+                                                        : -1;
+    if (s.cardMb >= 0) {
+        pr::proto::CardInfoMsg info;
+        cardInfoGet(info);
+        if (info.state == pr::proto::CardState::Ready && info.freeMb != pr::proto::kCardFreeUnknown) {
+            s.cardFreeMb = int32_t(info.freeMb);
+        }
+    }
+    // A file from the phone that stopped coming waits for the phone to return: not shown meanwhile.
+    const CardTransfer incoming = cardFilesProgress();
+    if (incoming.active && !incoming.quiet && incoming.size) {
+        s.cardIncomingPct = int8_t(uint64_t(incoming.written) * 100 / incoming.size);
+    }
     s.ssid = wifi.ssid;
     s.ip = wifi.ip;
     s.version = version();
@@ -166,8 +184,8 @@ void uiTask(void*) {
             st.lcdPeek = false;
             cardChanged = true;
         }
-        // Asked by the console or the phone. Mounting and formatting take a
-        // while: not under the mutex.
+        // Asked by the console, the phone or the menu. Mounting and formatting
+        // take a while: not under the mutex.
         CardRequest request;
         {
             std::lock_guard<std::mutex> lock(st.mutex);

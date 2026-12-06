@@ -145,6 +145,8 @@ struct World {
         status.minute = 42;
         status.batteryPct = 78;
         status.mapOk = map.ok();
+        status.cardMb = 3780;  // a 4 GB card, nearly empty
+        status.cardFreeMb = 3758;
         status.ssid = "CASA-2.4G";
         status.ip = "192.168.1.57";
         status.version = "0.2.0";
@@ -190,7 +192,7 @@ int runSheet(const Options& o) {
         const char* name;
         const char* keys;
         int zoom;
-        const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency"
+        const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency", "incoming"
     };
     const Scene scenes[] = {
         {"zoom 0", "", 0, ""},        {"zoom 1", "", 1, ""},     {"zoom 2", "", 2, ""},
@@ -200,6 +202,8 @@ int runSheet(const Options& o) {
         {"menu, further down", "HRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
         {"no link", "", 2, "nolink"}, {"wifi connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
         {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
+        {"card", "HRRRRRRRRRRO", 2, ""}, {"card, format?", "HRRRRRRRRRRORO", 2, ""},
+        {"card, a file from the phone", "HRRRRRRRRRRO", 2, "incoming"},
     };
     const int count = int(sizeof(scenes) / sizeof(scenes[0]));
     const int cols = 6, rows = (count + cols - 1) / cols, gap = 6, scale = o.scale;
@@ -225,6 +229,7 @@ int runSheet(const Options& o) {
         }
         if (mode == "stale") w.status.dataAgeSec = 75;
         if (mode == "update") w.status.updatePercent = 40;
+        if (mode == "incoming") w.status.cardIncomingPct = 45;
         if (mode == "emergency" && w.traffic.count() > 0) {
             // One of the aircraft in the sample declares an emergency.
             std::vector<Aircraft> all;
@@ -239,6 +244,7 @@ int runSheet(const Options& o) {
             w.traffic.endSnapshot();
         }
         const std::string keys = scenes[i].keys;
+        shoot(w, ui);  // as on the device, a frame comes before any key: the interface knows the status
         // The route arrives after the first selection, before any further key.
         if (mode == "route" && !keys.empty()) {
             press(ui, keys.substr(0, 1), w.now);
@@ -294,6 +300,7 @@ int main(int argc, char** argv) {
     for (char ch : o.keys) {
         if (ch != ',') keys += ch;
     }
+    shoot(w, ui);  // as on the device, a frame comes before any key
     press(ui, keys, w.now);
     const uint32_t reads0 = w.mapFile ? w.mapFile->fileReads() : 0, bytes0 = w.mapFile ? w.mapFile->fileBytes() : 0;
     const Frame f = shoot(w, ui);
