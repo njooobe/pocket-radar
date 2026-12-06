@@ -20,7 +20,11 @@ constexpr int W = kScreenW, H = kScreenH;
 
 // Cities and airports get denser as the view gets closer.
 const int kPlaceRank[kZoomCount] = {1, 2, 4, 6, 8, 10};
-const int kAirportRank[kZoomCount] = {2, 3, 4, 6, 9, 9};
+const int kAirportRank[kZoomCount] = {2, 3, 4, 6, 9, 10};
+// Only the detailed map (the one on the SD card) has these, and only in its
+// closest level: 0 motorways, 1 main roads too, 2 every road, -1 none.
+const int kRoadRank[kZoomCount] = {-1, -1, -1, 0, 1, 2};
+const bool kRail[kZoomCount] = {false, false, false, false, true, true};
 
 void haloText(Canvas& c, int x, int y, const char* s, Color col, Align a = Align::Left) {
     c.text(x + 1, y + 1, s, kBar, kFontRegular, a);
@@ -75,6 +79,8 @@ void Ui::refreshBackground() {
     style.maxPlaceRank = kPlaceRank[s_.zoom];
     style.maxAirportRank = kAirportRank[s_.zoom];
     style.showUrban = s_.zoom >= 2;
+    style.maxRoadRank = kRoadRank[s_.zoom];
+    style.showRail = kRail[s_.zoom];
     bg_.resetClip();
     bg_.clear(style.water);
     bg_.setClip(0, kBarH, W, H - kBarH);
@@ -82,6 +88,7 @@ void Ui::refreshBackground() {
         map_->render(bg_, v, style);
         map_->clearReserved();
         map_->reserve(v.cx - 6, v.cy - 6, v.cx + 7, v.cy + 7);  // keep the centre marker readable
+        map_->reserve(0, H - 12, 80, H);                        // ... and the scale bar in its corner
         map_->renderLabels(bg_, v, style);
     }
     // "You are here": the place this view is centred on.

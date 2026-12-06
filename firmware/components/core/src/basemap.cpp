@@ -14,6 +14,10 @@ constexpr uint32_t kPlaceSize = 32;
 constexpr uint32_t kAirportSize = 16;
 constexpr int kMaxAirportLabels = 6;
 constexpr int kMaxPlaceLabels = 6;
+constexpr uint16_t kLodHasNames = 1;  // the tiles of this level carry towns and airfields
+// An index this small is kept in memory; a larger one is read a block at a
+// time, which costs one or two reads per redraw instead of a second at start-up.
+constexpr uint32_t kKeepIndexBytes = 64 * 1024;
 
 inline uint16_t rd16(const uint8_t* p) { return uint16_t(p[0] | (p[1] << 8)); }
 inline uint32_t rd32(const uint8_t* p) {
@@ -55,13 +59,17 @@ bool Basemap::open(MapSource* source) {
         l.tileDeg = rd16(e) / 100.0f;
         l.cols = rd16(e + 2);
         l.rows = rd16(e + 4);
+        l.flags = rd16(e + 6);
         l.minMetersPerPx = rd32(e + 8);
         l.indexOffset = rd32(e + 12);
         if (l.tileDeg <= 0 || !l.cols || !l.rows) return false;
         if (uint64_t(l.indexOffset) + uint64_t(l.cols) * l.rows * 8 > fileSize) return false;
     }
     // What every redraw goes through: the tile indexes and the two lists of names.
-    for (int i = 0; i < lods; ++i) source->keep(lods_[i].indexOffset, uint32_t(lods_[i].cols) * lods_[i].rows * 8);
+    for (int i = 0; i < lods; ++i) {
+        const uint32_t bytes = uint32_t(lods_[i].cols) * lods_[i].rows * 8;
+        if (bytes <= kKeepIndexBytes) source->keep(lods_[i].indexOffset, bytes);
+    }
     source->keep(airportsOffset, airportsCount * kAirportSize);
     source->keep(placesOffset, placesCount * kPlaceSize);
     lodCount_ = lods;
@@ -73,12 +81,14 @@ bool Basemap::open(MapSource* source) {
     return true;
 }
 
-void Basemap::render(Canvas& canvas, const View& view, const MapStyle& style) {
-    const int cx0 = canvas.clipX0(), cy0 = canvas.clipY0();
-    const int cx1 = canvas.clipX1(), cy1 = canvas.clipY1();
-    canvas.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0, style.water);
-    if (!src_) return;
+bool Basemap::detailed() const {
+    for (int i = 0; i < lodCount_; ++i) {
+        if (lods_[i].flags & kLodHasNames) return true;
+    }
+    return false;
+}
 
+Basemap::TileSpan Basemap::span(const Canvas& canvas, const View& view) const {
     const float mpp = view.metersPerPx();
     int li = lodCount_ - 1;
     for (int i = 0; i < lodCount_; ++i) {
@@ -87,31 +97,53 @@ void Basemap::render(Canvas& canvas, const View& view, const MapStyle& style) {
             break;
         }
     }
-    const Lod& lod = lods_[li];
-    const double ppLat = view.pxPerDegLat(), ppLon = view.pxPerDegLon();
+    TileSpan s;
+    s.lod = &lods_[li];
+    s.ppLat = view.pxPerDegLat();
+    s.ppLon = view.pxPerDegLon();
+    const Lod& lod = *s.lod;
     const double td = lod.tileDeg;
+    const int cx0 = canvas.clipX0(), cy0 = canvas.clipY0();
+    const int cx1 = canvas.clipX1(), cy1 = canvas.clipY1();
 
-    const double lonW = view.center.lon + (cx0 - view.cx) / ppLon;
-    const double lonE = view.center.lon + (cx1 - view.cx) / ppLon;
-    const double latN = view.center.lat - (cy0 - view.cy) / ppLat;
-    const double latS = view.center.lat - (cy1 - view.cy) / ppLat;
+    const double lonW = view.center.lon + (cx0 - view.cx) / s.ppLon;
+    const double lonE = view.center.lon + (cx1 - view.cx) / s.ppLon;
+    const double latN = view.center.lat - (cy0 - view.cy) / s.ppLat;
+    const double latS = view.center.lat - (cy1 - view.cy) / s.ppLat;
 
-    int tyMin = int(std::floor((90.0 - latN) / td));
-    int tyMax = int(std::floor((90.0 - latS) / td));
-    tyMin = std::max(0, std::min(int(lod.rows) - 1, tyMin));
-    tyMax = std::max(0, std::min(int(lod.rows) - 1, tyMax));
-    const int txMin = int(std::floor((lonW + 180.0) / td));
-    int txMax = int(std::floor((lonE + 180.0) / td));
-    if (txMax - txMin >= lod.cols) txMax = txMin + lod.cols - 1;
+    s.tyMin = int(std::floor((90.0 - latN) / td));
+    s.tyMax = int(std::floor((90.0 - latS) / td));
+    s.tyMin = std::max(0, std::min(int(lod.rows) - 1, s.tyMin));
+    s.tyMax = std::max(0, std::min(int(lod.rows) - 1, s.tyMax));
+    s.txMin = int(std::floor((lonW + 180.0) / td));
+    s.txMax = int(std::floor((lonE + 180.0) / td));
+    if (s.txMax - s.txMin >= lod.cols) s.txMax = s.txMin + lod.cols - 1;
+    return s;
+}
 
-    for (int ty = tyMin; ty <= tyMax; ++ty) {
-        const double north = 90.0 - ty * td;
-        const float y0 = float(view.cy - (north - view.center.lat) * ppLat);
-        const float y1 = float(view.cy - (north - td - view.center.lat) * ppLat);
-        for (int tx = txMin; tx <= txMax; ++tx) {
-            const double west = -180.0 + tx * td;  // not wrapped: stays continuous around the centre
-            const float x0 = float(view.cx + (west - view.center.lon) * ppLon);
-            const float x1 = float(view.cx + (west + td - view.center.lon) * ppLon);
+void Basemap::tileRect(const TileSpan& s, const View& view, int tx, int ty, float& x0, float& y0, float& x1,
+                       float& y1) const {
+    const double td = s.lod->tileDeg;
+    const double north = 90.0 - ty * td;
+    const double west = -180.0 + tx * td;  // not wrapped: stays continuous around the centre
+    y0 = float(view.cy - (north - view.center.lat) * s.ppLat);
+    y1 = float(view.cy - (north - td - view.center.lat) * s.ppLat);
+    x0 = float(view.cx + (west - view.center.lon) * s.ppLon);
+    x1 = float(view.cx + (west + td - view.center.lon) * s.ppLon);
+}
+
+void Basemap::render(Canvas& canvas, const View& view, const MapStyle& style) {
+    const int cx0 = canvas.clipX0(), cy0 = canvas.clipY0();
+    const int cx1 = canvas.clipX1(), cy1 = canvas.clipY1();
+    canvas.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0, style.water);
+    if (!src_) return;
+
+    const TileSpan s = span(canvas, view);
+    const Lod& lod = *s.lod;
+    for (int ty = s.tyMin; ty <= s.tyMax; ++ty) {
+        for (int tx = s.txMin; tx <= s.txMax; ++tx) {
+            float x0, y0, x1, y1;
+            tileRect(s, view, tx, ty, x0, y0, x1, y1);
             const int wrapped = ((tx % lod.cols) + lod.cols) % lod.cols;
             renderTile(canvas, lod, wrapped, ty, x0, y0, x1, y1, style);
         }
@@ -146,7 +178,7 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
     };
 
     while (p + 4 <= end) {
-        const uint8_t type = p[0];
+        const uint8_t type = p[0], rank = p[1];
         const uint32_t n = rd16(p + 2);
         p += 4;
         if (p + n * 4 > end) break;
@@ -170,8 +202,13 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
             flush();
             const bool river = type == uint8_t(MapFeature::RiverLine);
             const bool border = type == uint8_t(MapFeature::BorderLine);
-            if ((river && style.showRivers) || border) {
-                const Color c = river ? style.river : style.border;
+            const bool road = type == uint8_t(MapFeature::RoadLine) && int(rank) <= style.maxRoadRank;
+            const bool rail = type == uint8_t(MapFeature::RailLine) && style.showRail;
+            if ((river && style.showRivers) || border || road || rail) {
+                const Color c = river ? style.river
+                                : border ? style.border
+                                : rail ? style.rail
+                                : rank == 0 ? style.motorway : style.road;
                 float lx = 0, ly = 0;
                 for (uint32_t i = 0; i < n; ++i) {
                     const float x = px(rd16(p + i * 4)), y = py(rd16(p + i * 4 + 2));
@@ -180,7 +217,8 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
                     ly = y;
                 }
             }
-            // Unknown feature types are skipped: newer maps stay readable.
+            // Names (drawn later, with the labels) and unknown feature types
+            // are skipped: newer maps stay readable.
         }
         p += n * 4;
     }
@@ -212,8 +250,14 @@ bool Basemap::placeLabel(Canvas& canvas, int x, int y, const char* text, Color c
     const LabelBox marker{x - 2, y - 2, x + 3, y + 3};
     if (!free(marker, canvas)) return false;
     // {left edge of the text, baseline}
-    const int spots[4][2] = {{x - w / 2, y - 4}, {x - w / 2, y + 10}, {x + 5, y + 3}, {x - 4 - w, y + 3}};
-    for (const auto& spot : spots) {
+    // The last two are for a long name near a side of the screen: above or
+    // below, pushed inwards as far as it takes, while it still spans the marker.
+    const int inX = std::max(canvas.clipX0() + 2, std::min(canvas.clipX1() - w - 2, x - w / 2));
+    const bool spans = inX <= x && x <= inX + w;
+    const int spots[6][2] = {{x - w / 2, y - 4}, {x - w / 2, y + 10}, {x + 5, y + 3},
+                             {x - 4 - w, y + 3}, {inX, y - 4},        {inX, y + 10}};
+    for (int i = 0; i < (spans ? 6 : 4); ++i) {
+        const int* spot = spots[i];
         const LabelBox b{spot[0] - 1, spot[1] - 6, spot[0] + w + 1, spot[1] + 2};
         if (!free(b, canvas)) continue;
         boxes_.push_back(b);
@@ -225,6 +269,64 @@ bool Basemap::placeLabel(Canvas& canvas, int x, int y, const char* text, Color c
     return false;
 }
 
+// Keeps `list` sorted with the most important first; when it is full the
+// least important falls off the end.
+void Basemap::offer(Named* list, int& count, const Named& n) {
+    if (count == kMaxNamed && n.rank >= list[count - 1].rank) return;
+    int at = count < kMaxNamed ? count++ : kMaxNamed - 1;
+    for (; at > 0 && list[at - 1].rank > n.rank; --at) list[at] = list[at - 1];
+    list[at] = n;
+}
+
+// Gathers the towns and the airfields that the tiles under the view carry.
+// The tiles were read a moment ago to draw the land, so a source with a cache
+// is not asked for them twice.
+void Basemap::collectNames(const Canvas& canvas, const View& view, const MapStyle& style) {
+    townCount_ = fieldCount_ = 0;
+    const TileSpan s = span(canvas, view);
+    const Lod& lod = *s.lod;
+    if (!(lod.flags & kLodHasNames)) return;
+    for (int ty = s.tyMin; ty <= s.tyMax; ++ty) {
+        for (int tx = s.txMin; tx <= s.txMax; ++tx) {
+            float x0, y0, x1, y1;
+            tileRect(s, view, tx, ty, x0, y0, x1, y1);
+            const int wrapped = ((tx % lod.cols) + lod.cols) % lod.cols;
+            const uint8_t* e = src_->read(lod.indexOffset + (uint32_t(ty) * lod.cols + uint32_t(wrapped)) * 8, 8);
+            if (!e) continue;
+            const uint32_t offset = rd32(e), len = rd32(e + 4) & 0x7FFFFFFF;
+            if (!len) continue;
+            const uint8_t* p = src_->read(offset, len);
+            if (!p) continue;
+            const uint8_t* end = p + len;
+            const float kx = (x1 - x0) / 65535.0f, ky = (y1 - y0) / 65535.0f;
+            while (p + 4 <= end) {
+                const uint8_t type = p[0], rank = p[1];
+                const uint32_t n = rd16(p + 2);
+                p += 4;
+                if (p + n * 4 > end) break;
+                const bool town = type == uint8_t(MapFeature::TownName);
+                const bool field = type == uint8_t(MapFeature::AirfieldCode) && int(rank) <= style.maxAirportRank;
+                if ((town || field) && n >= 2) {
+                    const float fx = x0 + float(rd16(p)) * kx, fy = y0 + float(rd16(p + 2)) * ky;
+                    if (fx >= float(canvas.clipX0()) && fx < float(canvas.clipX1()) && fy >= float(canvas.clipY0()) &&
+                        fy < float(canvas.clipY1())) {
+                        Named name;
+                        name.rank = rank;
+                        name.x = int16_t(std::lround(fx));
+                        name.y = int16_t(std::lround(fy));
+                        const uint32_t bytes = std::min<uint32_t>((n - 1) * 4, sizeof name.text - 1);
+                        std::memcpy(name.text, p + 4, bytes);
+                        name.text[bytes] = 0;
+                        if (town) offer(towns_, townCount_, name);
+                        else offer(fields_, fieldCount_, name);
+                    }
+                }
+                p += n * 4;
+            }
+        }
+    }
+}
+
 void Basemap::renderLabels(Canvas& canvas, const View& view, const MapStyle& style) {
     boxes_ = reserved_;
     if (!src_) return;
@@ -233,33 +335,69 @@ void Basemap::renderLabels(Canvas& canvas, const View& view, const MapStyle& sty
     const double halfLon = (canvas.clipX1() - canvas.clipX0()) / ppLon;
     constexpr uint32_t kChunk = 128;
 
+    // Both lists are sorted by rank: past the ranks of this zoom nothing is left.
     int shown = 0;
-    for (uint32_t i = 0; i < airportsCount_ && shown < kMaxAirportLabels; i += kChunk) {
+    bool more = true;
+    for (uint32_t i = 0; i < airportsCount_ && shown < kMaxAirportLabels && more; i += kChunk) {
         const uint32_t n = std::min(kChunk, airportsCount_ - i);
         const uint8_t* p = src_->read(airportsOffset_ + i * kAirportSize, n * kAirportSize);
         if (!p) break;
         for (uint32_t k = 0; k < n && shown < kMaxAirportLabels; ++k, p += kAirportSize) {
-            if (p[8] > style.maxAirportRank) continue;
+            if (p[8] > style.maxAirportRank) {
+                more = false;
+                break;
+            }
             LatLon pos{rdi32(p) / 1e5, rdi32(p + 4) / 1e5};
             if (std::fabs(pos.lat - view.center.lat) > halfLat) continue;
             if (std::fabs(wrap180(pos.lon - view.center.lon)) > halfLon) continue;
             float fx, fy;
             view.toScreen(pos, fx, fy);
             const int x = int(std::lround(fx)), y = int(std::lround(fy));
-            char code[4] = {char(p[9]), char(p[10]), char(p[11]), 0};
-            if (!placeLabel(canvas, x, y, code, style.airport, style.halo)) continue;
+            // The IATA code, or the ICAO one for a field that has no other.
+            char code[5] = {char(p[9]), char(p[10]), char(p[11]), 0, 0};
+            if (!code[0]) std::memcpy(code, p + 12, 4);
+            if (!code[0] || !placeLabel(canvas, x, y, code, style.airport, style.halo)) continue;
             canvas.fillRect(x - 1, y - 1, 3, 3, style.airport);
             ++shown;
         }
     }
 
+    // A level with its own names: the minor airfields, then the towns, most
+    // important first. The world's list of cities is not used here: its
+    // cities are among the towns, and would be written twice.
+    collectNames(canvas, view, style);
+    const bool ownNames = (span(canvas, view).lod->flags & kLodHasNames) != 0;
+    for (int i = 0; i < fieldCount_ && shown < kMaxAirportLabels; ++i) {
+        const Named& f = fields_[i];
+        if (!placeLabel(canvas, f.x, f.y, f.text, style.airport, style.halo)) continue;
+        canvas.fillRect(f.x - 1, f.y - 1, 3, 3, style.airport);
+        ++shown;
+    }
     shown = 0;
-    for (uint32_t i = 0; i < placesCount_ && shown < kMaxPlaceLabels; i += kChunk) {
+    auto dot = [&](int x, int y) {
+        canvas.pixel(x, y, style.label);
+        canvas.pixel(x + 1, y, style.label);
+        canvas.pixel(x, y + 1, style.label);
+        canvas.pixel(x + 1, y + 1, style.label);
+    };
+    for (int i = 0; i < townCount_ && shown < kMaxPlaceLabels; ++i) {
+        const Named& t = towns_[i];
+        if (!placeLabel(canvas, t.x, t.y, t.text, style.label, style.halo)) continue;
+        dot(t.x, t.y);
+        ++shown;
+    }
+    if (ownNames) return;
+
+    more = true;
+    for (uint32_t i = 0; i < placesCount_ && shown < kMaxPlaceLabels && more; i += kChunk) {
         const uint32_t n = std::min(kChunk, placesCount_ - i);
         const uint8_t* p = src_->read(placesOffset_ + i * kPlaceSize, n * kPlaceSize);
         if (!p) break;
         for (uint32_t k = 0; k < n && shown < kMaxPlaceLabels; ++k, p += kPlaceSize) {
-            if (p[8] > style.maxPlaceRank) continue;
+            if (p[8] > style.maxPlaceRank) {
+                more = false;
+                break;
+            }
             LatLon pos{rdi32(p) / 1e5, rdi32(p + 4) / 1e5};
             if (std::fabs(pos.lat - view.center.lat) > halfLat) continue;
             if (std::fabs(wrap180(pos.lon - view.center.lon)) > halfLon) continue;
@@ -270,10 +408,7 @@ void Basemap::renderLabels(Canvas& canvas, const View& view, const MapStyle& sty
             std::memcpy(name, p + 10, 22);
             name[22] = 0;
             if (!placeLabel(canvas, x, y, name, style.label, style.halo)) continue;
-            canvas.pixel(x, y, style.label);
-            canvas.pixel(x + 1, y, style.label);
-            canvas.pixel(x, y + 1, style.label);
-            canvas.pixel(x + 1, y + 1, style.label);
+            dot(x, y);
             ++shown;
         }
     }

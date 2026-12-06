@@ -97,6 +97,7 @@ FileMapSource::Piece* FileMapSource::load(uint32_t offset, uint32_t len, bool ke
     uint8_t* data = static_cast<uint8_t*>(std::malloc(len));
     if (!data) return nullptr;
     ++fileReads_;
+    fileBytes_ += len;
     if (std::fseek(asFile(file_), long(offset), SEEK_SET) != 0 || std::fread(data, 1, len, asFile(file_)) != len) {
         std::free(data);
         failed_ = true;  // the card is gone: stop asking

@@ -444,7 +444,7 @@ static void testProtocol() {
     const uint8_t restart[] = {proto::kFirst | proto::kLast, 4};
     CHECK(re.push(restart, sizeof restart) && re.message().size() == 1 && re.message()[0] == 4);
 
-    uint8_t buf[80];
+    uint8_t buf[proto::kRouteMsgSize + 16];  // the largest message encoded below is a Route
     proto::Hello h{proto::kVersion, 1796505975u, 60}, h2;
     CHECK(proto::decodeHello(buf, proto::encodeHello(h, buf), h2));
     CHECK(h2.version == proto::kVersion && h2.unixTime == h.unixTime && h2.tzOffsetMin == 60);
@@ -597,6 +597,265 @@ static void testBasemap() {
     CHECK(!badMap.open(&hugeSrc));
 }
 
+// A map of the kind made for the SD card: a wide level like tinyMap's and a
+// close one whose single tile of land carries roads, a railway, towns and
+// airfields. `towns` extra towns are added on a grid, the more important the
+// lower their number. `broken` appends an element that claims more points
+// than the tile holds.
+static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false) {
+    std::vector<uint8_t> m(32 + 2 * 16 + 2 * 2 * 8, 0);
+    auto p16 = [&](size_t at, uint16_t v) { put16(&m[at], v); };
+    auto p32 = [&](size_t at, uint32_t v) { put32(&m[at], v); };
+    std::memcpy(&m[0], "PRBM", 4);
+    p16(4, 1);
+    p16(6, 2);
+    for (int lod = 0; lod < 2; ++lod) {
+        const size_t e = 32 + size_t(lod) * 16;
+        p16(e, 18000);
+        p16(e + 2, 2);
+        p16(e + 4, 1);
+        p16(e + 6, lod == 1 ? 1 : 0);        // the close level carries its own names
+        p32(e + 8, lod == 0 ? 1000 : 0);     // wide level down to 1 km per pixel
+        p32(e + 12, uint32_t(64 + lod * 16));
+    }
+    for (size_t entry = 64; entry < 96; entry += 8) p32(entry + 4, 0x80000000u);  // all land
+
+    const uint32_t tile = uint32_t(m.size());
+    auto element = [&](uint8_t type, uint8_t rank, uint16_t points) {
+        m.push_back(type);
+        m.push_back(rank);
+        m.push_back(uint8_t(points));
+        m.push_back(uint8_t(points >> 8));
+    };
+    auto point = [&](int du, int dv) {  // relative to the middle of the tile
+        uint8_t b[4];
+        put16(b, uint16_t(32768 + du));
+        put16(b + 2, uint16_t(32768 + dv));
+        m.insert(m.end(), b, b + 4);
+    };
+    auto named = [&](MapFeature type, uint8_t rank, int du, int dv, const char* text) {
+        const size_t len = std::strlen(text), padded = (len + 3) / 4 * 4;
+        element(uint8_t(type), rank, uint16_t(1 + padded / 4));
+        point(du, dv);
+        m.insert(m.end(), text, text + len);
+        m.resize(m.size() + padded - len, 0);
+    };
+    auto line = [&](MapFeature type, uint8_t rank, int dv) {
+        element(uint8_t(type), rank, 2);
+        point(-30, dv);
+        point(30, dv);
+    };
+    line(MapFeature::RailLine, 0, 20);
+    line(MapFeature::RoadLine, 2, -20);
+    line(MapFeature::RoadLine, 0, -30);
+    element(99, 0, 1);  // a type from the future
+    point(0, 0);
+    named(MapFeature::AirfieldCode, 6, 16, 4, "LIXX");
+    named(MapFeature::AirfieldCode, 10, -16, -6, "LIYY");
+    named(MapFeature::TownName, 100, 10, -8, "PAESE");
+    named(MapFeature::TownName, 150, -14, 10, "ALTRO");
+    element(uint8_t(MapFeature::TownName), 1, 1);  // a town without a name: ignored
+    point(5, 5);
+    named(MapFeature::TownName, 2, 0, 30, "UNNOMECHENONFINISCEPIUEVAOLTREILBORDODELLOSCHERMO");
+    for (int i = 0; i < towns; ++i) {
+        char name[16];
+        std::snprintf(name, sizeof name, "T%02d", i);
+        named(MapFeature::TownName, uint8_t(10 + i), (i % 5 - 2) * 12, 34 - (i / 5) * 9, name);
+    }
+    if (broken) {
+        element(uint8_t(MapFeature::TownName), 0, 60000);
+        point(0, 0);
+    }
+    p32(64 + 16 + 8, tile);  // close level, tile (1, 0)
+    p32(64 + 16 + 12, (uint32_t(m.size()) - tile) | 0x80000000u);
+
+    // The world's lists: a city, and an airport known by its ICAO code only.
+    const uint32_t places = uint32_t(m.size());
+    m.resize(m.size() + 32, 0);
+    put32(&m[places], uint32_t(int32_t(-3000)));       // lat -0.03
+    put32(&m[places + 4], uint32_t(int32_t(9003000)));  // lon 90.03
+    std::memcpy(&m[places + 10], "CENTRO", 6);
+    const uint32_t airports = uint32_t(m.size());
+    m.resize(m.size() + 16, 0);
+    put32(&m[airports], uint32_t(int32_t(3000)));
+    put32(&m[airports + 4], uint32_t(int32_t(8996000)));
+    m[airports + 8] = 2;
+    std::memcpy(&m[airports + 12], "LIAB", 4);
+    p32(8, places);
+    p32(12, 1);
+    p32(16, airports);
+    p32(20, 1);
+    p32(24, uint32_t(m.size()));
+    return m;
+}
+
+static void testDetailedMap() {
+    const std::vector<uint8_t> bytes = detailedMap();
+    MemoryMapSource src(bytes.data(), uint32_t(bytes.size()));
+    Basemap map;
+    CHECK(map.open(&src));
+    CHECK(map.detailed());
+    {
+        const std::vector<uint8_t> plain = tinyMap();
+        MemoryMapSource plainSrc(plain.data(), uint32_t(plain.size()));
+        Basemap plainMap;
+        CHECK(plainMap.open(&plainSrc) && !plainMap.detailed());
+    }
+
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas c(px.data(), kScreenW, kScreenH);
+    MapStyle style;
+    View v;
+    v.center = {0, 90};  // the middle of the tile
+    v.widthKm = 20;      // close: the level with roads and names
+    // Where a point of the tile falls on the screen, and whether a colour is there.
+    const double unit = 180.0 / 65535.0;
+    auto at = [&](int du, int dv, int& x, int& y) {
+        float fx, fy;
+        v.toScreen({-dv * unit, 90 + du * unit}, fx, fy);
+        x = int(std::lround(fx));
+        y = int(std::lround(fy));
+    };
+    auto near = [&](int du, int dv, Color col) {
+        int x, y;
+        at(du, dv, x, y);
+        for (int yy = y - 2; yy <= y + 2; ++yy) {
+            for (int xx = x - 2; xx <= x + 2; ++xx) {
+                if (xx >= 0 && yy >= 0 && xx < kScreenW && yy < kScreenH && px[yy * kScreenW + xx] == col) return true;
+            }
+        }
+        return false;
+    };
+    auto labelled = [&](int du, int dv) {
+        int x, y;
+        at(du, dv, x, y);
+        return !map.labelAreaFree(x, y, x + 1, y + 1);
+    };
+
+    // Roads and railways appear only when the style asks for them.
+    map.render(c, v, style);
+    CHECK(px[v.cy * kScreenW + v.cx] == style.land);
+    CHECK(!near(0, -30, style.motorway) && !near(0, -20, style.road) && !near(0, 20, style.rail));
+    style.maxRoadRank = 0;
+    map.render(c, v, style);
+    CHECK(near(0, -30, style.motorway) && !near(0, -20, style.road) && !near(0, 20, style.rail));
+    style.maxRoadRank = 2;
+    style.showRail = true;
+    map.render(c, v, style);
+    CHECK(near(0, -30, style.motorway) && near(0, -20, style.road) && near(0, 20, style.rail));
+    CHECK(!near(40, -30, style.motorway));  // the line ends where the data ends
+
+    // Close up the names come from the tile: towns and the airfields within the
+    // rank of this zoom; the world's city list stays out, its airports stay in.
+    style.maxAirportRank = 6;
+    style.maxPlaceRank = 10;
+    map.render(c, v, style);
+    map.renderLabels(c, v, style);
+    CHECK(labelled(10, -8) && labelled(-14, 10));   // PAESE, ALTRO
+    CHECK(labelled(16, 4) && !labelled(-16, -6));   // LIXX yes, LIYY (rank 10) not yet
+    CHECK(!labelled(5, 5));                         // the town without a name
+    int cx, cy;
+    {
+        float fx, fy;
+        v.toScreen({-0.03, 90.03}, fx, fy);
+        cx = int(std::lround(fx));
+        cy = int(std::lround(fy));
+        CHECK(map.labelAreaFree(cx, cy, cx + 1, cy + 1));  // CENTRO: not from the world's list here
+        v.toScreen({0.03, 89.96}, fx, fy);
+        CHECK(!map.labelAreaFree(int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fx)) + 1,
+                                 int(std::lround(fy)) + 1));  // LIAB: an airport with no IATA code shows the ICAO one
+    }
+    style.maxAirportRank = 10;
+    map.renderLabels(c, v, style);
+    CHECK(labelled(16, 4) && labelled(-16, -6));
+
+    // From far away the wide level is used: no roads, and the world's list of cities.
+    v.widthKm = 600;
+    map.render(c, v, style);
+    map.renderLabels(c, v, style);
+    CHECK(px[20 * kScreenW + 20] == style.land);
+    {
+        float fx, fy;
+        v.toScreen({-0.03, 90.03}, fx, fy);
+        CHECK(!map.labelAreaFree(int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fx)) + 1,
+                                 int(std::lround(fy)) + 1));
+    }
+
+    // Many towns in view: at most six names, and they are the most important.
+    {
+        const std::vector<uint8_t> many = detailedMap(30);
+        MemoryMapSource manySrc(many.data(), uint32_t(many.size()));
+        Basemap manyMap;
+        CHECK(manyMap.open(&manySrc));
+        v.widthKm = 20;
+        manyMap.render(c, v, style);
+        manyMap.renderLabels(c, v, style);
+        int shown = 0, firstSix = 0;
+        for (int i = 0; i < 30; ++i) {
+            int x, y;
+            at((i % 5 - 2) * 12, 34 - (i / 5) * 9, x, y);
+            const bool on = !manyMap.labelAreaFree(x, y, x + 1, y + 1);
+            shown += on;
+            if (i < 6) firstSix += on;
+        }
+        // (A name written next to its own town can also cover the place of a
+        // neighbour, which then counts as taken: hence "about six".)
+        CHECK(shown >= 5 && shown <= 8);
+        CHECK(firstSix >= 5);
+    }
+
+    // An element that runs past the end of its tile stops the reading there,
+    // and what came before it is still drawn.
+    {
+        const std::vector<uint8_t> bad = detailedMap(0, true);
+        MemoryMapSource badSrc(bad.data(), uint32_t(bad.size()));
+        Basemap badMap;
+        CHECK(badMap.open(&badSrc));
+        badMap.render(c, v, style);
+        badMap.renderLabels(c, v, style);
+        CHECK(near(0, -30, style.motorway));
+        int x, y;
+        at(10, -8, x, y);
+        CHECK(!badMap.labelAreaFree(x, y, x + 1, y + 1));
+        // A tile that the index places beyond the end of the file: skipped.
+        std::vector<uint8_t> lost = detailedMap();
+        put32(&lost[64 + 16 + 8], uint32_t(lost.size()) - 4);
+        MemoryMapSource lostSrc(lost.data(), uint32_t(lost.size()));
+        Basemap lostMap;
+        CHECK(lostMap.open(&lostSrc));
+        lostMap.render(c, v, style);
+        lostMap.renderLabels(c, v, style);
+        CHECK(px[v.cy * kScreenW + v.cx] == style.land);
+    }
+
+    // The same picture through a file and its cache.
+    {
+        const char* path = "pr_test_detailed.tmp";
+        FILE* f = std::fopen(path, "wb");
+        CHECK(f != nullptr);
+        if (f) {
+            std::fwrite(bytes.data(), 1, bytes.size(), f);
+            std::fclose(f);
+            FileMapSource file;
+            Basemap fileMap;
+            CHECK(file.open(path) && fileMap.open(&file));
+            std::vector<Color> pb(kScreenW * kScreenH, 1);
+            Canvas cb(pb.data(), kScreenW, kScreenH);
+            v.widthKm = 20;
+            map.render(c, v, style);
+            map.renderLabels(c, v, style);
+            const uint32_t before = file.fileReads();
+            fileMap.render(cb, v, style);
+            const uint32_t afterDrawing = file.fileReads();
+            fileMap.renderLabels(cb, v, style);
+            CHECK(px == pb);
+            CHECK(afterDrawing > before || before > 0);
+            CHECK(file.fileReads() == afterDrawing);  // the names cost no further access to the file
+            std::remove(path);
+        }
+    }
+}
+
 // The same map through a file and a cache must give the same bytes and the
 // same picture as the map in memory.
 static void testMapFile() {
@@ -698,6 +957,10 @@ static void testMapFile() {
         std::vector<Color> pa(kScreenW * kScreenH, 0), pb(kScreenW * kScreenH, 1);
         Canvas ca(pa.data(), kScreenW, kScreenH), cb(pb.data(), kScreenW, kScreenH);
         MapStyle style;
+        style.maxRoadRank = 2;  // everything a detailed map may hold
+        style.showRail = true;
+        style.maxAirportRank = 10;
+        style.maxPlaceRank = 10;
         View v;
         int different = 0, views = 0;
         for (double width : {20.0, 80.0, 320.0, 1280.0, 5000.0}) {
@@ -934,6 +1197,7 @@ int main() {
     testSettings();
     testProtocol();
     testBasemap();
+    testDetailedMap();
     testMapFile();
     testUi();
     testFormat();

@@ -13,6 +13,7 @@ firmware/dependencies.lock
 
 # Simulatore e test su PC
 build/
+build-*/
 sim/build/
 out/
 
