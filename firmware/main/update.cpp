@@ -105,7 +105,8 @@ void task(void*) {
     if (install()) {
         s_percent = 100;
         ESP_LOGW(TAG, "installed: restarting");
-        vTaskDelay(pdMS_TO_TICKS(1500));  // time to read "100%", and for the log to reach the card
+        cardLogNow();
+        vTaskDelay(pdMS_TO_TICKS(1500));  // time to read "100%"
         {
             std::lock_guard<std::mutex> lock(state().mutex);
             settingsFlush();
@@ -132,8 +133,16 @@ bool updateAvailable(char* version, size_t cap) {
         const esp_app_desc_t* mine = esp_app_get_description();
         if (readDescription(f, desc) && !strcmp(desc.project_name, mine->project_name) &&
             memcmp(desc.app_elf_sha256, mine->app_elf_sha256, sizeof desc.app_elf_sha256) != 0) {
-            available = true;
-            if (version && cap) snprintf(version, cap, "%s", desc.version);
+            // Not the one that was installed and did not start: offering it
+            // again would only repeat the round trip.
+            esp_app_desc_t bad;
+            const esp_partition_t* invalid = esp_ota_get_last_invalid_partition();
+            const bool failedBefore = invalid && esp_ota_get_partition_description(invalid, &bad) == ESP_OK &&
+                                      memcmp(desc.app_elf_sha256, bad.app_elf_sha256, sizeof desc.app_elf_sha256) == 0;
+            if (!failedBefore) {
+                available = true;
+                if (version && cap) snprintf(version, cap, "%s", desc.version);
+            }
         }
         fclose(f);
     }
@@ -170,8 +179,31 @@ void updateConfirm() {
     esp_ota_img_states_t state;
     const esp_partition_t* running = esp_ota_get_running_partition();
     if (esp_ota_get_state_partition(running, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY) {
+#if CONFIG_PR_TEST_BAD_FIRMWARE
+        ESP_LOGW(TAG, "test firmware: stopping before the confirmation, the previous one must come back");
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        esp_restart();
+#endif
         esp_ota_mark_app_valid_cancel_rollback();
         ESP_LOGW(TAG, "new firmware %s confirmed", version());
+    }
+    esp_app_desc_t bad;
+    const esp_partition_t* invalid = esp_ota_get_last_invalid_partition();
+    if (invalid && esp_ota_get_partition_description(invalid, &bad) == ESP_OK) {
+        ESP_LOGI(TAG, "the firmware installed last (%s) did not start: this is the one from before", bad.version);
+    }
+}
+
+void updatePrint() {
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
+    esp_ota_get_state_partition(running, &state);
+    const char* said = state == ESP_OTA_IMG_PENDING_VERIFY ? "appena installato, non ancora confermato" : "confermato";
+    printf("in uso        %s, nella metà %s (%s)\n", version(), running ? running->label : "?", said);
+    esp_app_desc_t bad;
+    const esp_partition_t* invalid = esp_ota_get_last_invalid_partition();
+    if (invalid && esp_ota_get_partition_description(invalid, &bad) == ESP_OK) {
+        printf("non partito   %s (nella metà %s): è tornato quello di prima\n", bad.version, invalid->label);
     }
 }
 

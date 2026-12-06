@@ -49,6 +49,9 @@ enum class Str : uint8_t {
     SoundLow,
     SoundMid,
     SoundHigh,
+    PhoneLabel,     // menu: when Bluetooth is on
+    PhoneAlways,
+    PhoneWhenNeeded,
     Update,         // menu: install the firmware found on the card
     FollowPhone,
     HintItem,

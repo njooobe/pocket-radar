@@ -1,7 +1,13 @@
 // FileMapSource: a basemap read from a file through a small cache.
+//
+// The file is read with open/read and not with the C streams: an unbuffered
+// stream asks the card for one byte at a time (opening the 22 MB map took
+// eleven seconds that way), and a buffered one copies everything twice.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "pr/basemap.h"
 
@@ -13,8 +19,6 @@ namespace {
 // neighbours are wanted next, and a card reads 512 bytes at a time anyway.
 constexpr uint32_t kBlock = 8192;
 constexpr uint32_t kMaxPieces = 96;
-
-FILE* asFile(void* f) { return static_cast<FILE*>(f); }
 
 }  // namespace
 
@@ -31,32 +35,41 @@ bool FileMapSource::open(const char* path) {
 }
 
 bool FileMapSource::reopen() {
-    if (file_) std::fclose(asFile(file_));
-    file_ = nullptr;
+    if (fd_ >= 0) ::close(fd_);
+    fd_ = -1;
     dropAll();
     size_ = 0;
     failed_ = true;
     if (!path_[0]) return false;
-    FILE* f = std::fopen(path_, "rb");
-    if (!f) return false;
-    std::setvbuf(f, nullptr, _IONBF, 0);  // the cache below is the buffer
-    long end = -1;
-    if (std::fseek(f, 0, SEEK_END) == 0) end = std::ftell(f);
+    const int fd = ::open(path_, O_RDONLY);
+    if (fd < 0) return false;
+    const off_t end = ::lseek(fd, 0, SEEK_END);
     if (end <= 0) {
-        std::fclose(f);
+        ::close(fd);
         return false;
     }
-    file_ = f;
+    fd_ = fd;
     size_ = uint32_t(end);
     failed_ = false;
     return true;
 }
 
 void FileMapSource::close() {
-    if (file_) std::fclose(asFile(file_));
-    file_ = nullptr;
+    if (fd_ >= 0) ::close(fd_);
+    fd_ = -1;
     dropAll();
     failed_ = true;
+}
+
+bool FileMapSource::readAt(uint32_t offset, uint8_t* data, uint32_t len) {
+    if (::lseek(fd_, off_t(offset), SEEK_SET) != off_t(offset)) return false;
+    uint32_t got = 0;
+    while (got < len) {
+        const ssize_t n = ::read(fd_, data + got, len - got);
+        if (n <= 0) return false;
+        got += uint32_t(n);
+    }
+    return true;
 }
 
 void FileMapSource::drop(size_t index) {
@@ -80,7 +93,7 @@ FileMapSource::Piece* FileMapSource::find(uint32_t offset, uint32_t len) {
 }
 
 FileMapSource::Piece* FileMapSource::load(uint32_t offset, uint32_t len, bool kept) {
-    if (!file_ || failed_) return nullptr;
+    if (fd_ < 0 || failed_) return nullptr;
     // Make room first: the oldest ordinary pieces go. (The piece the caller
     // still holds is from the previous read, which by contract may go too.)
     if (!kept) {
@@ -98,7 +111,8 @@ FileMapSource::Piece* FileMapSource::load(uint32_t offset, uint32_t len, bool ke
     if (!data) return nullptr;
     ++fileReads_;
     fileBytes_ += len;
-    if (std::fseek(asFile(file_), long(offset), SEEK_SET) != 0 || std::fread(data, 1, len, asFile(file_)) != len) {
+    // A second try before giving up: on wires this long a read can go wrong once.
+    if (!readAt(offset, data, len) && !readAt(offset, data, len)) {
         std::free(data);
         failed_ = true;  // the card is gone: stop asking
         return nullptr;

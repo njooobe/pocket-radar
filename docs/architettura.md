@@ -31,6 +31,13 @@ La regola sta in `firmware/main/sources.cpp`:
    smette.
 3. A schermo spento nessuno scarica niente.
 
+Il Bluetooth segue la stessa logica (`phoneNeeded()` in `ble.cpp`): resta
+spento finché il telefono non serve, perché un collegamento aperto raddoppia
+il consumo del chip. Si riaccende quando il Wi-Fi non porta gli aerei, quando
+la mappa segue il telefono, mentre il menu è aperto e per cinque minuti dopo
+l'accensione; dal menu si può tenerlo sempre acceso. I conti sono in
+[consumi.md](consumi.md).
+
 Tra un aggiornamento e l'altro gli aerei vengono spostati lungo la loro rotta
 alla loro velocità, così il movimento è continuo anche con dati ogni 8 secondi.
 
@@ -72,10 +79,13 @@ secondo.
 
 | Attività | Dove | Cosa fa |
 |---|---|---|
-| interfaccia | `main.cpp` | legge i tasti, aggiorna e disegna un'immagine ogni 200 ms, la manda al display |
+| interfaccia | `main.cpp` | legge i tasti, aggiorna e disegna un'immagine quando serve (da 5 volte al secondo a una, secondo quanto si muovono gli aerei), manda al display solo le righe cambiate |
 | sorgenti | `sources.cpp` | scarica gli aerei e le tratte via Wi-Fi, decide quando chiedere al telefono |
 | Bluetooth | `ble.cpp` | abbinamento, ricezione dei messaggi; un'attività separata spedisce le risposte |
 | console | `console.cpp` | comandi di servizio sulla porta USB (`tools/dev/radarctl.py`) |
+| scheda SD | `card.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi, firmware nuovo da installare |
+| energia | `power.cpp` | lascia dormire il chip quando nessun computer ascolta sulla USB, misura quanto dorme |
+| suono | `sound.cpp` | i pochi suoni del dispositivo, calcolati mentre suonano |
 
 Lo stato condiviso (`app.h`: impostazioni, aerei, tratte, interfaccia) è
 protetto da un solo mutex. Chi scarica dalla rete lo prende soltanto per

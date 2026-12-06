@@ -85,6 +85,10 @@ public:
     uint32_t framePeriodMs() const;
 
     bool displayOn() const { return !asleep_; }
+    // With the menu or the information screen open, the phone is let in even
+    // when Bluetooth is otherwise resting: opening the menu is how one says
+    // "I want to use the app now".
+    bool doorOpen() const { return !asleep_ && (screen_ == Screen::Menu || screen_ == Screen::Info); }
     Screen screen() const { return screen_; }
     uint32_t selected() const { return sel_; }
     const char* toastText() const { return toastUntil_ ? toast_ : ""; }  // what the note on screen says
@@ -121,7 +125,7 @@ private:
     Screen screen_ = Screen::Map;
     uint32_t sel_ = 0;
     // The menu is a list that depends on what is there (a firmware to install).
-    enum class MenuItem : uint8_t { Place, Brightness, Filter, SleepAfter, Units, DataEvery, Sound, Info, Update, PowerOff };
+    enum class MenuItem : uint8_t { Place, Brightness, Filter, SleepAfter, Units, DataEvery, Sound, Phone, Info, Update, PowerOff };
     int menuItems(MenuItem* out) const;
     int menuIndex_ = 0;
     int menuTop_ = 0;              // first row shown

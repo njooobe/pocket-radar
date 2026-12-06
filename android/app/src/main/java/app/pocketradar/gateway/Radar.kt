@@ -108,7 +108,7 @@ object Radar {
                 deviceName = "Pocket Radar",
                 deviceAddress = "00:00:00:00:00:00",
                 link = Link.Connected,
-                status = DeviceStatus(protocol = 1, firmware = "0.1.0", batteryPct = 78, wifiUp = true, charging = false, mapOk = true),
+                status = DeviceStatus(protocol = 1, firmware = "0.2.0", batteryPct = 78, wifiUp = true, charging = false, mapOk = true),
                 config = DeviceConfig(
                     places = listOf(Place("ROMA", 41.9028, 12.4964), Place("MILANO", 45.4642, 9.19)),
                     wifiNetworks = listOf("Casa"),

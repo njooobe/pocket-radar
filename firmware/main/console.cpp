@@ -164,7 +164,8 @@ void printStatus() {
     bleTraffic(blePackets, bleBytes);
     char link[40] = "";
     if (bleLinkPaceMs()) snprintf(link, sizeof link, " (%d dBm, ogni %d ms)", blePhoneRssi(), bleLinkPaceMs());
-    printf("telefono      %s%s%s, ricevuti %u pacchetti (%u byte)\n", blePhoneReady() ? "collegato" : "assente", link,
+    printf("telefono      %s%s%s, ricevuti %u pacchetti (%u byte)\n",
+           blePhoneReady() ? "collegato" : bleResting() ? "non serve: Bluetooth a riposo" : "assente", link,
            sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "", unsigned(blePackets), unsigned(bleBytes));
     printf("aerei         %d%s, dati di %u s fa\n", st.traffic.count(), st.hasData ? "" : " (nessun dato)",
            st.hasData ? unsigned((nowMs() - st.lastDataMs) / 1000) : 0u);
@@ -172,8 +173,19 @@ void printStatus() {
            double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
     printf("schermata     %s, selezione %06X, display %s\n", kScreen[int(st.ui->screen())],
            unsigned(st.ui->selected()), st.ui->displayOn() ? "acceso" : "spento");
-    printf("impostazioni  luminosità %d%%, aggiornamento %d s, filtro %d, unità %d\n", st.settings.brightness,
-           st.settings.refreshSec, int(st.settings.filter), int(st.settings.units));
+    printf("impostazioni  luminosità %d%%, riposo %d s, aggiornamento %d s, filtro %d, unità %d, volume %d%%\n",
+           st.settings.brightness, st.settings.screenTimeoutSec, st.settings.refreshSec, int(st.settings.filter),
+           int(st.settings.units), st.settings.volume);
+    if (st.settings.activePlace == pr::Settings::kFollowPhone) {
+        printf("luogo         segue il telefono\n");
+    } else {
+        printf("luogo         %d di %d (%s)\n", st.settings.activePlace + 1, st.settings.placeCount,
+               st.settings.placeCount ? st.settings.places[st.settings.activePlace % pr::Settings::kMaxPlaces].name : "-");
+    }
+    printf("bluetooth     %s\n", st.settings.phoneAlways ? "sempre acceso" : "solo quando serve il telefono");
+    printf("disegno       ultimo %.1f ms, il più lungo dall'ultima domanda %.1f ms\n", st.drawLastUs / 1000.0,
+           st.drawMaxUs / 1000.0);
+    st.drawMaxUs = 0;
     printProbe();
     printCard(st.mapOnCard, st.basemap.ok());
     printf("batteria      %d%% (%d mV)\n", board::batteryPercent(), board::batteryMillivolts());
@@ -350,7 +362,7 @@ void cmdCard(int argc, char** argv) {
 
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
-        printf("uso: set <brightness|timeout|refresh|units|filter|volume|alerts> <valore>\n");
+        printf("uso: set <brightness|timeout|refresh|units|filter|volume|alerts|phone|place> <valore>\n");
         return;
     }
     State& st = state();
@@ -362,6 +374,8 @@ void cmdSet(int argc, char** argv) {
     else if (!strcmp(argv[1], "units")) st.settings.units = pr::Units(v);
     else if (!strcmp(argv[1], "filter")) st.settings.filter = pr::Filter(v);
     else if (!strcmp(argv[1], "volume")) st.settings.volume = uint8_t(v);
+    else if (!strcmp(argv[1], "phone")) st.settings.phoneAlways = v != 0;  // 1: Bluetooth always on
+    else if (!strcmp(argv[1], "place")) st.settings.activePlace = uint8_t(v);  // index from 0; 255 = follow the phone
     else if (!strcmp(argv[1], "alerts")) {  // bits: 1 close, 2 emergency
         st.settings.alertOverhead = v & 1;
         st.settings.alertEmergency = v & 2;
@@ -450,10 +464,13 @@ void run(int argc, char** argv) {
         if (argc >= 2 && !strcmp(argv[1], "install")) {
             printf("%s\n", updateStart() ? "installazione avviata: alla fine il dispositivo si riavvia"
                                          : "niente da installare (serve pocket-radar/firmware.bin diverso da quello in uso)");
-        } else if (updateAvailable(v, sizeof v)) {
-            printf("sulla scheda c'è il firmware %s, diverso da quello in uso (%s): 'update install'\n", v, version());
         } else {
-            printf("nessun firmware nuovo sulla scheda (in uso: %s)\n", version());
+            updatePrint();
+            if (updateAvailable(v, sizeof v)) {
+                printf("sulla scheda  %s, diverso da quello in uso: 'update install' lo installa\n", v);
+            } else {
+                printf("sulla scheda  nessun firmware da installare\n");
+            }
         }
     } else if (!strcmp(cmd, "power")) {
         if (argc >= 3 && !strcmp(argv[1], "test")) {

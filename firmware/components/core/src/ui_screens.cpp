@@ -349,6 +349,10 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
                 std::snprintf(value, sizeof value, "%s", tr(s_.volume == 0 ? Str::SoundOff : s_.volume <= 30 ? Str::SoundLow
                                                            : s_.volume <= 60 ? Str::SoundMid : Str::SoundHigh));
                 break;
+            case MenuItem::Phone:
+                label = tr(Str::PhoneLabel);
+                std::snprintf(value, sizeof value, "%s", tr(s_.phoneAlways ? Str::PhoneAlways : Str::PhoneWhenNeeded));
+                break;
             case MenuItem::Info: label = tr(Str::Info); break;
             case MenuItem::Update:
                 label = tr(Str::Update);

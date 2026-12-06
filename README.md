@@ -25,8 +25,10 @@ codice del dispositivo.
   firmware senza cavo: [docs/scheda-sd.md](docs/scheda-sd.md).
 - Avvisa quando un aereo passa entro 5 km e quando uno dichiara un'emergenza
   (lo disegna in rosso); con un piccolo altoparlante lo fa anche sentire.
-- Pensato per la batteria: tra un disegno e l'altro il processore dorme e le
-  radio si svegliano solo quando serve. Conti e scelta della batteria in
+- Pensato per la batteria: tra un disegno e l'altro il processore dorme, le
+  radio si svegliano solo quando serve e il Bluetooth resta spento finché il
+  telefono non serve (per collegare l'app a casa si apre il menu del
+  dispositivo). Conti e scelta della batteria in
   [docs/consumi.md](docs/consumi.md).
 
 ## Stato
@@ -38,6 +40,8 @@ codice del dispositivo.
 | Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato con un telefono Android e con il «telefono finto» sul PC |
 | App Android | compila, test automatici verdi, usata con un telefono vero |
 | Risparmio di energia | attivo; le quote di tempo sono misurate, i milliampere sono una stima da confermare con uno strumento |
+| Bluetooth acceso solo quando serve | provato con il «telefono finto»; **da provare** con il telefono vero quanto ci mette a ricollegarsi |
+| Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria, contenitore | da fare: [docs/consumi.md](docs/consumi.md) dice quale batteria e come collegarla |
 
@@ -53,7 +57,8 @@ codice del dispositivo.
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
 Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, solo in volo,
 sopra 6000 m, sotto 3000 m), dopo quanto il display va a riposo, le unità di
-misura, ogni quanto chiedere gli aerei e il volume; *Info* mostra il
+misura, ogni quanto chiedere gli aerei, il volume e quando tenere acceso il
+Bluetooth (*Telefono*: sempre, o solo se serve); *Info* mostra il
 collegamento, la mappa in uso e la scheda SD. Se sulla scheda c'è un firmware
 nuovo compare anche *Aggiorna*.
 

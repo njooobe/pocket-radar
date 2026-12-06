@@ -55,6 +55,8 @@ volatile bool s_secure = false;     // encrypted and authenticated, or pairing n
 volatile bool s_hello = false;      // the app introduced itself
 volatile bool s_synced = false;     // the Bluetooth stack is up
 volatile bool s_paused = false;     // switched off from the console, for tests
+volatile bool s_resting = false;    // nobody needs the phone: no calling out, no link (see phoneNeeded)
+volatile uint32_t s_neededMs = 0;   // when the phone was last needed, or last spoke
 volatile uint32_t s_rxPackets = 0;  // received from the phone since the start, for the status
 volatile uint32_t s_rxBytes = 0;
 volatile uint32_t s_passkey = 0;
@@ -162,12 +164,59 @@ void sendConfig() {
     sendMessage(buf, n);
 }
 
+// Bluetooth is half of what the chip draws (a link wakes the radio several times
+// a second, and with a link up the Wi-Fi has to wake at every beacon instead of
+// one in three). So unless the user wants it always on, it rests while nobody
+// needs the phone, and comes back when:
+//  - the Wi-Fi does not deliver the aircraft (away from home: the phone has to);
+//  - the map follows the phone's position;
+//  - a pairing code is on the display;
+//  - the menu is open on the device: that is how one lets the app in;
+//  - the phone has spoken, or any of the above was true, in the last three minutes;
+//  - the device was switched on less than five minutes ago.
+// A phone that was connected waits for us in the background and returns by
+// itself when we call out again.
+constexpr uint32_t kNeededGraceMs = 3 * 60 * 1000;
+constexpr uint32_t kStartGraceMs = 5 * 60 * 1000;
+
+bool phoneNeeded() {
+    bool wanted;
+    {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        const State& st = state();
+        wanted = st.settings.phoneAlways || st.settings.activePlace == pr::Settings::kFollowPhone || st.ui->doorOpen();
+    }
+    const uint32_t now = nowMs();
+    if (wanted || s_passkey || sourcesWantPhoneTraffic()) s_neededMs = now | 1;
+    if (now < kStartGraceMs) return true;
+    // Signed: the phone may have spoken (on another task) after `now` was read,
+    // and "a moment in the future" must count as now, not as an age of 49 days.
+    return s_neededMs != 0 && int32_t(now - s_neededMs) < int32_t(kNeededGraceMs);
+}
+
+void applyRest() {
+    if (!s_synced || s_paused) return;
+    const bool rest = !phoneNeeded();
+    if (rest == s_resting) return;
+    s_resting = rest;
+    if (rest) {
+        ESP_LOGI(TAG, "nobody needs the phone: Bluetooth rests");
+        ble_gap_adv_stop();
+        if (s_conn != kNoConn) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+    } else {
+        ESP_LOGI(TAG, "the phone is needed or let in: calling out");
+        s_advSinceMs = 0;  // often, for the first minute
+        if (s_conn == kNoConn) startAdvertising();
+    }
+}
+
 void senderTask(void*) {
     uint32_t lastStatusMs = 0;
     bool lastDisplayOn = true;
     for (;;) {
         uint32_t what = 0;
         xTaskNotifyWait(0, UINT32_MAX, &what, pdMS_TO_TICKS(1000));
+        applyRest();
         if (!ready()) {
             xQueueReset(s_routeQueue);  // the interface asks again by itself (see Ui::render)
             // If advertising could not be restarted when the phone left, try again.
@@ -387,6 +436,7 @@ int onAccess(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     uint16_t len = 0;
     if (ble_hs_mbuf_to_flat(ctxt->om, packet, sizeof packet, &len) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     s_rxPackets = s_rxPackets + 1;
+    s_neededMs = nowMs() | 1;  // the phone is talking: stay
     s_rxBytes = s_rxBytes + len;
     if (s_rx.push(packet, len)) handleMessage(s_rx.message().data(), s_rx.message().size());
     return 0;
@@ -504,7 +554,7 @@ int onGapEvent(ble_gap_event* event, void*) {
 }
 
 void startAdvertising() {
-    if (s_paused) return;
+    if (s_paused || s_resting || s_conn != kNoConn) return;  // one phone at a time
     ble_hs_adv_fields fields = {};
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
     fields.uuids128 = &kServiceUuid;
@@ -613,6 +663,10 @@ void bleRequestRoute(const char* callsign) {
     snprintf(buf, sizeof buf, "%s", callsign);
     if (s_routeQueue) xQueueSend(s_routeQueue, buf, 0);
     wake(kSendRoutes);
+}
+
+bool bleResting() {
+    return s_resting;
 }
 
 void bleIdlePace(int ms) {

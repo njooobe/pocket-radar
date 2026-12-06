@@ -36,8 +36,16 @@ void onEvent(void*, esp_event_base_t base, int32_t id, void* data) {
             s_state.ip[0] = 0;
         }
         // The reason is the only clue to why a network that worked stopped working.
-        ESP_LOGW(TAG, "%s (reason %d, %d dBm)", wasConnected ? "connection lost" : "not joined", int(event->reason),
-                 int(event->rssi));
+        // A first refusal right after a restart is the router still holding the
+        // connection from before: the next try goes through, not worth a warning.
+        static int failures = 0;
+        failures = wasConnected ? 0 : failures + 1;
+        if (wasConnected || failures > 1) {
+            ESP_LOGW(TAG, "%s (reason %d, %d dBm)", wasConnected ? "connection lost" : "not joined", int(event->reason),
+                     int(event->rssi));
+        } else {
+            ESP_LOGI(TAG, "not joined at the first try (reason %d, %d dBm)", int(event->reason), int(event->rssi));
+        }
         xEventGroupSetBits(s_events, kLost);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const auto* event = static_cast<ip_event_got_ip_t*>(data);

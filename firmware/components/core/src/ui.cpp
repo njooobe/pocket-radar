@@ -239,6 +239,7 @@ int Ui::menuItems(MenuItem* out) const {
     out[n++] = MenuItem::Units;
     out[n++] = MenuItem::DataEvery;
     out[n++] = MenuItem::Sound;
+    out[n++] = MenuItem::Phone;
     out[n++] = MenuItem::Info;
     if (updateWaiting_) out[n++] = MenuItem::Update;
     out[n++] = MenuItem::PowerOff;
@@ -282,6 +283,10 @@ void Ui::menuAction() {
             s_.volume = nextStep(kVolumeSteps, s_.volume);
             changed(false);
             host_.soundPreview();
+            break;
+        case MenuItem::Phone:
+            s_.phoneAlways = !s_.phoneAlways;
+            changed(false);
             break;
         case MenuItem::Info:
             screen_ = Screen::Info;

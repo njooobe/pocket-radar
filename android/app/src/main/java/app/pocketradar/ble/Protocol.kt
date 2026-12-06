@@ -57,6 +57,7 @@ object Tlv {
     const val TIMEZONE = 10
     const val VOLUME = 11
     const val ALERTS = 12
+    const val PHONE_LINK = 13
     const val WIFI_CLEAR = 16
     const val WIFI_ADD = 17
     const val WIFI_SSID = 18
@@ -95,6 +96,7 @@ data class DeviceConfig(
     val volume: Int = 60,
     val alertOverhead: Boolean = true,
     val alertEmergency: Boolean = true,
+    val phoneAlways: Boolean = false,
     val units: Int = 0,
     val filter: Int = 0,
     val zoom: Int = 2,
@@ -323,6 +325,7 @@ class ConfigWriter {
     fun volume(percent: Int) = tlv(Tlv.VOLUME, byteArrayOf(percent.coerceIn(0, 100).toByte()))
     fun alerts(overhead: Boolean, emergency: Boolean) =
         tlv(Tlv.ALERTS, byteArrayOf(((if (overhead) 1 else 0) or (if (emergency) 2 else 0)).toByte()))
+    fun phoneAlways(always: Boolean) = tlv(Tlv.PHONE_LINK, byteArrayOf(if (always) 1 else 0))
     fun units(value: Int) = tlv(Tlv.UNITS, byteArrayOf(value.toByte()))
     fun filter(value: Int) = tlv(Tlv.FILTER, byteArrayOf(value.toByte()))
     fun zoom(value: Int) = tlv(Tlv.ZOOM, byteArrayOf(value.toByte()))
@@ -381,6 +384,7 @@ fun applyConfig(base: DeviceConfig, data: ByteArray, start: Int = 0): DeviceConf
                 val bits = b.get().toInt()
                 config = config.copy(alertOverhead = bits and 1 != 0, alertEmergency = bits and 2 != 0)
             }
+            Tlv.PHONE_LINK -> if (len >= 1) config = config.copy(phoneAlways = b.get().toInt() != 0)
             Tlv.UNITS -> if (len >= 1) config = config.copy(units = b.get().toInt() and 0xFF)
             Tlv.FILTER -> if (len >= 1) config = config.copy(filter = b.get().toInt() and 0xFF)
             Tlv.ZOOM -> if (len >= 1) config = config.copy(zoom = (b.get().toInt() and 0xFF).coerceIn(0, 5))

@@ -87,6 +87,7 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
     if (!tlv8(tlv::kRefresh, s.refreshSec)) return 0;
     if (!tlv8(tlv::kVolume, s.volume)) return 0;
     if (!tlv8(tlv::kAlerts, uint8_t((s.alertOverhead ? 1 : 0) | (s.alertEmergency ? 2 : 0)))) return 0;
+    if (!tlv8(tlv::kPhoneLink, s.phoneAlways ? 1 : 0)) return 0;
     if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
     if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
     if (!tlv8(tlv::kZoom, s.zoom)) return 0;
@@ -132,6 +133,7 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
             case tlv::kScreenTimeout: if (l >= 2) s.screenTimeoutSec = get16(v); break;
             case tlv::kRefresh: if (l >= 1) s.refreshSec = v[0]; break;
             case tlv::kVolume: if (l >= 1) s.volume = v[0]; break;
+            case tlv::kPhoneLink: if (l >= 1) s.phoneAlways = v[0] != 0; break;
             case tlv::kAlerts:
                 if (l >= 1) {
                     s.alertOverhead = v[0] & 1;

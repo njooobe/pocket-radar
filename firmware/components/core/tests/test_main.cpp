@@ -1132,6 +1132,13 @@ static void testUi() {
     ui.key(Key::Ok, now += 100);
     CHECK(s.volume == 0);
     ui.render(fb, st, now);          // the list has scrolled: drawn without trouble
+    ui.key(Key::Right, now += 100);  // when Bluetooth is on
+    CHECK(ui.doorOpen());            // the menu is open: the phone is let in
+    s.phoneAlways = false;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.phoneAlways);
+    ui.key(Key::Ok, now += 100);
+    CHECK(!s.phoneAlways);
     ui.key(Key::Right, now += 100);  // info
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Info);
@@ -1141,6 +1148,7 @@ static void testUi() {
     ui.key(Key::Right, now += 100);  // power off (no firmware waiting: no "update" row)
     ui.key(Key::Ok, now += 100);
     CHECK(host.powerOffs == 1 && ui.screen() == Ui::Screen::Map);
+    CHECK(!ui.doorOpen());
 
     // Frame pacing: an empty sky is drawn once a second, a fast aircraft in a
     // close view as often as it takes to see it glide.

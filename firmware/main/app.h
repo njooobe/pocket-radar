@@ -38,6 +38,8 @@ struct State {
     bool lcdReinit = false;                       // ... or reset the panel and ask it again
     bool lcdPeek = false;                         // ... or read its state and a few pixels back
 
+    uint32_t drawLastUs = 0, drawMaxUs = 0;       // how long drawing a frame took: the latest, the longest since asked
+
     bool mapOnCard = false;                       // the map in use is the one on the SD card
     uint8_t cardAction = 0;                       // from the console: 1 mount the card, 2 unmount it
 };
@@ -70,6 +72,7 @@ void bleSendView();                        // tell the phone what to send
 void bleRequestRoute(const char* callsign);
 void bleForgetPhones();
 void blePause(bool paused);                // radio silence, to tell its effect on the Wi-Fi
+bool bleResting();                         // Bluetooth is off because nobody needs the phone
 void bleIdlePace(int ms);                  // how often the phone is heard while it only stands by
 int bleLinkPaceMs();                       // the pace of the link in use (0: no phone)
 int blePhoneRssi();                        // how strongly the phone is heard, dBm (0: no phone)
@@ -95,6 +98,7 @@ void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
 // progress: for the console.
 bool cardFetch(const char* url, const char* name, const char* expectedCrcHex);
 bool cardRemove(const char* name);
+void cardLogNow();                         // writes the waiting warnings to the card now (before a restart)
 void cardList();                           // for the console
 void cardPrintLog(int lines);
 
@@ -106,6 +110,7 @@ const char* updateWaiting();               // what the last look found: its vers
 bool updateStart();                        // installs it in the background, then restarts
 int updatePercent();                       // -1 nothing running, 0..100 installing, -2 it failed
 void updateConfirm();                      // this start went well: keep the firmware that is running
+void updatePrint();                        // for the console: which copy is running, what went wrong last time
 
 // ---- sound.cpp: the speaker -----------------------------------------------------
 enum class Chime : uint8_t { Start, Overhead, Emergency, Preview };

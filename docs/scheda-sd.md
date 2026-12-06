@@ -42,7 +42,7 @@ tools/dev/radarctl.py sd put firmware/build/pocket_radar.bin firmware.bin
 Il file arriva con un altro nome e prende quello vero solo quando è completo e
 la somma di controllo coincide: se la rete cade a metà resta tutto com'era.
 La mappa da 22 MB passa in due minuti e mezzo, e il dispositivo la adotta
-subito. In alternativa si copia il file nella cartella `pocket-radar/` dal
+subito; all'accensione la apre in mezzo secondo. In alternativa si copia il file nella cartella `pocket-radar/` dal
 computer, con un lettore di schede.
 
 ## Aggiornare il firmware dalla scheda
@@ -52,10 +52,19 @@ che esce dalla compilazione, con quel nome), nel menu compare **Aggiorna** con
 la versione trovata. Scegliendola il dispositivo copia il firmware nella metà
 di memoria che non sta usando, lo controlla e riparte da lì. Se il firmware
 nuovo non arriva ad accendere l'interfaccia, al riavvio successivo torna da
-solo quello di prima. Durante l'installazione (mezzo minuto) non va spento.
+solo quello di prima, e quel file non viene più proposto. Durante
+l'installazione (una ventina di secondi) non va spento.
 
-Dal computer: `tools/dev/radarctl.py update` dice se c'è un firmware da
-installare, `update install` lo installa.
+Dal computer: `tools/dev/radarctl.py update` dice quale copia del firmware è in
+uso, se l'ultima installata non è partita e se sulla scheda ce n'è una da
+installare; `update install` la installa.
+
+Il ritorno al firmware di prima si può provare: compilando con l'opzione
+`PR_TEST_BAD_FIRMWARE` (`idf.py menuconfig`, menu *Pocket Radar: applicazione*) esce un
+firmware che si ferma apposta prima di dichiararsi funzionante. Mandato alla
+scheda e installato, deve sparire al primo riavvio e lasciare nel registro la
+riga `test firmware: stopping before the confirmation`. L'opzione va poi
+tolta.
 
 ## Comandi
 

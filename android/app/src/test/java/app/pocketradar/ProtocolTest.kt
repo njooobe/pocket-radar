@@ -119,6 +119,7 @@ class ProtocolTest {
         assertEquals(v.getInt("volume"), config.volume)
         assertEquals(v.getBoolean("alertOverhead"), config.alertOverhead)
         assertEquals(v.getBoolean("alertEmergency"), config.alertEmergency)
+        assertEquals(v.getBoolean("phoneAlways"), config.phoneAlways)
         assertEquals(v.getInt("units"), config.units)
         assertEquals(v.getInt("filter"), config.filter)
         assertEquals(v.getInt("zoom"), config.zoom)
@@ -132,7 +133,7 @@ class ProtocolTest {
         // Writing the same settings in the device's order gives the same bytes.
         val written = ConfigWriter()
             .brightness(config.brightness).screenTimeout(config.screenTimeoutSec).refresh(config.refreshSec)
-            .volume(config.volume).alerts(config.alertOverhead, config.alertEmergency)
+            .volume(config.volume).alerts(config.alertOverhead, config.alertEmergency).phoneAlways(config.phoneAlways)
             .units(config.units).filter(config.filter).zoom(config.zoom).timezone(config.timezone)
             .places(config.places, config.activePlace).build()
         assertEquals(Proto.CONFIG_SET, written[0].toInt())

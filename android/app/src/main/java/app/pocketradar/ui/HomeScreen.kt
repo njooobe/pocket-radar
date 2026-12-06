@@ -97,6 +97,7 @@ fun HomeScreen(state: RadarState) {
                 item { WifiCard(config, state.status?.wifiUp == true) }
                 item { DisplayCard(config) }
                 item { SoundCard(config) }
+                item { BatteryCard(config) }
             } else {
                 item {
                     Text(
@@ -436,6 +437,19 @@ private fun DisplayCard(config: DeviceConfig) {
             range = 3..30,
             valueText = { stringResource(R.string.display_refresh_value, it) },
             onChange = { Radar.configure { refresh(it) } },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- battery ----
+
+@Composable
+private fun BatteryCard(config: DeviceConfig) {
+    Section(R.string.saving_title, R.string.saving_explain) {
+        SwitchRow(
+            label = stringResource(R.string.saving_phone_always),
+            checked = config.phoneAlways,
+            onChange = { Radar.configure { phoneAlways(it) } },
         )
     }
 }

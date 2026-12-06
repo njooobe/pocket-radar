@@ -65,7 +65,7 @@ int HttpSession::get(const char* url, const char*& body, size_t& len) {
             cfg.timeout_ms = 12000;
             cfg.keep_alive_enable = true;
             cfg.buffer_size = 4096;
-            cfg.user_agent = "pocket-radar/0.1";
+            cfg.user_agent = "pocket-radar/0.2";
             client_ = esp_http_client_init(&cfg);
             if (!client_) return 0;
         } else {
@@ -98,7 +98,7 @@ bool download(const char* url, bool (*sink)(void* ctx, const uint8_t* data, size
     cfg.crt_bundle_attach = esp_crt_bundle_attach;
     cfg.timeout_ms = 15000;
     cfg.buffer_size = 4096;
-    cfg.user_agent = "pocket-radar/0.1";
+    cfg.user_agent = "pocket-radar/0.2";
     esp_http_client_handle_t h = esp_http_client_init(&cfg);
     if (!h) return false;
     bool ok = false;

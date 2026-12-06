@@ -21,4 +21,13 @@ menu "Pocket Radar: applicazione"
             impostazioni: sentirlo più di rado fa dormire di più la radio.
             Quando è il telefono a portare gli aerei il ritmo è sempre 30-50 ms.
 
+    config PR_TEST_BAD_FIRMWARE
+        bool "Firmware di prova che non arriva a confermarsi"
+        default n
+        help
+            Solo per provare il ritorno al firmware precedente: questo firmware
+            si ferma prima di dichiararsi funzionante, come farebbe uno
+            difettoso. Installato dalla scheda SD, al riavvio deve tornare
+            quello di prima. Vedi docs/scheda-sd.md.
+
 endmenu

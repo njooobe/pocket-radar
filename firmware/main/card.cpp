@@ -5,6 +5,7 @@
 //   pocket-radar/firmware.bin    a new firmware to install (update.cpp)
 //
 // The device works the same without a card: everything here is optional.
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -62,19 +63,28 @@ void appendLog(uint32_t& cursor, bool& headerDone) {
     fclose(f);
 }
 
+uint32_t s_logCursor = 0;   // the next journal entry to copy
+bool s_logHeaderDone = false;
+
+void logOnce() {
+    if (!journalPending(s_logCursor) && s_logHeaderDone) return;
+    if (!board::sdUse()) return;  // also what keeps two tasks from writing together
+    appendLog(s_logCursor, s_logHeaderDone);
+    board::sdDone();
+}
+
 void logTask(void*) {
-    uint32_t cursor = 0;
-    bool headerDone = false;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(kLogEveryMs));
-        if (!journalPending(cursor) && headerDone) continue;
-        if (!board::sdUse()) continue;
-        appendLog(cursor, headerDone);
-        board::sdDone();
+        logOnce();
     }
 }
 
 }  // namespace
+
+void cardLogNow() {
+    logOnce();
+}
 
 void cardInit() {
     board::sdOnUnmount(beforeUnmount);
@@ -228,7 +238,7 @@ void cardList() {
     path(dir, sizeof dir, "");
     DIR* d = opendir(dir);
     if (!d) {
-        printf("sulla scheda non c'è la cartella %s\n", kCardFolder);
+        printf("la cartella %s sulla scheda non si apre (%s)\n", kCardFolder, strerror(errno));
     } else {
         int n = 0;
         while (dirent* e = readdir(d)) {

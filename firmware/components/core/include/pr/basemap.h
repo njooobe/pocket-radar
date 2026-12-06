@@ -79,7 +79,9 @@ private:
     void drop(size_t index);
     void dropAll();
 
-    void* file_ = nullptr;  // FILE*, kept out of this header
+    bool readAt(uint32_t offset, uint8_t* data, uint32_t len);
+
+    int fd_ = -1;
     char path_[96] = {};
     uint32_t size_ = 0;
     bool failed_ = false;

@@ -125,7 +125,10 @@ void uiTask(void*) {
                 board::displayTestPattern(st.frame);
             } else {
                 const pr::Status status = buildStatus(st, wifi, now);
+                const int64_t before = esp_timer_get_time();
                 st.ui->render(fb, status, now);
+                st.drawLastUs = uint32_t(esp_timer_get_time() - before);
+                if (st.drawLastUs > st.drawMaxUs) st.drawMaxUs = st.drawLastUs;
             }
             show = st.ui->displayOn() || st.testPattern;
             framePeriod = st.ui->framePeriodMs();
