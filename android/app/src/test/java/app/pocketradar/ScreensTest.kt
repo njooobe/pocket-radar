@@ -11,20 +11,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.pocketradar.ble.CardInfo
+import app.pocketradar.ble.Place
 import app.pocketradar.ble.CardState
 import app.pocketradar.data.CardAsset
 import app.pocketradar.data.CardAssetInfo
 import app.pocketradar.gateway.CardTransfer
 import app.pocketradar.gateway.Link
 import app.pocketradar.gateway.Radar
+import app.pocketradar.ui.AddPlaceDialog
+import app.pocketradar.ui.AddWifiDialog
 import app.pocketradar.ui.BatteryCard
 import app.pocketradar.ui.CardSection
 import app.pocketradar.ui.DisplayCard
@@ -34,6 +43,7 @@ import app.pocketradar.ui.SetupScreen
 import app.pocketradar.ui.SoundCard
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,13 +86,17 @@ class ScreensTest(private val language: String) {
     private fun plural(id: Int, n: Int): String =
         ApplicationProvider.getApplicationContext<Context>().resources.getQuantityString(id, n, n)
 
-    // The picture is as tall as what was drawn: a whole screen, or a few cards.
     // The activity starts after the language is chosen, so it speaks it.
-    private fun draw(name: String, content: @Composable () -> Unit) {
+    private fun show(content: @Composable () -> Unit) {
         RuntimeEnvironment.setQualifiers("+$language")
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent { RadarTheme { Surface(Modifier.testTag("picture")) { content() } } }
         }
+    }
+
+    // The picture is as tall as what was drawn: a whole screen, or a few cards.
+    private fun draw(name: String, content: @Composable () -> Unit) {
+        show(content)
         val suffix = if (language == "en") "" else ".$language"
         compose.onNodeWithTag("picture").captureRoboImage("build/screens/$name$suffix.png")
     }
@@ -158,6 +172,39 @@ class ScreensTest(private val language: String) {
         compose.onNodeWithText(plural(R.plurals.card_minutes, 5), substring = true).assertExists()
         compose.onAllNodesWithText(text(R.string.card_format)).assertCountEquals(2)  // not while a file is coming
         compose.onNodeWithText(text(R.string.card_unreadable)).assertExists()
+    }
+
+    /** A place typed by hand: Add waits for a name and coordinates that exist; the name comes in capitals. */
+    @Test
+    fun addPlace() {
+        var added: Place? = null
+        show { AddPlaceDialog(onDismiss = {}, onAdd = { added = it }) }
+        val add = compose.onNodeWithText(text(R.string.add))
+        val lon = compose.onNode(hasSetTextAction() and hasText(text(R.string.place_lon)))
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.place_name))).performTextInput("casa ")
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.place_lat))).performTextInput("41,9")
+        add.assertIsNotEnabled()  // no longitude yet
+        lon.performTextInput("190")
+        add.assertIsNotEnabled()  // there is no such longitude
+        lon.performTextReplacement("12.5")
+        add.performClick()
+        assertEquals(Place("CASA", 41.9, 12.5), added)
+    }
+
+    /** A network: Add waits for a name, and for a password of 8 characters or none. */
+    @Test
+    fun addWifi() {
+        var added: Pair<String, String>? = null
+        show { AddWifiDialog(onDismiss = {}, onAdd = { ssid, password -> added = ssid to password }) }
+        val add = compose.onNodeWithText(text(R.string.add))
+        val password = compose.onNode(hasSetTextAction() and hasText(text(R.string.wifi_password)))
+        add.assertIsNotEnabled()
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.wifi_name))).performTextInput("Casa")
+        password.performTextInput("1234567")
+        add.assertIsNotEnabled()  // seven characters
+        password.performTextInput("8")
+        add.performClick()
+        assertEquals("Casa" to "12345678", added)
     }
 
     @Test

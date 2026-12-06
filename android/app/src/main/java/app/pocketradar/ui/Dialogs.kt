@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.pocketradar.R
 import app.pocketradar.ble.Place
 import app.pocketradar.ble.Proto
@@ -46,6 +48,15 @@ import kotlin.coroutines.resume
 /** The name as the device keeps it: capitals, at most [Proto.PLACE_NAME_BYTES] bytes. */
 internal fun placeName(text: String): String =
     String(utf8Prefix(text.trim().uppercase(Locale.ROOT), Proto.PLACE_NAME_BYTES), Charsets.UTF_8).trimEnd()
+
+/*
+ * Dialogs with a text field take their width from Compose, not from the platform. The
+ * platform measures a dialog at 320 dp first and, when it does not fit, again wider; a
+ * text field (280 dp at least, plus the dialog's margins) measured at two widths in every
+ * pass starts the layout over without end. The margins are about the platform's.
+ */
+private val fieldDialog = DialogProperties(usePlatformDefaultWidth = false)
+private val fieldDialogMargins = Modifier.padding(horizontal = 16.dp)
 
 internal fun parseCoordinate(text: String, limit: Double): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in -limit..limit }
@@ -86,6 +97,8 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = fieldDialogMargins,
+        properties = fieldDialog,
         title = { Text(stringResource(R.string.places_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,6 +180,8 @@ fun AddWifiDialog(onDismiss: () -> Unit, onAdd: (ssid: String, password: String)
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = fieldDialogMargins,
+        properties = fieldDialog,
         title = { Text(stringResource(R.string.wifi_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
