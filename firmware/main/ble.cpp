@@ -66,6 +66,7 @@ volatile uint32_t s_rxPackets = 0;  // received from the phone since the start, 
 volatile uint32_t s_rxBytes = 0;
 volatile uint32_t s_passkey = 0;
 volatile int8_t s_lastRssi = 0;     // how strongly the phone was last heard
+volatile uint16_t s_radioBytes = 27;  // longest radio packet the phone sends us (27 until both agree on more)
 volatile uint32_t s_lastTrafficMs = 0;
 proto::Reassembler s_rx;
 TaskHandle_t s_sender = nullptr;
@@ -484,6 +485,7 @@ int onGapEvent(ble_gap_event* event, void*) {
                 break;
             }
             s_conn = event->connect.conn_handle;
+            s_radioBytes = 27;  // what every link starts with
             s_posThisLink = false;
             s_hello = false;
             s_subscribed = false;
@@ -524,6 +526,19 @@ int onGapEvent(ble_gap_event* event, void*) {
 
         case BLE_GAP_EVENT_ADV_COMPLETE:
             startAdvertising();
+            break;
+
+        // How the radio carries the data: packet length and rate. Long
+        // packets and the 2 Mbit/s rate are what make a file travel quickly.
+        case BLE_GAP_EVENT_DATA_LEN_CHG:
+            s_radioBytes = event->data_len_chg.max_rx_octets;
+            ESP_LOGI(TAG, "radio packets: up to %u bytes in, %u out", unsigned(event->data_len_chg.max_rx_octets),
+                     unsigned(event->data_len_chg.max_tx_octets));
+            break;
+
+        case BLE_GAP_EVENT_PHY_UPDATE_COMPLETE:
+            ESP_LOGI(TAG, "radio rate: %s in, %s out (status %d)", event->phy_updated.rx_phy == BLE_GAP_LE_PHY_2M ? "2M" : "1M",
+                     event->phy_updated.tx_phy == BLE_GAP_LE_PHY_2M ? "2M" : "1M", event->phy_updated.status);
             break;
 
         case BLE_GAP_EVENT_SUBSCRIBE:
@@ -713,6 +728,14 @@ int bleLinkPaceMs() {
     ble_gap_conn_desc desc;
     if (s_conn == kNoConn || ble_gap_conn_find(s_conn, &desc) != 0) return 0;
     return desc.conn_itvl * 5 / 4;
+}
+
+bool bleRadio(int& rateMbit, int& packetBytes) {
+    uint8_t tx = 0, rx = 0;
+    if (s_conn == kNoConn || ble_gap_read_le_phy(s_conn, &tx, &rx) != 0) return false;
+    rateMbit = rx == BLE_GAP_LE_PHY_2M ? 2 : 1;
+    packetBytes = s_radioBytes;
+    return true;
 }
 
 void blePause(bool paused) {

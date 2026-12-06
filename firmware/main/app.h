@@ -75,6 +75,7 @@ void blePause(bool paused);                // radio silence, to tell its effect 
 bool bleResting();                         // Bluetooth is off because nobody needs the phone
 void bleIdlePace(int ms);                  // how often the phone is heard while it only stands by
 int bleLinkPaceMs();                       // the pace of the link in use (0: no phone)
+bool bleRadio(int& rateMbit, int& packetBytes);  // how the radio carries what the phone sends (false: no phone)
 int blePhoneRssi();                        // how strongly the phone is heard, dBm (0: no phone)
 uint32_t bleLastTrafficMs();
 void bleTraffic(uint32_t& packets, uint32_t& bytes);  // received from the phone since the start

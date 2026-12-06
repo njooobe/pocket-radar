@@ -169,8 +169,12 @@ void printStatus() {
            wifi.ssid, wifi.ip, wifi.rssi, channel, kSleep[int(net::wifiSleep()) % 3]);
     uint32_t blePackets, bleBytes;
     bleTraffic(blePackets, bleBytes);
-    char link[40] = "";
-    if (bleLinkPaceMs()) snprintf(link, sizeof link, " (%d dBm, ogni %d ms)", blePhoneRssi(), bleLinkPaceMs());
+    char link[72] = "";
+    int rateMbit, packetBytes;
+    if (bleLinkPaceMs() && bleRadio(rateMbit, packetBytes)) {
+        snprintf(link, sizeof link, " (%d dBm, ogni %d ms, %d Mbit/s, pacchetti radio da %d byte)", blePhoneRssi(),
+                 bleLinkPaceMs(), rateMbit, packetBytes);
+    }
     printf("telefono      %s%s%s, ricevuti %u pacchetti (%u byte)\n",
            blePhoneReady() ? "collegato" : bleResting() ? "non serve: Bluetooth a riposo" : "assente", link,
            sourcesWantPhoneTraffic() ? " (richiesti i dati)" : "", unsigned(blePackets), unsigned(bleBytes));
