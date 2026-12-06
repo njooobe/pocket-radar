@@ -115,7 +115,7 @@ bool cardRemove(const char* name);
 void cardLogNow();                         // writes the waiting warnings to the card now (before a restart)
 void cardList();                           // for the console
 void cardPrintLog(int lines);
-void cardMapClose();                       // with the state mutex held: lets go of the map file, to replace it
+bool cardSwapIn(const char* part, const char* file);  // a finished file in place of the old one (whole paths)
 // Asks the task that draws to do something with the card (with the state mutex
 // held). Looking again never replaces an eject or a format: they look anyway.
 void askCard(CardRequest request);

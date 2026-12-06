@@ -30,6 +30,10 @@ constexpr long kLogMaxBytes = 256 * 1024;   // then log.txt becomes log.old
 constexpr uint32_t kLogEveryMs = 15000;
 
 pr::FileMapSource* s_map = nullptr;
+// The file arriving from the computer (cardFetch), touched only with the card
+// held: if the card is unmounted meanwhile, the hook closes it first, so that
+// nothing is left open on a card that is going away.
+FILE* s_fetchFile = nullptr;
 
 void path(char* out, size_t cap, const char* name) {
     snprintf(out, cap, "%s/%s%s%s", board::kSdRoot, kCardFolder, name[0] ? "/" : "", name);
@@ -38,6 +42,10 @@ void path(char* out, size_t cap, const char* name) {
 // Called by the board just before the card is unmounted, with the card held.
 void beforeUnmount() {
     if (s_map) s_map->close();
+    if (s_fetchFile) {
+        fclose(s_fetchFile);
+        s_fetchFile = nullptr;
+    }
     cardFilesUnmounting();
 }
 
@@ -133,8 +141,18 @@ bool cardMapFailed() {
     return s_map && s_map->failed();
 }
 
-void cardMapClose() {
+bool cardSwapIn(const char* part, const char* file) {
+    // The map in use may be the very file being replaced. The state is held,
+    // so the interface (which draws under it) waits while the old file is let
+    // go; and the card is held, so that it cannot be unmounted halfway.
+    std::lock_guard<std::mutex> lock(state().mutex);
+    if (!board::sdUse()) return false;
     if (s_map) s_map->close();
+    unlink(file);
+    const bool ok = rename(part, file) == 0;
+    board::sdDone();
+    askCard(CardRequest::Look);  // a new map, a new firmware: the task that draws takes them
+    return ok;
 }
 
 void askCard(CardRequest request) {
@@ -164,7 +182,6 @@ void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory) {
 namespace {
 
 struct FetchJob {
-    FILE* file = nullptr;
     uint32_t done = 0, total = 0, crc = 0;
     uint32_t lastPrintMs = 0;
     bool writeFailed = false;
@@ -172,7 +189,13 @@ struct FetchJob {
 
 bool fetchSink(void* ctx, const uint8_t* data, size_t len) {
     auto* job = static_cast<FetchJob*>(ctx);
-    if (fwrite(data, 1, len, job->file) != len) {
+    // The card is held while writing, so that it cannot be unmounted halfway.
+    bool written = false;
+    if (board::sdUse()) {
+        written = s_fetchFile && fwrite(data, 1, len, s_fetchFile) == len;
+        board::sdDone();
+    }
+    if (!written) {  // full, or the card went away (and the file with it)
         job->writeFailed = true;
         return false;
     }
@@ -221,19 +244,28 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     char dir[64];
     path(dir, sizeof dir, "");
     mkdir(dir, 0777);
-    FetchJob job;
-    job.file = fopen(part, "wb");
+    s_fetchFile = fopen(part, "wb");
+    if (s_fetchFile) setvbuf(s_fetchFile, nullptr, _IOFBF, 16 * 1024);
+    const bool opened = s_fetchFile != nullptr;
     board::sdDone();
-    if (!job.file) {
+    if (!opened) {
         printf("non riesco a scrivere sulla scheda (protetta? piena?)\n");
         return false;
     }
-    setvbuf(job.file, nullptr, _IOFBF, 16 * 1024);
+    FetchJob job;
     const uint32_t t0 = nowMs();
     bool ok = net::download(url, fetchSink, &job, job.total);
-    if (fclose(job.file) != 0) job.writeFailed = true;
+    // Closing writes what is left in the buffer. If the card went away
+    // meanwhile, the file was closed with it.
+    if (board::sdUse()) {
+        if (!s_fetchFile || fclose(s_fetchFile) != 0) job.writeFailed = true;
+        s_fetchFile = nullptr;
+        board::sdDone();
+    } else {
+        job.writeFailed = true;
+    }
     if (job.writeFailed) {
-        printf("scrittura sulla scheda fallita dopo %u byte (piena?)\n", unsigned(job.done));
+        printf("scrittura sulla scheda fallita dopo %u byte (piena, o smontata?)\n", unsigned(job.done));
         ok = false;
     } else if (!ok) {
         printf("scaricamento interrotto a %u di %u byte\n", unsigned(job.done), unsigned(job.total));
@@ -246,19 +278,13 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
         }
     }
     if (!ok) {
-        unlink(part);
+        if (board::sdUse()) {
+            unlink(part);
+            board::sdDone();
+        }
         return false;
     }
-
-    // Swap it in. The map may be the very file being replaced: the interface
-    // waits (it draws under this mutex) while the old file is closed and removed.
-    {
-        std::lock_guard<std::mutex> lock(state().mutex);
-        if (s_map) s_map->close();
-        unlink(file);
-        ok = rename(part, file) == 0;
-        askCard(CardRequest::Look);  // the task that draws looks at the card again
-    }
+    ok = cardSwapIn(part, file);
     const uint32_t ms = nowMs() - t0;
     if (ok) {
         printf("%s: %u byte in %u.%u s (%u KB/s)\n", name, unsigned(job.done), unsigned(ms / 1000), unsigned(ms % 1000 / 100),
@@ -273,9 +299,12 @@ bool cardRemove(const char* name) {
     if (!plainName(name)) return false;
     char file[80];
     path(file, sizeof file, name);
+    // The map in use may be this very file: as in cardSwapIn.
     std::lock_guard<std::mutex> lock(state().mutex);
+    if (!board::sdUse()) return false;
     if (s_map) s_map->close();
     const bool ok = unlink(file) == 0;
+    board::sdDone();
     askCard(CardRequest::Look);
     return ok;
 }

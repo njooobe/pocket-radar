@@ -38,10 +38,34 @@ constexpr uint32_t kHalfBitUs = 5;  // 100 kHz: cards start slowly
 
 std::recursive_mutex s_mutex;  // one user of the card at a time, mounting included
 sdmmc_card_t* s_card = nullptr;
-SdInfo s_info;
+SdInfo s_info;                 // under s_mutex
+// What sdInfo() hands out: a copy of s_info, renewed whenever s_mutex is let
+// go after a change, under a lock of its own. The task that draws asks for it
+// every frame: it must not wait for a block being written, a format or the free
+// space being counted.
+std::mutex s_shownMutex;
+SdInfo s_shown;
 bool s_busUp = false;
 bool s_wanted = false;         // mount again whenever the bus comes back
 void (*s_unmountHook)() = nullptr;
+
+void publish() {
+    std::lock_guard<std::mutex> lock(s_shownMutex);
+    s_shown = s_info;
+}
+
+// The card held by something that may change its state: on the way out the
+// new state goes to sdInfo().
+class Changing {
+public:
+    Changing() { s_mutex.lock(); }
+    ~Changing() {
+        publish();
+        s_mutex.unlock();
+    }
+    Changing(const Changing&) = delete;
+    Changing& operator=(const Changing&) = delete;
+};
 
 // One byte out and one in, by hand: data changes while the clock is low and
 // is read on the rising edge.
@@ -149,16 +173,17 @@ void sdEarly() {
     s_info.answered = answer == 0x01;
     s_info.firstAnswer = answer;
     gpio_set_level(kMosi, 1);
+    publish();
 }
 
 void sdBusDown() {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    Changing card;
     unmountLocked();
     s_busUp = false;
 }
 
 void sdBusUp() {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    Changing card;
     s_busUp = true;
     gpio_set_pull_mode(kMiso, GPIO_PULLUP_ONLY);  // the bus driver configured the pin without one
     if (s_wanted) mountLocked();
@@ -166,7 +191,7 @@ void sdBusUp() {
 
 void sdBeforeSleep() {
     {
-        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        Changing card;
         s_wanted = false;
         unmountLocked();
     }
@@ -176,21 +201,21 @@ void sdBeforeSleep() {
 }
 
 bool sdMount() {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    Changing card;
     s_wanted = true;
     return mountLocked();
 }
 
 void sdUnmount() {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    Changing card;
     s_wanted = false;
     s_info.ejected = s_card != nullptr;
     unmountLocked();
 }
 
 SdInfo sdInfo() {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    return s_info;
+    std::lock_guard<std::mutex> lock(s_shownMutex);
+    return s_shown;
 }
 
 void sdOnUnmount(void (*hook)()) {
@@ -218,7 +243,7 @@ bool sdFreeMb(uint32_t& freeMb) {
 }
 
 bool sdFormat() {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    Changing card;
     if (!s_busUp) return false;
     s_wanted = true;
     if (!s_card && !mountLocked()) {

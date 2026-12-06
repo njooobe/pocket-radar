@@ -5,7 +5,6 @@
 // folder for CardInfo, removing a file, starting the installation of a
 // firmware. Ejecting, mounting and formatting are done by the task that draws
 // (main.cpp), which shares its bus with the card: this one only asks.
-#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -104,14 +103,7 @@ public:
         char src[80], dst[80];
         path(src, sizeof src, from);
         path(dst, sizeof dst, to);
-        // The map in use may be the very file being replaced: the interface,
-        // which draws under this mutex, waits while the old one is let go.
-        std::lock_guard<std::mutex> lock(state().mutex);
-        cardMapClose();
-        unlink(dst);
-        const bool ok = rename(src, dst) == 0;
-        askCard(CardRequest::Look);  // a new map, a new firmware: the task that draws takes them
-        return ok;
+        return cardSwapIn(src, dst);
     }
 
     void remove(const char* name) override {
@@ -141,7 +133,9 @@ std::mutex s_mutex;  // the members below
 proto::CardInfoMsg s_info;
 char s_deleteName[proto::kFileNameField + 1] = {};
 uint32_t s_lastPieceMs = 0;
-// Speed, measured over the last few seconds.
+// Speed, measured over the last few seconds. The mark is set by the first
+// piece of a file: until then the receiver's count may still be the last file's.
+bool s_rateMarked = false;
 uint32_t s_rateMarkMs = 0, s_rateMarkBytes = 0, s_bytesPerSec = 0;
 
 void wake(uint32_t what) {
@@ -171,14 +165,17 @@ void collectInfo() {
             if (DIR* d = opendir(dir)) {
                 while (dirent* e = readdir(d)) {
                     if (c.fileCount == proto::kCardFilesMax) break;
+                    // Left out: a file still arriving (its .part goes when it is
+                    // complete, or at the next start), and a name too long for
+                    // the message, which the phone could not ask to delete.
+                    const size_t len = strlen(e->d_name);
+                    if (len > proto::kFileNameField || (len > 5 && !strcmp(e->d_name + len - 5, ".part"))) continue;
                     char file[336];
                     snprintf(file, sizeof file, "%s/%s", dir, e->d_name);
                     struct stat info;
                     if (stat(file, &info) != 0 || S_ISDIR(info.st_mode)) continue;
                     proto::CardFile& f = c.files[c.fileCount++];
-                    const size_t len = std::min(strlen(e->d_name), proto::kFileNameField);  // longer names are cut
-                    memcpy(f.name, e->d_name, len);
-                    f.name[len] = 0;
+                    memcpy(f.name, e->d_name, len + 1);
                     f.size = uint32_t(info.st_size);
                 }
                 closedir(d);
@@ -252,8 +249,7 @@ void cardFileBegin(const proto::FileBeginMsg& f) {
     act(busy ? s_rx->refuse(f.name, f.size, proto::FileStatus::Busy) : s_rx->begin(f.name, f.size, f.crc));
     std::lock_guard<std::mutex> lock(s_mutex);
     s_lastPieceMs = nowMs();
-    s_rateMarkMs = s_lastPieceMs;
-    s_rateMarkBytes = s_rx->progress().written;
+    s_rateMarked = false;
     s_bytesPerSec = 0;
 }
 
@@ -263,8 +259,12 @@ void cardFileData(uint32_t offset, const uint8_t* data, size_t len) {
     const uint32_t now = nowMs();
     std::lock_guard<std::mutex> lock(s_mutex);
     s_lastPieceMs = now;
-    if (now - s_rateMarkMs >= 2000) {
-        const uint32_t written = s_rx->progress().written;
+    const uint32_t written = s_rx->progress().written;
+    if (!s_rateMarked || written < s_rateMarkBytes) {  // the first piece, or the file started again
+        s_rateMarked = true;
+        s_rateMarkMs = now;
+        s_rateMarkBytes = written;
+    } else if (now - s_rateMarkMs >= 2000) {
         s_bytesPerSec = uint32_t(uint64_t(written - s_rateMarkBytes) * 1000 / (now - s_rateMarkMs));
         s_rateMarkMs = now;
         s_rateMarkBytes = written;
