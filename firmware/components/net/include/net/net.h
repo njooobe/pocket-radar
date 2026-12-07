@@ -37,6 +37,11 @@ WifiSleep wifiSleep();
 // Whether the station may use a double-width channel (HT40) when the router
 // offers one. Changing it rejoins the network.
 void wifiSetWide(bool wide);
+// For tests: in deep sleep, how many beacons pass between two the receiver
+// listens to (3 unless changed; not stored). Changing it joins the network
+// again, since the router hears it when the device joins.
+void wifiSetListen(int beacons);
+int wifiListen();
 // For tests: the Wi-Fi radio off, as where there is no known network (the saved ones stay).
 void wifiPause(bool paused);
 // For tests: the radio scans as usual but finds no known network, as away from home.

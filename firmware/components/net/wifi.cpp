@@ -27,6 +27,7 @@ volatile bool s_paused = false;  // radio switched off from the console, for tes
 volatile bool s_away = false;    // for tests: scan as usual, but find no known network (as away from home)
 volatile WifiSleep s_sleep = WifiSleep::Deep;
 volatile bool s_wide = true;  // a double-width channel is allowed, when the router offers one
+volatile uint8_t s_listen = 3;  // in deep sleep: one beacon in three is listened to
 
 // The receiver sleeps between beacons; deep sleep listens to one in three (about
 // three times a second): what comes from outside waits a third of a second at
@@ -153,7 +154,7 @@ bool join(const storage::WifiEntry& net, const Target& t, uint32_t timeoutMs) {
     cfg.sta.scan_method = WIFI_FAST_SCAN;  // we already know where it is
     cfg.sta.channel = t.channel;
     cfg.sta.bssid_set = true;
-    cfg.sta.listen_interval = 3;  // with the power saving below: wake for one beacon in three
+    cfg.sta.listen_interval = s_listen;  // with the power saving below: wake for one beacon in three
     memcpy(cfg.sta.bssid, t.bssid, sizeof cfg.sta.bssid);
     esp_wifi_set_config(WIFI_IF_STA, &cfg);
     {
@@ -311,6 +312,13 @@ void wifiSetWide(bool wide) {
     applyWidth();
     if (wifiState().connected) esp_wifi_disconnect();  // rejoin, to agree on the new width
 }
+
+void wifiSetListen(int beacons) {
+    s_listen = uint8_t(beacons < 1 ? 1 : beacons > 20 ? 20 : beacons);
+    if (wifiState().connected) esp_wifi_disconnect();  // rejoin, to tell the router
+}
+
+int wifiListen() { return s_listen; }
 
 void wifiSetNetworks(const storage::WifiEntry* list, int count) {
     {

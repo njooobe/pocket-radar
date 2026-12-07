@@ -42,6 +42,7 @@ const char kHelp[] =
     "                              as away from home (away on: looks for networks and finds none)\n"
     "  try wifisleep deep|light|none  sleep of the Wi-Fi radio: one beacon in three, every DTIM, never\n"
     "  try wifiwide on|off         double-width channel (HT40) allowed or not: joins the network again\n"
+    "  try listen <1-20>           in deep sleep, one beacon in so many is listened to (3): joins again\n"
     "  try adsb.fi|adsb.lol off|on an aircraft service off for a test: it does not answer\n"
     "  power tasks [seconds]       who keeps the processor awake\n"
     "  power [raw|test seconds]    how much the processor sleeps, and the estimated draw; a sleep test\n"
@@ -178,10 +179,14 @@ void printStatus() {
     printf("version       %s\n", version());
     printf("link          %s\n", kLink[int(sourcesLink())]);
     static const char* const kSleep[] = {"deep sleep", "light sleep", "no sleep"};
-    char channel[24] = "";
+    char channel[24] = "", sleep[40];
     if (wifi.channel) snprintf(channel, sizeof channel, ", channel %u%s", unsigned(wifi.channel), wifi.wide ? " wide" : "");
+    snprintf(sleep, sizeof sleep, "%s", kSleep[int(net::wifiSleep()) % 3]);
+    if (net::wifiSleep() == net::WifiSleep::Deep && net::wifiListen() != 3) {
+        snprintf(sleep, sizeof sleep, "deep sleep, one beacon in %d", net::wifiListen());
+    }
     printf("wifi          %s%s %s %d dBm%s, %s\n", wifi.connected ? "connected " : wifi.connecting ? "joining " : "off ",
-           wifi.ssid, wifi.ip, wifi.rssi, channel, kSleep[int(net::wifiSleep()) % 3]);
+           wifi.ssid, wifi.ip, wifi.rssi, channel, sleep);
     uint32_t blePackets, bleBytes;
     bleTraffic(blePackets, bleBytes);
     char link[72] = "";
@@ -534,8 +539,9 @@ void run(int argc, char** argv) {
         else if (!strcmp(argv[1], "wifi")) net::wifiPause(!on);
         else if (!strcmp(argv[1], "away")) net::wifiPretendAway(on);  // as away from home: scans, finds nothing
         else if (!strcmp(argv[1], "wifiwide")) net::wifiSetWide(on);   // double-width channel allowed (rejoins)
+        else if (!strcmp(argv[1], "listen")) net::wifiSetListen(atoi(argv[2]));  // beacons per wake (rejoins)
         else if (net::adsbPretendDown(argv[1], !on)) {}                // an aircraft service that does not answer
-        else printf("try fast|wifisleep|wifi|away|adsb.fi|adsb.lol on|off\n");
+        else printf("try fast|wifi|away|wifiwide|adsb.fi|adsb.lol on|off, wifisleep deep|light|none, listen 1-20\n");
         printf("ok\n");
     } else if (!strcmp(cmd, "sound")) {
         const char* which = argc >= 2 ? argv[1] : "start";

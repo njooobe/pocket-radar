@@ -98,6 +98,14 @@ le ripetizioni costano qualcosa in più.
   tempo anche senza richieste (8,5% con una ogni 8 secondi, 6,8% ogni 30,
   sempre un quinto di secondo ciascuna). Una rete più tranquilla vale qualche
   milliampere.
+- **Quanti beacon il Wi-Fi lascia passare dormendo**: oggi ne ascolta uno su
+  tre. Ascoltandone uno su dieci (`try listen 10`, che non resta dopo un
+  riavvio) il Wi-Fi è passato dal 4,3–4,9% del tempo sveglio al 3,3%, circa
+  1 mA in meno, in tre prove da 90 secondi la notte del 7 dicembre, senza
+  aerei in giro; solo con il Bluetooth a riposo, perché con il Bluetooth
+  acceso il Wi-Fi si sveglia comunque a ogni beacon. Non è ancora il
+  predefinito: un router può scollegare un dispositivo che ascolta troppo di
+  rado, e per accorgersene servono ore.
 - **Lo zoom**: nelle viste strette gli aerei si muovono di più sullo schermo e
   il display viene ridisegnato fino a cinque volte al secondo; nelle viste
   larghe, o con il cielo vuoto, una volta al secondo.
@@ -169,6 +177,7 @@ l'interruttore della batteria.
 
 ```sh
 tools/dev/radarctl.py try away on     # come fuori casa: il Wi-Fi cerca le reti e non le trova (off per tornare)
+tools/dev/radarctl.py try listen 10   # il Wi-Fi ascolta un beacon su dieci invece che su tre, fino a un riavvio
 tools/dev/radarctl.py power test 90   # la USB tace per 90 secondi: il chip dorme come a batteria
 tools/dev/radarctl.py power           # quote di tempo, risvegli al secondo, stima, chi ha lavorato
 tools/dev/radarctl.py power tasks 10  # chi tiene sveglio il processore (con la USB collegata)
