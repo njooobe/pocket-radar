@@ -10,7 +10,7 @@ works just the same. With a **FAT32** card in it (wiring in
 | File | What it is for |
 |---|---|
 | `basemap.prmap` | a map in place of the built-in one (same format, it can be larger and more detailed) |
-| `aircraft.prair` | the names of aircraft types and airlines: with it a flight's page leads to a page about the aircraft |
+| `aircraft.prair` | the names of aircraft types and airlines: with it a flight's pages include one about the aircraft |
 | `firmware.bin` | a new firmware to install: the menu shows an *Update* item |
 | `log.txt` | the firmware's warnings with date and time: it stays after switching off. Past 256 KB it becomes `log.old` |
 
@@ -139,13 +139,14 @@ has the same sources, without GeoNames.
 
 The traffic says each aircraft's registration and its type in four letters
 (`A21N`). With `aircraft.prair` on the card the device also knows what those
-letters mean, and whose the flight is. On the page of a flight the OK key then
-says *Aircraft* instead of *Map*, and leads to a second page: the name of the
+letters mean, and whose the flight is. The pages about a flight, which ◀ ▶
+turn, then end with one about the aircraft: the name of the
 type (*AIRBUS A-321neo*), the airline, the registration, how many engines of
 which kind, the weight class (light, medium, heavy, super) and the address
 the transponder is known by. What is not an ordinary aeroplane says so:
-helicopter, seaplane, amphibian. OK again goes to the map. Without the file
-the flight's page leads to the map, as always.
+helicopter, seaplane, amphibian. With the file the page about the route can
+also say when a flight that has just taken off will land: it knows whether
+the aircraft is a jet or a turboprop, and so how fast it will cruise.
 
 The airline is the one ICAO gave the callsign's three letters to, under the
 name it is registered with: *Italia Trasporto Aereo* for ITA Airways. A

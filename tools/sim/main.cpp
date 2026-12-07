@@ -249,6 +249,9 @@ void fakeRoute(World& w, Ui& ui) {
     std::strcpy(r.fromName, "Rome");  // as the services write them
     std::strcpy(r.toName, "Paris");
     std::strcpy(r.airline, "ITA AIRWAYS");
+    r.hasAirports = true;
+    r.fromPos = {41.8003, 12.2389};
+    r.toPos = {49.0097, 2.5479};
     r.state = Route::State::Known;
     w.routes.put(r);
 }
@@ -266,7 +269,7 @@ const Scene kScenes[] = {
     {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
     {"zoom6", "", 6, ""},         {"zoom7", "", 7, ""},      {"airport", "", 7, "airport"},
     {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
-    {"detail-noroute", "ORO", 2, ""}, {"aircraft", "OOO", 2, "route"}, {"menu", "H", 2, ""},  {"look", "HRRO", 4, ""},
+    {"detail-noroute", "ORO", 2, ""}, {"route", "OOR", 2, "route"}, {"aircraft", "OORR", 2, "route"}, {"menu", "H", 2, ""},  {"look", "HRRO", 4, ""},
     {"look-runways", "HRROL", 4, ""},
     {"menu-down", "HRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
     {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},

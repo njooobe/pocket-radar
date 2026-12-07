@@ -202,6 +202,32 @@ Route* RouteCache::slot(const char* callsign, bool create) {
     return oldest;
 }
 
+RouteProgress routeProgress(const Aircraft& a, const Route& r, char engineKind) {
+    constexpr int kCruiseFromFt = 20000;       // above this an aircraft has the speed it will keep
+    constexpr double kNearKm = 200;            // this near, the speed it has is the one that counts
+    constexpr double kTurningKm = 60;          // this near, it may be flying away to line up
+    constexpr double kSlowestKt = 100;
+    constexpr double kJetKt = 450, kTurbopropKt = 270;
+    RouteProgress p;
+    p.flownKm = distanceKm(r.fromPos, a.pos);
+    p.toGoKm = distanceKm(a.pos, r.toPos);
+    if (a.onGround || !a.hasTrack) return p;
+    const double off = std::fabs(std::remainder(bearingDeg(a.pos, r.toPos) - double(a.trackDeg), 360.0));
+    if (off >= 90 && p.toGoKm >= kTurningKm) return p;
+    double speedKt = 0;
+    if (a.altFt >= kCruiseFromFt || p.toGoKm < kNearKm) {
+        speedKt = a.gsKt;
+    } else {
+        speedKt = engineKind == 'J' ? kJetKt : engineKind == 'T' ? kTurbopropKt : 0;
+        if (speedKt > 0 && a.gsKt > speedKt) speedKt = a.gsKt;
+    }
+    if (speedKt < kSlowestKt) return p;
+    int minutes = int(std::lround(p.toGoKm / (speedKt * kKmPerNm) * 60.0 * 1.1 + 5.0));
+    if (minutes > 20) minutes = (minutes + 2) / 5 * 5;
+    p.minutesLeft = minutes;
+    return p;
+}
+
 const Route* RouteCache::find(const char* callsign) {
     if (!callsign || !callsign[0]) return nullptr;
     return slot(callsign, false);

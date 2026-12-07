@@ -161,9 +161,9 @@ void Ui::select(uint32_t hex) {
     }
 }
 
-void Ui::cycle(int dir, bool onlyVisible) {
+void Ui::cycle(int dir) {
     uint16_t idx[Traffic::kMax];
-    const int n = collect(onlyVisible, idx);
+    const int n = collect(true, idx);
     if (n == 0) return;
     int pos = 0;
     for (int i = 0; i < n; ++i) {
@@ -174,6 +174,32 @@ void Ui::cycle(int dir, bool onlyVisible) {
     }
     pos = (pos + dir + n) % n;
     select(traffic_.at(idx[pos]).hex);
+}
+
+// A route to have a page about: known, with its two airports, and one this
+// aircraft can be flying.
+const Route* Ui::routeOfSelected() const {
+    const Aircraft* a = current();
+    const Route* r = a ? routes_.find(a->callsign) : nullptr;
+    return r && r->state == Route::State::Known && r->hasAirports && r->fits(a->pos) ? r : nullptr;
+}
+
+int Ui::aircraftPages(Screen* pages) const {
+    int n = 0;
+    pages[n++] = Screen::Detail;
+    if (routeOfSelected()) pages[n++] = Screen::Route;
+    if (knowsAircraft()) pages[n++] = Screen::Aircraft;
+    return n;
+}
+
+void Ui::turnPage(int dir) {
+    Screen pages[kAircraftPagesMax];
+    const int n = aircraftPages(pages);
+    int at = 0;
+    for (int i = 0; i < n; ++i) {
+        if (pages[i] == screen_) at = i;
+    }
+    screen_ = pages[(at + dir + n) % n];
 }
 
 // ----------------------------------------------------------------- keys ------
@@ -469,19 +495,18 @@ void Ui::key(Key k, uint32_t nowMs) {
                     menuTop_ = 0;
                 }
             } else {
-                if (k == Key::Left) cycle(-1, true);
-                else if (k == Key::Right) cycle(1, true);
+                if (k == Key::Left) cycle(-1);
+                else if (k == Key::Right) cycle(1);
                 else if (k == Key::Ok) screen_ = Screen::Detail;
                 else sel_ = 0;
             }
             break;
         case Screen::Detail:
+        case Screen::Route:
         case Screen::Aircraft:
-            if (k == Key::Left) cycle(-1, false);
-            else if (k == Key::Right) cycle(1, false);
-            else if (k == Key::Ok && screen_ == Screen::Detail && knowsAircraft()) {
-                screen_ = Screen::Aircraft;  // the flight first, then what flies it
-            } else {
+            if (k == Key::Left) turnPage(-1);
+            else if (k == Key::Right) turnPage(1);
+            else {
                 screen_ = Screen::Map;
                 const Aircraft* a = current();
                 if (k == Key::OkLong || !a || !onScreen(*a, view())) sel_ = 0;
@@ -703,13 +728,14 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         const Aircraft* a = current();
         if (!a || !passes(*a)) {
             sel_ = 0;
-            if (screen_ == Screen::Detail || screen_ == Screen::Aircraft) screen_ = Screen::Map;
+            if (onAircraftPage()) screen_ = Screen::Map;
         } else if (screen_ == Screen::Map && !onScreen(*a, view())) {
             sel_ = 0;
         }
-    } else if (screen_ == Screen::Detail || screen_ == Screen::Aircraft) {
+    } else if (onAircraftPage()) {
         screen_ = Screen::Map;
     }
+    if (screen_ == Screen::Route && !routeOfSelected()) screen_ = Screen::Detail;  // the route went, and its page with it
     if (toastUntil_ && int32_t(nowMs - toastUntil_) > 0) toastUntil_ = 0;
 
     // A route request can get lost (no link at that moment, a busy queue): give
@@ -735,6 +761,7 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
             case Screen::Look: drawMap(fb, st); break;
             case Screen::Detail: drawDetail(fb); break;
             case Screen::Aircraft: drawAircraft(fb); break;
+            case Screen::Route: drawRoute(fb, st); break;
             case Screen::Menu: drawMenu(fb, st); break;
             case Screen::Info: drawInfo(fb, st); break;
             case Screen::Card: drawCard(fb, st); break;

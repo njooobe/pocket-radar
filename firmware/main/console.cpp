@@ -185,7 +185,7 @@ void printStatus() {
     std::lock_guard<std::mutex> lock(st.mutex);
     const pr::LatLon c = st.ui->center();
     static const char* const kLink[] = {"none", "wifi", "phone"};
-    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card", "move", "look", "aircraft"};  // as in Ui::Screen
+    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card", "move", "look", "aircraft", "route"};  // as in Ui::Screen
     printf("version       %s\n", version());
     printf("link          %s\n", kLink[int(sourcesLink())]);
     static const char* const kSleep[] = {"deep sleep", "light sleep", "no sleep"};

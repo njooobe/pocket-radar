@@ -23,7 +23,10 @@ same code as the device.
 - Aircraft updated every few seconds and moved smoothly in between; a card for
   each flight with route, altitude, speed, track, climb or descent, distance,
   model and registration.
-- A page about the aircraft itself, after the one about its flight: the name
+- A page about the route, after the one about the flight: how far along the
+  aircraft is, how far it has to go, and an estimate of the time left and of
+  the landing. It is there when the route's two airports are known.
+- A page about the aircraft itself, the last one: the name
   of its type, the airline, how many engines of which kind, the weight class.
   It needs the names of aircraft and airlines on the SD card, a quarter of a
   megabyte the device downloads by itself ([docs/sd-card.md](docs/sd-card.md)).
@@ -78,8 +81,7 @@ same code as the device.
 |---|---|---|---|
 | Map | zoom | selects the aircraft nearest the center | menu |
 | Map with an aircraft selected | previous / next aircraft | flight card | clears the selection |
-| Flight card | another aircraft | the aircraft's page (the map, when the card lacks the names of aircraft) | back to the map without a selection |
-| Aircraft page | another aircraft | back to the map | back to the map without a selection |
+| Flight card and its pages | turn the pages about that aircraft: its flight, its route (when both airports are known), the aircraft (when the SD card has the names of aircraft) | back to the map, the aircraft still selected | back to the map without a selection |
 | Menu | previous / next item | changes the item | leaves |
 | SD card (from the menu) | previous / next action | does it (*Format* asks for a second OK) | back to the menu |
 | Moving the map (◀ and ▶ together) | turn the arrow | moves the map where the arrow points | back to the map |

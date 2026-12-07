@@ -57,6 +57,13 @@ static void testGeo() {
     CHECK(std::fabs(wrap180(-1e30)) <= 180);
     CHECK(wrap180(std::nan("")) == 0);
 
+    CHECK_NEAR(bearingDeg(rome, milan), 327, 1);  // north-west
+    CHECK_NEAR(bearingDeg(rome, advance(rome, 90, 50)), 90, 0.5);
+    CHECK_NEAR(bearingDeg(rome, advance(rome, 180, 50)), 180, 1e-6);
+    CHECK_NEAR(bearingDeg(rome, advance(rome, 270, 50)), 270, 0.5);
+    CHECK_NEAR(bearingDeg({0, 179.5}, {0, -179.5}), 90, 1e-6);  // across the date line
+    CHECK(bearingDeg(rome, rome) >= 0 && bearingDeg(rome, rome) < 360);
+
     // One hour at 480 kt due east is 480 NM.
     const LatLon moved = advance(rome, 90, 480 * kKmPerNm);
     CHECK_NEAR(distanceKm(rome, moved), 480 * kKmPerNm, 12);
@@ -1776,12 +1783,33 @@ static void testUi() {
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Detail);
     ui.render(fb, st, now);
-    // In the detail screen every aircraft can be reached, also off-screen ones.
+    // The pages are about this aircraft: the side keys choose no other, and
+    // with one page only they change nothing.
     ui.key(Key::Right, now += 100);
-    ui.key(Key::Right, now += 100);
-    CHECK(ui.selected() == 0xA3);
-    ui.key(Key::Ok, now += 100);  // back to the map: an off-screen aircraft cannot stay selected
+    ui.key(Key::Left, now += 100);
+    ui.key(Key::Left, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail && ui.selected() == 0xA1);
+    ui.key(Key::Ok, now += 100);  // back to the map, still chosen: it is in the picture
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0xA1);
+    // One that flew out of the picture while its page was open keeps the page,
+    // and cannot stay selected on the map.
+    ui.key(Key::Ok, now += 100);
+    auto fly = [&](const Aircraft& first) {
+        t.beginSnapshot();
+        t.add(first, 0);
+        t.add(farA, 0);
+        t.add(away, 0);
+        t.add(ground, 0);
+        t.endSnapshot();
+    };
+    Aircraft flownOff = nearA;
+    flownOff.pos = away.pos;
+    fly(flownOff);
+    ui.render(fb, st, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail && ui.selected() == 0xA1);
+    ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0);
+    fly(nearA);
 
     // The selection follows the data: when the aircraft disappears, so does it.
     ui.key(Key::Ok, now += 100);
@@ -2668,13 +2696,15 @@ static void testAircraftPage() {
     const Aircraft nameless = craft(0x4D2245, 0.30, "", "", "");
     fly({airliner, dreamliner, helicopter, glider, unknown, nameless});
 
-    // Without the tables the flight's page leads back to the map, as it always did.
+    // Without the tables the flight's page is the only one: there are no pages to turn.
     CHECK(!shows("nothing"));
     ui.key(Key::Ok, now += 100);
     CHECK(ui.selected() == 0x4CAE18);
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Detail);
-    CHECK(shows("MAP") && !has("AIRCRAFT"));
+    CHECK(shows("MAP") && !has("PAGE"));
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail && ui.selected() == 0x4CAE18);
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0x4CAE18);
 
@@ -2682,58 +2712,63 @@ static void testAircraftPage() {
     AircraftInfo info;
     ui.setAircraftInfo(&info);
     ui.key(Key::Ok, now += 100);
-    CHECK(ui.screen() == Ui::Screen::Detail && shows("MAP"));
+    CHECK(ui.screen() == Ui::Screen::Detail && shows("MAP") && !has("PAGE"));
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Map);
 
-    // With them the key leads to the aircraft, and from there to the map.
+    // With them the side keys turn to the aircraft's page and back, round and round.
     const std::vector<uint8_t> bytes = aircraftTables(kTestTypes, kTestOperators);
     CHECK(info.open(bytes.data(), bytes.size()));
     ui.key(Key::Ok, now += 100);
-    CHECK(shows("AIRCRAFT") && !has("MAP"));
-    ui.key(Key::Ok, now += 100);
+    CHECK(shows("PAGE") && has("MAP"));
+    ui.key(Key::Right, now += 100);
     CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0x4CAE18);
     CHECK(shows("AIRBUS A-321neo") && has("Italia Trasporto Aereo") && has("ITY894") && has("A21N"));
-    CHECK(has("EI-HXB") && has("2 JET") && has("MEDIUM") && has("4CAE18") && has("MAP"));
+    CHECK(has("EI-HXB") && has("2 JET") && has("MEDIUM") && has("4CAE18") && has("PAGE") && has("MAP"));
     CHECK(!has("KIND") && !has("TYPE NOT KNOWN"));  // an ordinary aeroplane is not called one
     const int oneLineRows = lineOf("REGISTRATION");
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail && ui.selected() == 0x4CAE18);
+    ui.key(Key::Left, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0x4CAE18);
+    ui.key(Key::Left, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail);
+    ui.key(Key::Right, now += 100);
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0x4CAE18);  // still chosen: it is in the picture
 
-    // The side keys go through the aircraft without leaving the page.
-    ui.key(Key::Ok, now += 100);
-    ui.key(Key::Ok, now += 100);
-    CHECK(ui.screen() == Ui::Screen::Aircraft);
-    ui.key(Key::Right, now += 100);
-    CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0x040142);
+    // Another aircraft is chosen on the map; its pages open on its flight.
+    auto open = [&](uint32_t hex) {
+        if (ui.screen() != Ui::Screen::Map) ui.key(Key::Ok, now += 100);
+        for (int i = 0; i < 10 && ui.selected() != hex; ++i) ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Detail && ui.selected() == hex);
+        ui.key(Key::Right, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == hex);
+    };
+    open(0x040142);
     // Names too long for a line take two, and the rows move down by as much.
     CHECK(shows("BOEING 787-9") && has("Dreamliner") && has("Ethiopian Airlines") && has("Corporation"));
     CHECK(has("HEAVY") && has("040142"));
     CHECK(lineOf("REGISTRATION") == oneLineRows + 20);
 
-    ui.key(Key::Right, now += 100);
-    CHECK(ui.selected() == 0x33FF01);
+    open(0x33FF01);
     // A helicopter is called one, and its engines are turbines; a registration as callsign names no airline.
     CHECK(shows("HELICOPTER") && has("KIND") && has("2 TURBINE") && has("LIGHT") && has("I-DRAR"));
     CHECK(has("AIRBUS HELICOPTERS") && has("EC-135/635"));
-    for (const TextBox& b : texts) CHECK(b.y1 < kScreenH - 13 || b.text == "OTHER" || b.text == "MAP");  // five rows and a second line: all above the keys' line
+    for (const TextBox& b : texts) CHECK(b.y1 < kScreenH - 13 || b.text == "PAGE" || b.text == "MAP");  // five rows and a second line: all above the keys' line
 
-    ui.key(Key::Right, now += 100);
-    CHECK(ui.selected() == (0x01000000 | 0x4B1234));
+    open(0x01000000 | 0x4B1234);
     // A glider has no engines; an address the network made up is marked; no registration is "--".
     CHECK(shows("Glider") && has("NONE") && has("~4B1234") && has("--") && has("LIGHT"));
 
-    ui.key(Key::Right, now += 100);
-    CHECK(ui.selected() == 0x3C65D2);
+    open(0x3C65D2);
     // A type the tables lack: said so, with the airline, the registration and the address.
     CHECK(shows("TYPE NOT KNOWN") && has("Deutsche Lufthansa") && has("AG Koeln") && has("D-AINR") && has("3C65D2"));
     CHECK(!has("ENGINES") && !has("WEIGHT") && !has("KIND"));
 
-    ui.key(Key::Right, now += 100);
-    CHECK(ui.selected() == 0x4D2245);
+    open(0x4D2245);
     CHECK(shows("TYPE NOT KNOWN") && has("4D2245") && !has("ENGINES"));
-    ui.key(Key::Left, now += 100);
-    CHECK(ui.selected() == 0x3C65D2 && ui.screen() == Ui::Screen::Aircraft);
 
     // OK held: the map, with nothing chosen.
     ui.key(Key::OkLong, now += 100);
@@ -2742,24 +2777,260 @@ static void testAircraftPage() {
     // The aircraft goes away while its page is open: back to the map.
     ui.key(Key::Ok, now += 100);
     ui.key(Key::Ok, now += 100);
-    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Right, now += 100);
     CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0x4CAE18);
     fly({dreamliner});
     ui.render(fb, st, now += 100);
     CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0);
 
-    // The card goes away while the page is open: the page stays, with what the transponder says.
+    // The card goes away while the page is open: the page stays, with what the
+    // transponder says, and is no longer one of several.
     fly({airliner});
     ui.key(Key::Ok, now += 100);
     ui.key(Key::Ok, now += 100);
-    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Right, now += 100);
     CHECK(ui.screen() == Ui::Screen::Aircraft && shows("AIRBUS A-321neo"));
     info.close();
-    CHECK(shows("TYPE NOT KNOWN") && has("EI-HXB") && has("4CAE18") && !has("AIRBUS A-321neo"));
+    CHECK(shows("TYPE NOT KNOWN") && has("EI-HXB") && has("4CAE18") && !has("AIRBUS A-321neo") && !has("PAGE"));
     ui.setAircraftInfo(nullptr);
     CHECK(shows("TYPE NOT KNOWN"));
+    ui.key(Key::Left, now += 100);  // the only page left is the flight's
+    CHECK(ui.screen() == Ui::Screen::Detail && ui.selected() == 0x4CAE18);
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Map);
+}
+
+// How far along a route, and in how long at the airport: an estimate from the
+// speed the aircraft has, or the one its kind cruises at while it climbs out.
+static void testRouteProgress() {
+    Route r;
+    r.state = Route::State::Known;
+    r.hasAirports = true;
+    r.fromPos = {41.80, 12.25};  // Rome
+    r.toPos = {49.01, 2.55};     // Paris
+    const double whole = distanceKm(r.fromPos, r.toPos);
+    auto at = [&](double toGoKm, int32_t altFt, float gsKt) {  // between the two, flying to the airport
+        Aircraft a = plane(1, 0, 0, gsKt, 0);
+        double near = 0, far = 1;  // how much of the way back to the first airport
+        for (int i = 0; i < 40; ++i) {
+            const double f = (near + far) / 2;
+            a.pos = {r.toPos.lat + (r.fromPos.lat - r.toPos.lat) * f, r.toPos.lon + (r.fromPos.lon - r.toPos.lon) * f};
+            (distanceKm(a.pos, r.toPos) < toGoKm ? near : far) = f;
+        }
+        a.trackDeg = float(bearingDeg(a.pos, r.toPos));
+        a.altFt = altFt;
+        return a;
+    };
+
+    // Cruising: at its speed, a tenth and five minutes more, to the nearest five.
+    RouteProgress p = routeProgress(at(500, 36000, 450), r, 0);
+    CHECK_NEAR(p.toGoKm, 500, 0.01);
+    CHECK_NEAR(p.flownKm, whole - 500, 3);
+    CHECK(p.minutesLeft == 45);  // 36 minutes of flight
+    CHECK(routeProgress(at(500, 36000, 450), r, 'J').minutesLeft == 45);  // its kind changes nothing there
+
+    // Climbing out: its speed says little; the one its kind cruises at, if known.
+    CHECK(routeProgress(at(1000, 5000, 186), r, 'J').minutesLeft == 85);
+    CHECK(routeProgress(at(1000, 5000, 186), r, 'T').minutesLeft == 135);
+    CHECK(routeProgress(at(1000, 5000, 186), r, 0).minutesLeft == -1);
+    CHECK(routeProgress(at(1000, 5000, 186), r, 'P').minutesLeft == -1);
+    CHECK(routeProgress(at(1000, 15000, 480), r, 'J').minutesLeft == 80);  // already faster than that
+    CHECK(routeProgress(at(1000, 19999, 300), r, 0).minutesLeft == -1);
+    CHECK(routeProgress(at(1000, 20000, 300), r, 0).minutesLeft == 125);
+
+    // Near the end the speed it has is the one that counts, low as it flies;
+    // short times are not rounded.
+    CHECK(routeProgress(at(150, 9000, 250), r, 0).minutesLeft == 25);
+    CHECK(routeProgress(at(40, 3000, 180), r, 0).minutesLeft == 13);
+    CHECK(routeProgress(at(40, 3000, 99), r, 'J').minutesLeft == -1);  // too slow to be on its way
+
+    // No estimate on the ground, without a track, or flying away from there:
+    // but close by an aircraft may turn its back to line up.
+    Aircraft a = at(500, 36000, 450);
+    a.onGround = true;
+    p = routeProgress(a, r, 'J');
+    CHECK(p.minutesLeft == -1);
+    CHECK_NEAR(p.toGoKm, 500, 0.01);  // the distances are there all the same
+    a = at(500, 36000, 450);
+    a.hasTrack = false;
+    CHECK(routeProgress(a, r, 'J').minutesLeft == -1);
+    a = at(500, 36000, 450);
+    a.trackDeg = float(std::fmod(a.trackDeg + 180.0, 360.0));
+    CHECK(routeProgress(a, r, 'J').minutesLeft == -1);
+    a.trackDeg = float(std::fmod(a.trackDeg + 95.0, 360.0));  // 85 degrees off: still on its way
+    CHECK(routeProgress(a, r, 'J').minutesLeft == 45);
+    a = at(40, 3000, 180);
+    a.trackDeg = float(std::fmod(a.trackDeg + 180.0, 360.0));
+    CHECK(routeProgress(a, r, 0).minutesLeft == 13);
+}
+
+// The page about the route, between the flight's and the aircraft's: there
+// only for a route whose two airports are known.
+static void testRoutePage() {
+    Settings s;
+    s.setDefaults();
+    s.zoom = 2;
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, nullptr, host);
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas fb(px.data(), kScreenW, kScreenH);
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+    st.timeValid = true;
+    st.hour = 22;
+    st.minute = 30;
+    uint32_t now = 1000;
+    std::vector<TextBox> texts;
+    fb.traceText(&texts);
+    auto shows = [&](const char* what) {  // a frame now: is that text in it?
+        texts.clear();
+        ui.render(fb, st, now += 100);
+        for (const TextBox& b : texts) {
+            if (b.text == what) return true;
+        }
+        return false;
+    };
+    auto has = [&](const char* what) {  // ... and in the frame just drawn?
+        for (const TextBox& b : texts) {
+            if (b.text == what) return true;
+        }
+        return false;
+    };
+
+    const LatLon home = s.places[0].pos;
+    Aircraft a = plane(0x4CAE18, home.lat, home.lon, 400, 0);  // northbound, cruising
+    std::strcpy(a.callsign, "ITY894");
+    std::strcpy(a.type, "A21N");
+    auto fly = [&] {
+        t.beginSnapshot();
+        t.add(a, 0);
+        t.endSnapshot();
+    };
+    fly();
+    Route r;
+    std::strcpy(r.callsign, "ITY894");
+    std::strcpy(r.from, "FCO");
+    std::strcpy(r.to, "ATH");
+    std::strcpy(r.fromName, "Rome");
+    std::strcpy(r.toName, "Athens");
+    r.state = Route::State::Known;
+
+    ui.render(fb, st, now += 100);
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail);
+
+    // A route with no airports' places has no page: the codes are on the flight's.
+    routes.put(r);
+    CHECK(shows("FCO") && has("ATH") && !has("PAGE"));
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail);
+
+    // With them: the way done and left, the time left and the landing by the device's clock.
+    r.hasAirports = true;
+    r.fromPos = advance(home, 180, 300);
+    r.toPos = advance(home, 0, 500);
+    routes.put(r);
+    CHECK(shows("PAGE") && has("MAP"));
+    const int mark = 20 + Canvas::textWidth("PAGE") + 4, markY = kScreenH - 9;
+    const Color here = px[markY * kScreenW + mark];
+    CHECK(here != px[markY * kScreenW + mark + 6]);  // the first of two pages is the one shown
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Route && ui.selected() == 0x4CAE18);
+    CHECK(shows("FLOWN") && has("TO GO") && has("TIME LEFT") && has("ARRIVAL"));
+    CHECK(has("ITY894") && has("FCO") && has("ATH") && has("Rome") && has("Athens") && has("PAGE") && has("MAP"));
+    CHECK(has("300 KM") && has("500 KM") && has("~50 MIN") && has("~23:20"));
+    CHECK(px[markY * kScreenW + mark + 6] == here && px[markY * kScreenW + mark] != here);  // now the second
+    // The bar is filled as far as the aircraft has come: three eighths of the way.
+    const int barFrom = 6, barTo = kScreenW - 7, barAt = barFrom + int(std::lround(0.375 * (barTo - barFrom)));
+    CHECK(px[78 * kScreenW + barAt - 3] != px[78 * kScreenW + barAt + 3]);
+    CHECK(px[78 * kScreenW + barFrom] == px[78 * kScreenW + barAt - 3]);
+    CHECK(px[78 * kScreenW + barTo] == px[78 * kScreenW + barAt + 3]);
+
+    s.units = Units::Nautical;
+    CHECK(shows("162 NM") && has("270 NM"));
+    s.units = Units::Aviation;
+    st.hour = 23;
+    st.minute = 40;
+    CHECK(shows("~00:30"));  // past midnight
+    st.timeValid = false;
+    CHECK(shows("~50 MIN") && !has("~00:30") && has("--"));  // no clock, no hour of landing
+    st.timeValid = true;
+
+    // A long way: hours and minutes.
+    r.toPos = advance(home, 0, 1500);
+    routes.put(r);
+    CHECK(shows("1500 KM") && has("~2 H 20") && has("~02:00"));
+    r.toPos = advance(home, 0, 500);
+    routes.put(r);
+
+    // Climbing out, its speed says nothing of the time: none without the card's
+    // tables, the one of its kind with them. The aircraft's page comes third.
+    a.altFt = 5000;
+    a.gsKt = 186;
+    fly();
+    CHECK(shows("500 KM") && has("--") && !has("~50 MIN"));
+    AircraftInfo info;
+    const std::vector<uint8_t> bytes = aircraftTables(kTestTypes, kTestOperators);
+    CHECK(info.open(bytes.data(), bytes.size()));
+    ui.setAircraftInfo(&info);
+    CHECK(shows("~45 MIN") && has("~00:25"));
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft && shows("AIRBUS A-321neo"));
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail);
+    ui.key(Key::Left, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft);
+    ui.key(Key::Left, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Route && ui.selected() == 0x4CAE18);
+
+    // On the ground: where it is on the way, and no times.
+    a.onGround = true;
+    fly();
+    s.filter = Filter::All;
+    CHECK(shows("FLOWN") && has("--") && !has("~45 MIN"));
+    a.onGround = false;
+    fly();
+
+    // In Italian.
+    s.language = Language::Italian;
+    CHECK(shows("PERCORSI") && has("MANCANO") && has("TEMPO") && has("ARRIVO") && has("PAGINA") && has("MAPPA"));
+    CHECK(has("ROMA") && has("ATENE"));
+    s.language = Language::English;
+    CHECK(shows("FLOWN"));
+
+    // OK: the map, with the aircraft still chosen.
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0x4CAE18);
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Route);
+
+    // The route turns out not to be known while its page is open: the flight's page.
+    r.state = Route::State::NotFound;
+    routes.put(r);
+    CHECK(shows("ROUTE UNKNOWN") && ui.screen() == Ui::Screen::Detail);
+    // One the aircraft cannot be flying has no page either.
+    r.state = Route::State::Known;
+    r.fromPos = advance(home, 90, 3000);
+    r.toPos = advance(home, 90, 4000);
+    routes.put(r);
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft && !shows("FLOWN"));
+    r.fromPos = advance(home, 180, 300);
+    r.toPos = advance(home, 0, 500);
+    routes.put(r);
+    ui.key(Key::Left, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Route);
+
+    // The aircraft goes away while the page is open: back to the map.
+    t.beginSnapshot();
+    t.endSnapshot();
+    ui.render(fb, st, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0);
 }
 
 // The detailed map from the releases, asked for on the card's screen: offered
@@ -3918,6 +4189,41 @@ static void testTextFits() {
         r.state = Route::State::Known;
         routes.put(r);
         look("details, route known");
+        // Its two airports known: a page about the way, with the widest it can say.
+        {
+            const Aircraft* chosen = nullptr;
+            for (int i = 0; i < t.count(); ++i) {
+                if (t.at(i).hex == 0xB1) chosen = &t.at(i);
+            }
+            CHECK(chosen != nullptr);
+            const LatLon at = chosen ? chosen->pos : LatLon{};
+            r.hasAirports = true;  // it flies east: thousands of kilometres behind it and before it
+            r.fromPos = {at.lat - 10, at.lon - 70};
+            r.toPos = {at.lat - 20, at.lon + 80};
+            routes.put(r);
+            look("details, with the route's page after them");
+            ui.key(Key::Right, now += 100);
+            CHECK(ui.screen() == Ui::Screen::Route);
+            const bool hadTime = st.timeValid;
+            const uint8_t hour = st.hour, minute = st.minute;
+            for (bool clock : {false, true}) {
+                st.timeValid = clock;
+                st.hour = 20;
+                st.minute = 0;
+                for (Units u : {Units::Aviation, Units::Metric, Units::Nautical}) {
+                    s.units = u;
+                    look("the route's page, a long way");
+                }
+            }
+            r.toPos = advance(at, 90, 5);
+            routes.put(r);
+            look("the route's page, nearly there");
+            st.timeValid = hadTime;
+            st.hour = hour;
+            st.minute = minute;
+            ui.key(Key::Left, now += 100);
+            CHECK(ui.screen() == Ui::Screen::Detail);
+        }
         r.state = Route::State::NotFound;
         routes.put(r);
         look("details, route unknown");
@@ -3958,7 +4264,7 @@ static void testTextFits() {
             while (ui.selected() != 0xB1 && now < 200000) ui.key(Key::Right, now += 100);
             ui.key(Key::Ok, now += 100);
             look("details, with the aircraft's page after them");
-            ui.key(Key::Ok, now += 100);
+            ui.key(Key::Right, now += 100);
             CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0xB1);
             const Aircraft* shown = nullptr;
             for (int i = 0; i < t.count(); ++i) {
@@ -4247,6 +4553,8 @@ int main() {
     testCardDownload();
     testAircraftInfo();
     testAircraftPage();
+    testRouteProgress();
+    testRoutePage();
     testMapLanguage();
     testKeys();
     testNoLinkNotice();

@@ -28,10 +28,14 @@ const char* const kEnglish[] = {
     "REGISTRATION",
     "ROUTE UNKNOWN",
     "FINDING ROUTE...",
-    "OTHER",
+    "PAGE",
     "MAP",
+    // the page about its route
+    "FLOWN",
+    "TO GO",
+    "TIME LEFT",
+    "ARRIVAL",
     // the aircraft's own page
-    "AIRCRAFT",
     "KIND",
     "SEAPLANE",
     "AMPHIBIAN",
@@ -186,10 +190,14 @@ const char* const kItalian[] = {
     "MARCHE",
     "TRATTA NON NOTA",
     "CERCO LA TRATTA...",
-    "ALTRO",
+    "PAGINA",
     "MAPPA",
+    // the page about its route
+    "PERCORSI",
+    "MANCANO",
+    "TEMPO",
+    "ARRIVO",
     // the aircraft's own page
-    "AEREO",
     "TIPO",
     "IDROVOLANTE",
     "ANFIBIO",

@@ -10,7 +10,7 @@ funziona uguale. Con una scheda **FAT32** inserita (collegamenti in
 | File | A cosa serve |
 |---|---|
 | `basemap.prmap` | una mappa al posto di quella interna (stesso formato, può essere più grande e più dettagliata) |
-| `aircraft.prair` | i nomi dei tipi di aereo e delle compagnie: con questo file la pagina di un volo porta a una pagina sull'aereo |
+| `aircraft.prair` | i nomi dei tipi di aereo e delle compagnie: con questo file tra le pagine di un volo c'è quella sull'aereo |
 | `firmware.bin` | un firmware nuovo da installare: nel menu compare la voce *Aggiorna* |
 | `log.txt` | gli avvisi del firmware con data e ora: resta anche dopo lo spegnimento. Oltre 256 KB diventa `log.old` |
 
@@ -148,13 +148,14 @@ le stesse fonti, senza GeoNames.
 
 Il traffico dice di ogni aereo le marche e il tipo in quattro lettere
 (`A21N`). Con `aircraft.prair` sulla scheda il dispositivo sa anche che cosa
-vogliono dire quelle lettere, e di chi è il volo. Nella pagina di un volo il
-tasto OK allora dice *Aereo* invece di *Mappa*, e porta a una seconda pagina:
+vogliono dire quelle lettere, e di chi è il volo. Le pagine di un volo, che
+◀ ▶ sfogliano, finiscono allora con quella sull'aereo:
 il nome del tipo (*AIRBUS A-321neo*), la compagnia, le marche, quanti motori e
 di che genere, la classe di peso (leggero, medio, pesante, super) e
 l'indirizzo con cui il transponder è conosciuto. Quello che non è un aeroplano
-qualsiasi lo dice: elicottero, idrovolante, anfibio. Un altro OK porta alla
-mappa. Senza il file la pagina del volo porta alla mappa, come sempre.
+qualsiasi lo dice: elicottero, idrovolante, anfibio. Con il file la pagina
+sulla tratta sa dire anche quando atterrerà un volo appena decollato: sa se
+l'aereo è un jet o un turboelica, e quindi a che velocità andrà in crociera.
 
 La compagnia è quella a cui l'ICAO ha dato le tre lettere del nominativo, con
 il nome con cui è registrata: *Italia Trasporto Aereo* per ITA Airways. Un

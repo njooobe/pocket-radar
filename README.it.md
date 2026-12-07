@@ -25,7 +25,10 @@ codice del dispositivo.
 - Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
   aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
   rotta, salita o discesa, distanza, modello e marche.
-- Una pagina sull'aereo, dopo quella del suo volo: il nome del tipo, la
+- Una pagina sulla tratta, dopo quella del volo: a che punto è l'aereo, quanto
+  gli manca, e una stima del tempo che resta e dell'atterraggio. C'è quando si
+  conoscono i due aeroporti della tratta.
+- Una pagina sull'aereo, l'ultima: il nome del tipo, la
   compagnia, quanti motori e di che genere, la classe di peso. Servono i nomi
   di aerei e compagnie sulla scheda SD, un quarto di megabyte che il
   dispositivo scarica da solo ([docs/sd-card.it.md](docs/sd-card.it.md)).
@@ -82,8 +85,7 @@ codice del dispositivo.
 |---|---|---|---|
 | Mappa | zoom | seleziona l'aereo più vicino al centro | menu |
 | Mappa con un aereo selezionato | aereo precedente / successivo | scheda del volo | toglie la selezione |
-| Scheda del volo | altro aereo | la pagina dell'aereo (la mappa, quando sulla scheda mancano i nomi degli aerei) | torna alla mappa senza selezione |
-| Pagina dell'aereo | altro aereo | torna alla mappa | torna alla mappa senza selezione |
+| Scheda del volo e le sue pagine | sfogliano le pagine di quell'aereo: il volo, la tratta (quando si conoscono i due aeroporti), l'aereo (quando sulla scheda SD ci sono i nomi degli aerei) | torna alla mappa, con l'aereo ancora selezionato | torna alla mappa senza selezione |
 | Menu | voce precedente / successiva | cambia la voce | esce |
 | Scheda SD (dal menu) | azione precedente / successiva | la fa (*Formatta* chiede un secondo OK) | torna al menu |
 | Spostare la mappa (◀ e ▶ insieme) | girano la freccia | sposta la mappa dove punta la freccia | torna alla mappa |

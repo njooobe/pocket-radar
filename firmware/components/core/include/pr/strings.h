@@ -27,10 +27,14 @@ enum class Str : uint8_t {
     Registration,
     RouteUnknown,
     RouteSearching,
-    HintOther,
+    HintPage,        // the side keys turn the pages about one aircraft
     HintMap,
+    // the page about its route
+    Flown,
+    ToGo,
+    TimeLeft,
+    Arrival,
     // the aircraft's own page
-    HintAircraft,
     Kind,            // shown only for what is not an ordinary aeroplane
     KindSeaplane,
     KindAmphibian,

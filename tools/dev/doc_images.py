@@ -32,6 +32,7 @@ DEVICE = [
     ("lcd-map-wide", "zoom0", False),
     ("lcd-selection", "select", False),
     ("lcd-detail", "detail", False),
+    ("lcd-route", "route", False),
     ("lcd-aircraft", "aircraft", False),
     ("lcd-menu", "menu", False),
     ("lcd-look", "look-runways", True),

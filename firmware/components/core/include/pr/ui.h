@@ -89,7 +89,7 @@ public:
     // Move: the map, with the side keys moving it (from the menu).
     // Look: the map, with the keys choosing what it shows (from the menu).
     // Aircraft: what the selected aircraft is, after the page of its flight.
-    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card, Move, Look, Aircraft };
+    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card, Move, Look, Aircraft, Route };
 
     Ui(Settings& settings, Traffic& traffic, RouteCache& routes, Basemap* map, Host& host);
     ~Ui();
@@ -142,7 +142,7 @@ private:
     int collect(bool onlyVisible, uint16_t* out) const;
     const Aircraft* current() const;
     void select(uint32_t hex);
-    void cycle(int dir, bool onlyVisible);
+    void cycle(int dir);
     void changed(bool viewMoved);
     void toast(const char* text, uint32_t nowMs);
     void menuAction();
@@ -152,6 +152,18 @@ private:
     void drawMap(Canvas& fb, const Status& st);
     void drawDetail(Canvas& fb);
     void drawAircraft(Canvas& fb);
+    void drawRoute(Canvas& fb, const Status& st);
+    // The pages about the selected aircraft: its flight, its route when the
+    // two airports are known, the aircraft itself when the card has the
+    // tables. The side keys turn them; another aircraft is chosen on the map.
+    static constexpr int kAircraftPagesMax = 3;
+    const Route* routeOfSelected() const;
+    int aircraftPages(Screen* pages) const;
+    void turnPage(int dir);
+    void pageHints(Canvas& fb) const;
+    bool onAircraftPage() const {
+        return screen_ == Screen::Detail || screen_ == Screen::Route || screen_ == Screen::Aircraft;
+    }
     void drawMenu(Canvas& fb, const Status& st);
     void drawInfo(Canvas& fb, const Status& st);
     void drawCard(Canvas& fb, const Status& st);

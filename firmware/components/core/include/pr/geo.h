@@ -16,6 +16,8 @@ struct LatLon {
 
 double wrap180(double degrees);
 double distanceKm(const LatLon& a, const LatLon& b);
+// The direction in which `b` is from `a`, clockwise from north, 0-360.
+double bearingDeg(const LatLon& a, const LatLon& b);
 // Moves `p` by `km` along `trackDeg` (clockwise from north).
 LatLon advance(const LatLon& p, double trackDeg, double km);
 // Can an aircraft seen at `aircraft` be flying from `origin` to `dest`? The

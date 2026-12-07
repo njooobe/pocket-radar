@@ -131,6 +131,21 @@ struct Route {
     uint32_t askedAtMs = 0;  // when a Pending entry was requested
 };
 
+// How far along its route an aircraft is, for a route whose two airports are
+// known: the way done and the way left, each in a straight line, and in how
+// many minutes it would land (-1 when that cannot be said).
+struct RouteProgress {
+    double flownKm = 0, toGoKm = 0;
+    int minutesLeft = -1;
+};
+// The minutes are an estimate. Cruising, or near the end: straight to the
+// airport at the speed it has. Still climbing out: at the speed an aircraft of
+// its kind cruises at (`engineKind`: 'J' a jet, 'T' a turboprop; anything else,
+// no estimate). A tenth and five minutes more for the way down and round to
+// the runway; past twenty minutes, to the nearest five. None for an aircraft
+// on the ground, too slow to be on its way, or flying away from there.
+RouteProgress routeProgress(const Aircraft& a, const Route& r, char engineKind);
+
 class RouteCache {
 public:
     static constexpr int kSize = 24;

@@ -27,6 +27,14 @@ double distanceKm(const LatLon& a, const LatLon& b) {
     return 2.0 * 6371.0 * std::asin(std::min(1.0, std::sqrt(h)));
 }
 
+double bearingDeg(const LatLon& a, const LatLon& b) {
+    const double la = a.lat * kDeg2Rad, lb = b.lat * kDeg2Rad, dlon = wrap180(b.lon - a.lon) * kDeg2Rad;
+    const double y = std::sin(dlon) * std::cos(lb);
+    const double x = std::cos(la) * std::sin(lb) - std::sin(la) * std::cos(lb) * std::cos(dlon);
+    const double deg = std::atan2(y, x) / kDeg2Rad;
+    return deg < 0 ? deg + 360.0 : deg;
+}
+
 bool routePlausible(const LatLon& origin, const LatLon& dest, const LatLon& aircraft) {
     const double direct = distanceKm(origin, dest);
     const double via = distanceKm(origin, aircraft) + distanceKm(aircraft, dest);

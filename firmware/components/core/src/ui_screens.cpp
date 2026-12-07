@@ -172,6 +172,21 @@ void aircraftTitle(Canvas& fb, const Aircraft& a) {
     fb.hline(6, 36, W - 12, a.emergency ? kWarn : kAmber);
 }
 
+// Under the title of the pages about a flight: from where to where, the two
+// codes large and the cities under them.
+void routeHeader(Canvas& fb, const Route& r) {
+    fb.text(6, 57, r.from, kAmber, kFontRegular, Align::Left, 2);
+    fb.text(W - 6, 57, r.to, kAmber, kFontRegular, Align::Right, 2);
+    fb.hline(53, 51, 20, kDim);
+    arrow(fb, 74, 51, 1, kDim);
+    const char* fromName = cityName(r.fromName);
+    const char* toName = cityName(r.toName);
+    fb.text(6, 68, fromName, kDim);
+    if (Canvas::textWidth(fromName) + Canvas::textWidth(toName) + 16 <= W) {
+        fb.text(W - 6, 68, toName, kDim, kFontRegular, Align::Right);
+    }
+}
+
 // The room for the value of a row() beside its label.
 int roomBeside(const char* label) {
     return W - 12 - Canvas::textWidth(label) - kGap;
@@ -612,16 +627,7 @@ void Ui::drawDetail(Canvas& fb) {
     const Route* r = routes_.find(a->callsign);
     // A route the aircraft cannot be flying (an old entry in the database) is not shown.
     if (r && r->state == Route::State::Known && r->fits(a->pos)) {
-        fb.text(6, 57, r->from, kAmber, kFontRegular, Align::Left, 2);
-        fb.text(W - 6, 57, r->to, kAmber, kFontRegular, Align::Right, 2);
-        fb.hline(53, 51, 20, kDim);
-        arrow(fb, 74, 51, 1, kDim);
-        const char* fromName = cityName(r->fromName);
-        const char* toName = cityName(r->toName);
-        fb.text(6, 68, fromName, kDim);
-        if (Canvas::textWidth(fromName) + Canvas::textWidth(toName) + 16 <= W) {
-            fb.text(W - 6, 68, toName, kDim, kFontRegular, Align::Right);
-        }
+        routeHeader(fb, *r);
     } else {
         const bool pending = r && r->state == Route::State::Pending;
         fb.text(W / 2, 58, tr(pending ? Str::RouteSearching : Str::RouteUnknown), kDim,
@@ -644,7 +650,62 @@ void Ui::drawDetail(Canvas& fb) {
     row(fb, y += 11, tr(Str::Distance), v);
     row(fb, y += 11, tr(Str::Registration), a->reg[0] ? a->reg : "--");
 
-    hints(fb, tr(Str::HintOther), tr(knowsAircraft() ? Str::HintAircraft : Str::HintMap));
+    pageHints(fb);
+}
+
+// Under the pages about an aircraft: the side keys turn them, with a mark for
+// each page there is and the one shown filled; OK goes back to the map.
+void Ui::pageHints(Canvas& fb) const {
+    Screen pages[kAircraftPagesMax];
+    const int n = aircraftPages(pages);
+    hints(fb, n > 1 ? tr(Str::HintPage) : nullptr, tr(Str::HintMap));
+    if (n < 2) return;
+    int x = 20 + Canvas::textWidth(tr(Str::HintPage)) + 4;
+    for (int i = 0; i < n; ++i, x += 6) {
+        if (pages[i] == screen_) fb.fillRect(x, H - 9, 4, 4, kText);
+        else fb.fillRect(x + 1, H - 8, 2, 2, kDim);
+    }
+}
+
+// How far along its route the aircraft is, and when it would land.
+void Ui::drawRoute(Canvas& fb, const Status& st) {
+    const Aircraft* a = current();
+    fb.clear(kPanel);
+    if (!a) return;
+    aircraftTitle(fb, *a);
+    const Route* r = routeOfSelected();
+    if (!r) return;
+    routeHeader(fb, *r);
+
+    AircraftInfo::Type type;
+    const bool known = knowsAircraft() && info_->type(a->type, type);
+    const RouteProgress p = routeProgress(*a, *r, known ? type.engineKind : 0);
+    // A bar from one airport to the other, filled as far as the aircraft has come.
+    const double whole = p.flownKm + p.toGoKm;
+    const int x0 = 6, x1 = W - 7, at = x0 + int(std::lround((whole > 1 ? p.flownKm / whole : 0) * (x1 - x0)));
+    fb.hline(x0, 78, x1 - x0 + 1, kRule);
+    fb.fillRect(x0, 77, at - x0 + 1, 3, kAmber);
+    fb.fillRect(at - 1, 75, 3, 7, kWhite);
+
+    char v[24];
+    int y = 95;
+    fmt::distance(p.flownKm, s_.units, v, sizeof v);
+    row(fb, y, tr(Str::Flown), v);
+    fmt::distance(p.toGoKm, s_.units, v, sizeof v);
+    row(fb, y += 11, tr(Str::ToGo), v);
+    // The two times are estimates, and say so with their sign.
+    if (p.minutesLeft < 0) std::snprintf(v, sizeof v, "--");
+    else if (p.minutesLeft < 60) std::snprintf(v, sizeof v, "~%d MIN", p.minutesLeft);
+    else std::snprintf(v, sizeof v, "~%d H %02d", p.minutesLeft / 60, p.minutesLeft % 60);
+    row(fb, y += 11, tr(Str::TimeLeft), v);
+    if (p.minutesLeft >= 0 && st.timeValid) {
+        const int landing = (st.hour * 60 + st.minute + p.minutesLeft) % (24 * 60);  // by the device's clock
+        std::snprintf(v, sizeof v, "~%02d:%02d", landing / 60, landing % 60);
+    } else {
+        std::snprintf(v, sizeof v, "--");
+    }
+    row(fb, y += 11, tr(Str::Arrival), v);
+    pageHints(fb);
 }
 
 // What the selected aircraft is: the name of its type and the airline, from
@@ -716,7 +777,7 @@ void Ui::drawAircraft(Canvas& fb) {
     std::snprintf(v, sizeof v, "%s%06lX", a->hex & 0x01000000 ? "~" : "", static_cast<unsigned long>(a->hex & 0xFFFFFF));
     row(fb, y += kRowPitch, tr(Str::IcaoAddress), v);
 
-    hints(fb, tr(Str::HintOther), tr(Str::HintMap));
+    pageHints(fb);
 }
 
 // ---------------------------------------------------------------- menu ------
