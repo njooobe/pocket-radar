@@ -90,7 +90,7 @@ second.
 | sources | `sources.cpp` | downloads aircraft and routes over Wi-Fi, decides when to ask the phone |
 | Bluetooth | `ble.cpp` | pairing, receiving messages; a separate task sends the answers |
 | console | `console.cpp` | service commands on the USB port (`tools/dev/radarctl.py`) |
-| SD card | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | the detailed map, the log of warnings, files received over Wi-Fi or from the phone (a task writes them to the card), the detailed map downloaded from the project's releases (in a task of its own), a new firmware to install. Mounting, ejecting and formatting belong to the interface task, because the display uses the same wires; right after mounting a card it removes what transfers cut short left half written |
+| SD card | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | the detailed map, the log of warnings, files received over Wi-Fi or from the phone (a task writes them to the card), the files of the project's list (`data/files.txt`, read by `pr/data_list.h`: today the detailed map) downloaded from its releases in a task of its own, a new firmware to install. Mounting, ejecting and formatting belong to the interface task, because the display uses the same wires; right after mounting a card it removes what transfers cut short left half written |
 | power | `power.cpp` | lets the chip sleep when no computer listens on USB, measures how much it sleeps |
 | sound | `sound.cpp` | the device's few sounds, computed while they play |
 
@@ -119,7 +119,8 @@ android/app/src/main/java/app/pocketradar/
   ble/       Protocol.kt (messages), RadarLink.kt (the link), DeviceScanner.kt (search),
              FileSender.kt (a file for the card: window, resuming)
   data/      AdsbApi.kt (aircraft and routes), PosixTimeZone.kt (time zone for the device),
-             CardFiles.kt (the map and the firmware the app carries for the card)
+             CardFiles.kt (the firmware the app carries for the card),
+             DataFiles.kt (the project's list of files, and the download of the map for a device without Wi-Fi)
   gateway/   GatewayService.kt (background service), Radar.kt (shared state)
   ui/        Compose screens
 ```

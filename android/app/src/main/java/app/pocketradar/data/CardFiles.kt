@@ -17,10 +17,16 @@ import java.nio.ByteOrder
  * [label] what the sentences about it call it ("the detailed map").
  */
 enum class CardAsset(val fileName: String, @StringRes val label: Int) {
+    /** Not inside the app: downloaded from the project's releases (see [DataList]). */
     MAP("basemap.prmap", R.string.card_asset_map),
     FIRMWARE("firmware.bin", R.string.card_asset_firmware);
 
     internal val path: String get() = "card/$fileName"
+
+    companion object {
+        /** The file by that name on the card, when the app has a name for it. */
+        fun of(fileName: String): CardAsset? = entries.firstOrNull { it.fileName == fileName }
+    }
 }
 
 /** One of the files in this build of the app; [version] only for the firmware. */

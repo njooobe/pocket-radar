@@ -32,10 +32,11 @@ same code as the device.
   and set up its screen. With "Follow the phone" the map moves with you.
 - With an **SD card**, a much more detailed map (roads, railways, 227 000
   towns), the log of warnings and firmware updates without a cable. The card
-  is managed from the menu and from the app, which carries the map and the
-  firmware and puts them back on a new or formatted card over Bluetooth. The
-  map is also among the [releases](https://github.com/njooobe/pocket-radar/releases),
-  and the device can download it by itself: [docs/sd-card.md](docs/sd-card.md).
+  is managed from the menu and from the app. The map is among the
+  [releases](https://github.com/njooobe/pocket-radar/releases): with Wi-Fi the
+  device downloads it by itself, otherwise the app downloads it and sends it
+  over Bluetooth, also to a new or formatted card:
+  [docs/sd-card.md](docs/sd-card.md).
 - Warns when an aircraft passes within 5 km and when one declares an emergency
   (it draws it in red); with a small speaker it can be heard too.
 - Speaks English or Italian, chosen from the menu or the app; the names on the
@@ -60,7 +61,7 @@ same code as the device.
 | Bluetooth on only when needed | tested on the device and with the real phone: Bluetooth goes off by itself two and a half minutes after the phone's last message, the app shows the "on its own" notice, and on opening the app the link is up in a second and a half. *Connect now* is **still to try** on the phone |
 | Display light that dims by itself | tested on the board, with the transistor on GPIO 7 ([hardware/wiring.md](hardware/wiring.md)) |
 | Firmware update from the SD card | tested on the board, including the automatic return to the previous firmware when the new one does not start |
-| SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display, also downloading the detailed map over Wi-Fi (21 MB in 80 s) and cutting Wi-Fi halfway, which leaves the map that was there. The app's section is **still to try** on the phone |
+| SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display, also downloading the detailed map over Wi-Fi (21 MB in 80 s) and cutting Wi-Fi halfway, which leaves the map that was there. With the list of files: the device read it, found the map missing, downloaded it (22 MB in 85 s) and said so to the fake phone, also when the fake phone asked for it. The app's section, and the map downloaded by the phone, are **still to try** on a phone |
 | English and Italian | device, app and map names. On the board: the menu switches language and the choice survives a restart; the map names are checked in the simulator and by the tests. The Italian app is **still to try** on the phone |
 | Speaker | firmware ready, **still to try** when the amplifier arrives |
 | Battery, case | to do: [docs/power.md](docs/power.md) says which battery and how to wire it |

@@ -11,6 +11,8 @@
 
 namespace pr {
 
+constexpr uint16_t kMapFormatVersion = 2;  // the one this reader reads
+
 // Where the map bytes come from. Today a memory-mapped flash partition; an
 // SD card source only has to implement read() with its own buffer.
 class MapSource {

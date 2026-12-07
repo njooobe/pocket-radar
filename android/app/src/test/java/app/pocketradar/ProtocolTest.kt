@@ -69,6 +69,7 @@ class ProtocolTest {
         val delete = vectors.getJSONObject("cardAskDelete")
         assertEquals(expected("cardAskDelete"), hex(encodeCardAsk(CardAction.DELETE, delete.getString("name"))))
         assertEquals(expected("cardAskFormat"), hex(encodeCardAsk(CardAction.FORMAT)))
+        assertEquals(expected("cardAskDownload"), hex(encodeCardAsk(CardAction.DOWNLOAD)))
 
         val v = vectors.getJSONObject("fileState")
         val state = (decodeDeviceMessage(bytes(expected("fileState"))) as DeviceMessage.File).state
@@ -79,6 +80,13 @@ class ProtocolTest {
         assertEquals(v.getLong("window"), state.window)
         assertEquals(FileStatus.RESEND, state.status)
         assertFalse(state.status.final)
+        assertFalse(state.byDevice)
+        // A file the device downloads by itself, and one it could not get.
+        val own = (decodeDeviceMessage(bytes(expected("fileStateDownload"))) as DeviceMessage.File).state
+        assertTrue(own.byDevice && own.status == FileStatus.RECEIVING)
+        assertEquals(vectors.getJSONObject("fileStateDownload").getLong("written"), own.written)
+        val failed = (decodeDeviceMessage(bytes(expected("fileStateNoAnswer"))) as DeviceMessage.File).state
+        assertTrue(failed.byDevice && failed.status == FileStatus.NO_ANSWER && failed.status.final)
 
         val c = vectors.getJSONObject("cardInfo")
         val card = (decodeDeviceMessage(bytes(expected("cardInfo"))) as DeviceMessage.Card).info
@@ -92,10 +100,26 @@ class ProtocolTest {
             assertEquals(files.getJSONObject(i).getString("name"), card.files[i].name)
             assertEquals(files.getJSONObject(i).getLong("size"), card.files[i].size)
         }
+        val downloads = c.getJSONArray("data")
+        assertEquals(downloads.length(), card.data.size)
+        for (i in 0 until downloads.length()) {
+            val d = downloads.getJSONObject(i)
+            assertEquals(d.getString("name"), card.data[i].name)
+            assertEquals(d.getInt("format"), card.data[i].format)
+            assertEquals(d.getLong("size"), card.data[i].size)
+            assertEquals(if (d.getBoolean("crcKnown")) d.getLong("crc") else null, card.data[i].crc)
+        }
+        // An older firmware ends the message with the folder's files.
+        val whole = bytes(expected("cardInfo"))
+        val older = whole.copyOf(27 + 20 * files.length())
+        val before = (decodeDeviceMessage(older) as DeviceMessage.Card).info
+        assertTrue(before.data.isEmpty() && before.files.size == files.length())
+        val cut = (decodeDeviceMessage(whole.copyOf(whole.size - 1)) as DeviceMessage.Card).info
+        assertEquals(downloads.length() - 1, cut.data.size)
         val bad = (decodeDeviceMessage(bytes(expected("cardInfoUnreadable"))) as DeviceMessage.Card).info
         assertEquals(CardState.UNREADABLE, bad.state)
         assertNull(bad.freeMb)
-        assertTrue(bad.files.isEmpty() && bad.firmware.isEmpty())
+        assertTrue(bad.files.isEmpty() && bad.firmware.isEmpty() && bad.data.isEmpty())
 
         assertTrue(plainFileName("basemap.prmap") && plainFileName("a-b_c.1234567890"))
         assertFalse(plainFileName("a-b_c.12345678901") || plainFileName(".x") || plainFileName("../x") || plainFileName(""))

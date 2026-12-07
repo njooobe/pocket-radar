@@ -31,8 +31,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.pocketradar.ble.CardInfo
 import app.pocketradar.ble.Place
 import app.pocketradar.ble.CardState
+import app.pocketradar.ble.FileStatus
 import app.pocketradar.data.CardAsset
 import app.pocketradar.data.CardAssetInfo
+import app.pocketradar.gateway.CardStage
 import app.pocketradar.gateway.CardTransfer
 import app.pocketradar.gateway.Link
 import app.pocketradar.gateway.Radar
@@ -239,49 +241,108 @@ class ScreensTest(private val language: String) {
         compose.onNodeWithText(text(R.string.connect_now)).assertExists()
     }
 
-    /** Without the map on the card: with Wi-Fi the device downloads it faster, and the section says so. */
+    /**
+     * Without the map on the card, or with an older one: the section offers to
+     * download it, and says which way it will come, the device's own Wi-Fi or
+     * the phone and Bluetooth.
+     */
     @Test
-    fun cardMapOverWifi() {
+    fun cardDataToDownload() {
         Radar.startDemo()
         val card = Radar.state.value.card!!
-        val noMap = card.copy(files = card.files.drop(1))
-        val files = listOf(CardAssetInfo(CardAsset.MAP, 21_659_900, null))
+        val list = Radar.state.value.dataList!!
+        val noMap = card.copy(files = card.files.drop(1), data = card.data.map { it.copy(size = 0, crc = null) })
+        val oldMap = card.copy(data = card.data.map { it.copy(crc = 0x12345678) })  // as long as the new one, by chance
         show {
             Column {
-                CardSection(noMap, null, files, deviceFirmware = "0.2.0", deviceWifi = true)
-                CardSection(noMap, null, files, deviceFirmware = "0.2.0", deviceWifi = false)
+                CardSection(noMap, null, emptyList(), deviceFirmware = "0.2.0", deviceWifi = true, dataList = list)
+                CardSection(oldMap, null, emptyList(), deviceFirmware = "0.2.0", deviceWifi = false, dataList = list)
             }
         }
-        val copy = text(R.string.card_map_copy, "").substringBefore("(")  // the size is the formatter's business
-        compose.onAllNodesWithText(copy, substring = true).assertCountEquals(2)
-        compose.onAllNodesWithText(text(R.string.card_map_wifi)).assertCountEquals(1)
+        compose.onAllNodesWithText(text(R.string.card_data_download)).assertCountEquals(2)
+        val new = text(R.string.card_data_new, text(R.string.card_asset_map), "").substringBefore("(")  // the size is the formatter's business
+        compose.onAllNodesWithText(new, substring = true).assertCountEquals(2)
+        compose.onNodeWithText(text(R.string.card_data_by_device, plural(R.plurals.card_minutes, 2))).assertExists()
+        compose.onNodeWithText(text(R.string.card_data_by_phone, plural(R.plurals.card_minutes, 8))).assertExists()
     }
 
-    /** The card as the device describes it: ready, while the map is copied, and unreadable. */
+    /** What the section says before the list has come, when it did not, and to a firmware that names no files. */
     @Test
-    @Config(qualifiers = "w360dp-h1600dp-xhdpi")
+    fun cardDataUnknown() {
+        Radar.startDemo()
+        val card = Radar.state.value.card!!
+        show {
+            Column {
+                CardSection(card, null, emptyList(), deviceFirmware = "0.2.0")                         // still coming: nothing
+                CardSection(card, null, emptyList(), deviceFirmware = "0.2.0", dataListFailed = true)  // no internet
+                CardSection(card.copy(data = emptyList()), null, emptyList(), "0.2.0", dataListFailed = true)
+            }
+        }
+        compose.onAllNodesWithText(text(R.string.card_data_unknown)).assertCountEquals(1)
+        compose.onAllNodesWithText(text(R.string.card_data_retry)).assertCountEquals(1)
+        compose.onNodeWithText(text(R.string.card_data_download)).assertDoesNotExist()
+    }
+
+    /**
+     * The card as the device describes it: without the latest map, while the
+     * map is copied over Bluetooth, and unreadable.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h1800dp-xhdpi")
     fun card() {
         Radar.startDemo()
         val card = Radar.state.value.card!!
-        // What a build of the app with the map and a newer firmware carries.
-        val files = listOf(
-            CardAssetInfo(CardAsset.MAP, 21_659_900, null),
-            CardAssetInfo(CardAsset.FIRMWARE, 1_509_424, "0.2.1"),
-        )
-        val copying = CardTransfer(CardAsset.MAP, 21_659_900, written = 9_830_400, bytesPerSec = 48_000)
+        val list = Radar.state.value.dataList!!
+        val map = CardAsset.MAP.fileName
+        // What a build of the app with a newer firmware carries.
+        val files = listOf(CardAssetInfo(CardAsset.FIRMWARE, 1_509_424, "0.2.1"))
+        val noMap = card.copy(files = card.files.drop(1), data = card.data.map { it.copy(size = 0, crc = null) })
+        val copying = CardTransfer(map, 22_269_652, written = 10_100_000, bytesPerSec = 48_000)
         draw("app-card") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                CardSection(card, null, files, deviceFirmware = "0.2.0")
-                CardSection(card.copy(files = card.files.drop(1)), copying, files, deviceFirmware = "0.2.0")
+                CardSection(noMap, null, files, deviceFirmware = "0.2.0", dataList = list)
+                CardSection(noMap, copying, files, deviceFirmware = "0.2.0", dataList = list)
                 CardSection(CardInfo(CardState.UNREADABLE, 0, null, "", emptyList()), null, files, deviceFirmware = "0.2.0")
             }
         }
-        compose.onNodeWithText(text(R.string.card_map_present)).assertExists()
         compose.onNodeWithText(text(R.string.card_firmware_copy, "0.2.1")).assertExists()
+        compose.onNodeWithText(text(R.string.card_data_download)).assertExists()
         compose.onNodeWithText(text(R.string.card_sending, text(R.string.card_asset_map), 45)).assertExists()
         compose.onNodeWithText(plural(R.plurals.card_minutes, 5), substring = true).assertExists()
         compose.onAllNodesWithText(text(R.string.card_format)).assertCountEquals(2)  // not while a file is coming
         compose.onNodeWithText(text(R.string.card_unreadable)).assertExists()
+    }
+
+    /**
+     * A card with the latest map; then the other two ways a file comes, from the
+     * internet to the phone and to the device by itself, and how each can fail.
+     */
+    @Test
+    fun cardDownloads() {
+        Radar.startDemo()
+        val card = Radar.state.value.card!!
+        val list = Radar.state.value.dataList!!
+        val map = CardAsset.MAP.fileName
+        val files = emptyList<CardAssetInfo>()
+        val noMap = card.copy(files = card.files.drop(1), data = card.data.map { it.copy(size = 0, crc = null) })
+        val downloading = CardTransfer(map, 22_269_652, written = 6_680_000, stage = CardStage.DOWNLOADING)
+        val byDevice = CardTransfer(map, 22_269_652, written = 17_900_000, bytesPerSec = 240_000, stage = CardStage.DEVICE)
+        show {
+            Column {
+                CardSection(card, null, files, deviceFirmware = "0.2.0", dataList = list)
+                CardSection(noMap, downloading, files, deviceFirmware = "0.2.0", dataList = list)
+                CardSection(noMap, byDevice, files, deviceFirmware = "0.2.0", deviceWifi = true, dataList = list)
+                CardSection(noMap, downloading.copy(result = FileStatus.NO_ANSWER), files, "0.2.0", dataList = list)
+                CardSection(noMap, byDevice.copy(result = FileStatus.NO_ANSWER), files, "0.2.0", deviceWifi = true, dataList = list)
+            }
+        }
+        compose.onNodeWithText(text(R.string.card_data_current, text(R.string.card_asset_map))).assertExists()
+        compose.onNodeWithText(text(R.string.card_downloading, text(R.string.card_asset_map), 29)).assertExists()
+        compose.onNodeWithText(text(R.string.card_device_downloading, text(R.string.card_asset_map), 80)).assertExists()
+        compose.onAllNodesWithText(text(R.string.card_stop)).assertCountEquals(1)  // the device's own cannot be stopped from here
+        compose.onNodeWithText(text(R.string.card_failed_download)).assertExists()
+        compose.onNodeWithText(text(R.string.card_failed_device_download)).assertExists()
+        compose.onAllNodesWithText(text(R.string.card_data_download)).assertCountEquals(2)  // after a failure: to try again
     }
 
     /** A place gets another name from its row; where it is, and which place is chosen, stay. */

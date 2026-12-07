@@ -13,6 +13,7 @@
 #include "pr/adsb_json.h"
 #include "pr/basemap.h"
 #include "pr/canvas.h"
+#include "pr/data_list.h"
 #include "pr/file_receiver.h"
 #include "pr/format.h"
 #include "pr/geo.h"
@@ -623,7 +624,7 @@ static void testFileMessages() {
     CHECK(!proto::plainFileName("") && !proto::plainFileName(".hidden") && !proto::plainFileName("../log.txt"));
     CHECK(!proto::plainFileName("a/b") && !proto::plainFileName("a b") && !proto::plainFileName("caff\xc3\xa8"));
 
-    uint8_t buf[proto::kCardInfoBase + proto::kCardFilesMax * proto::kCardFileSize];
+    uint8_t buf[proto::kCardInfoMax];
     proto::FileBeginMsg fb, fb2;
     std::strcpy(fb.name, "basemap.prmap");
     fb.size = 21659900;
@@ -675,18 +676,39 @@ static void testFileMessages() {
     ci.files[1].size = 109000;
     std::strcpy(ci.files[2].name, "a-b_c.1234567890");  // a name that fills its field
     ci.files[2].size = 1;
+    // ... and the files this firmware downloads: the map it has, a list it has not.
+    ci.dataCount = 2;
+    std::strcpy(ci.data[0].name, "basemap.prmap");
+    ci.data[0].format = 2;
+    ci.data[0].size = 21659900;
+    ci.data[0].crc = 0xaa76d01e;
+    ci.data[0].crcKnown = true;
+    std::strcpy(ci.data[1].name, "aircraft.pracf");
+    ci.data[1].format = 300;
     const size_t n = proto::encodeCardInfo(ci, buf);
-    CHECK(n == proto::kCardInfoBase + 3 * proto::kCardFileSize);
+    const size_t filesEnd = proto::kCardInfoBase + 3 * proto::kCardFileSize;
+    CHECK(n == filesEnd + 1 + 2 * proto::kCardDataSize);
     CHECK(proto::decodeCardInfo(buf, n, ci2));
+    CHECK(ci2.dataCount == 2 && !std::strcmp(ci2.data[0].name, "basemap.prmap") && ci2.data[0].format == 2);
+    CHECK(ci2.data[0].size == 21659900 && ci2.data[0].crc == 0xaa76d01e && ci2.data[0].crcKnown);
+    CHECK(!std::strcmp(ci2.data[1].name, "aircraft.pracf") && ci2.data[1].format == 300 && ci2.data[1].size == 0 &&
+          !ci2.data[1].crcKnown);
+    // An older firmware ends its message with the files; one cut short has what it holds whole.
+    CHECK(proto::decodeCardInfo(buf, filesEnd, ci2) && ci2.fileCount == 3 && ci2.dataCount == 0);
+    CHECK(proto::decodeCardInfo(buf, filesEnd + 1, ci2) && ci2.dataCount == 0);
+    CHECK(proto::decodeCardInfo(buf, n - 1, ci2) && ci2.fileCount == 3 && ci2.dataCount == 1);
     CHECK(ci2.state == proto::CardState::Ready && ci2.sizeMb == 3780 && ci2.freeMb == 3749);
     CHECK(!std::strcmp(ci2.firmware, "0.9.1") && ci2.fileCount == 3);
     CHECK(!std::strcmp(ci2.files[0].name, "basemap.prmap") && ci2.files[0].size == 21659900);
     CHECK(!std::strcmp(ci2.files[2].name, "a-b_c.1234567890") && ci2.files[2].size == 1);
     // A message cut short lists only the files it holds whole.
-    CHECK(proto::decodeCardInfo(buf, n - 1, ci2) && ci2.fileCount == 2);
+    CHECK(proto::decodeCardInfo(buf, filesEnd - 1, ci2) && ci2.fileCount == 2 && ci2.dataCount == 0);
     CHECK(!proto::decodeCardInfo(buf, proto::kCardInfoBase - 1, ci2));
-    ci.fileCount = 40;  // more than fit: the first kCardFilesMax
+    ci.fileCount = 40;  // more than fit: the first kCardFilesMax, and the same for the others
+    ci.dataCount = 40;
     CHECK(proto::encodeCardInfo(ci, buf) == sizeof buf);
+    CHECK(proto::decodeCardInfo(buf, sizeof buf, ci2) && ci2.fileCount == proto::kCardFilesMax &&
+          ci2.dataCount == proto::kCardDataMax);
 }
 
 // ----------------------------------------------------------- file receiver ----
@@ -816,6 +838,7 @@ static void testFileReceiver() {
         CHECK(!store.files.count("basemap.prmap.part") && rx.idle());
         CHECK(rx.report(st) && st.written == 100000 && st.next == 100000 && st.window == kCap);
         CHECK(!rx.progress().receiving && rx.progress().written == 100000 && rx.progress().status == FileStatus::Done);
+        CHECK(rx.progress().crc == crc);  // for whoever keeps a note of what is on the card
     }
     {   // Lost pieces: the phone is told once per gap, goes back, and the file is whole.
         FileReceiver rx(buffer, kCap);
@@ -1029,6 +1052,94 @@ static std::vector<uint8_t> tinyMap() {
     p32(20, 1);
     p32(24, uint32_t(m.size()));
     return m;
+}
+
+// The list of the files to download: what a line must have to count, what is
+// skipped, and how the device tells a file it has from one it must fetch.
+static void testDataList() {
+    const char list[] =
+        "pocket-radar-data 1\r\n"
+        "# name format size crc32 url\n"
+        "\n"
+        "basemap.prmap 2 22269652 f7976dcb https://example.org/a/basemap.prmap\n"
+        "basemap.prmap 3 30000000 0000beef https://example.org/b/basemap.prmap and more, some day\n"
+        "aircraft.pracf 1 4000000 00c0ffee http://example.org/aircraft.pracf\r\n"
+        "bad/name 1 10 00000001 https://example.org/x\n"         // a name that could leave the folder
+        "short.bin 1 10 1234 https://example.org/x\n"            // a checksum of four digits
+        "nosize.bin 1 0 00000001 https://example.org/x\n"
+        "big.bin 1 4294967296 00000001 https://example.org/x\n"  // more than a card file can be
+        "ftp.bin 1 10 00000001 ftp://example.org/x\n"
+        "cut.bin 1 10 00000001\n"
+        "last.bin 7 1 ffffffff https://example.org/last";         // no end of line
+    DataEntry e[8];
+    const int n = parseDataList(list, sizeof list - 1, e, 8);
+    CHECK(n == 4);
+    CHECK(std::strcmp(e[0].name, "basemap.prmap") == 0 && e[0].format == 2 && e[0].size == 22269652 && e[0].crc == 0xf7976dcb);
+    CHECK(std::strcmp(e[0].url, "https://example.org/a/basemap.prmap") == 0);
+    CHECK(e[1].format == 3 && std::strcmp(e[1].url, "https://example.org/b/basemap.prmap") == 0);  // the rest of the line is for later
+    CHECK(std::strcmp(e[2].name, "aircraft.pracf") == 0 && std::strncmp(e[2].url, "http://", 7) == 0);
+    CHECK(std::strcmp(e[3].name, "last.bin") == 0 && e[3].size == 1 && e[3].crc == 0xffffffff);
+    CHECK(parseDataList(list, sizeof list - 1, e, 2) == 2);  // no more than there is room for
+
+    // Each firmware takes the file in the format it reads, and none when there is not one.
+    const DataEntry* map = pickData(e, n, "basemap.prmap", 2);
+    CHECK(map == &e[0]);
+    CHECK(pickData(e, n, "basemap.prmap", 3) == &e[1]);
+    CHECK(pickData(e, n, "basemap.prmap", 1) == nullptr && pickData(e, n, "terrain.prdem", 1) == nullptr);
+
+    // Not a list: something else at that address, an error page, a list of a kind to come.
+    CHECK(parseDataList("", 0, e, 8) == -1);
+    CHECK(parseDataList("<html>", 6, e, 8) == -1);
+    const char later[] = "pocket-radar-data 2\nbasemap.prmap 2 1 00000001 https://example.org/x\n";
+    CHECK(parseDataList(later, sizeof later - 1, e, 8) == -1);
+    const char empty[] = "pocket-radar-data 1\n";
+    CHECK(parseDataList(empty, sizeof empty - 1, e, 8) == 0);
+    // An address too long for its field is not cut into another one.
+    std::string longUrl = "pocket-radar-data 1\na.bin 1 1 00000001 https://example.org/" + std::string(kDataUrlMax, 'x') + "\n";
+    CHECK(parseDataList(longUrl.c_str(), longUrl.size(), e, 8) == 0);
+
+    // The file the firmware asks for is the map, in the format its reader reads.
+    CHECK(std::strcmp(dataFileInfo(DataFile::Map).name, "basemap.prmap") == 0);
+    CHECK(dataFileInfo(DataFile::Map).format == kMapFormatVersion);
+
+    // What the device remembers of the files it put on the card.
+    DataRecord r[3];
+    int count = 0;
+    count = rememberData(r, count, 3, "basemap.prmap", 21848992, 0xaa76d01e);
+    count = rememberData(r, count, 3, "aircraft.pracf", 4000000, 0x00c0ffee);
+    CHECK(count == 2);
+    char text[160];
+    const size_t len = formatDataRecords(r, count, text, sizeof text);
+    CHECK(len > 0 && std::strcmp(text, "basemap.prmap 21848992 aa76d01e\naircraft.pracf 4000000 00c0ffee\n") == 0);
+    DataRecord back[3];
+    CHECK(parseDataRecords(text, len, back, 3) == 2);
+    CHECK(std::strcmp(back[1].name, "aircraft.pracf") == 0 && back[1].size == 4000000 && back[1].crc == 0x00c0ffee);
+    char small[40];
+    CHECK(formatDataRecords(r, count, small, sizeof small) == 0);  // no half list
+    CHECK(formatDataRecords(r, 0, small, sizeof small) == 0 && small[0] == 0);
+    const char junk[] = "basemap.prmap 21848992\n../x 1 00000001\nok.bin 5 0000000a\n";
+    CHECK(parseDataRecords(junk, sizeof junk - 1, back, 3) == 1 && std::strcmp(back[0].name, "ok.bin") == 0);
+
+    // The old map is on the card, the list has the new one: by its size, or,
+    // should the two be as long, by the checksum the device wrote down.
+    CHECK(!dataIsCurrent(*map, -1, r, count));        // no file
+    CHECK(!dataIsCurrent(*map, 21848992, r, count));  // the old one
+    CHECK(dataIsCurrent(*map, 22269652, r, count));   // as long as the new one, and nothing known against it (copied with a computer)
+    count = rememberData(r, count, 3, "basemap.prmap", 22269652, 0x12345678);  // the same name: in its place
+    CHECK(count == 2 && !dataIsCurrent(*map, 22269652, r, count));
+    count = rememberData(r, count, 3, "basemap.prmap", 22269652, 0xf7976dcb);
+    CHECK(count == 2 && dataIsCurrent(*map, 22269652, r, count));
+    CHECK(!dataIsCurrent(*map, 22269651, r, count));
+    // More files than the list keeps: the first written gives way.
+    count = rememberData(r, count, 3, "c.bin", 1, 1);
+    count = rememberData(r, count, 3, "d.bin", 2, 2);
+    CHECK(count == 3 && std::strcmp(r[0].name, "aircraft.pracf") == 0 && std::strcmp(r[2].name, "d.bin") == 0);
+    // A file removed is no longer remembered; one never seen changes nothing.
+    uint32_t crc = 0;
+    CHECK(recordedCrc(r, count, "c.bin", 1, crc) && crc == 1 && !recordedCrc(r, count, "c.bin", 2, crc));
+    count = forgetData(r, count, "c.bin");
+    CHECK(count == 2 && std::strcmp(r[1].name, "d.bin") == 0 && !recordedCrc(r, count, "c.bin", 1, crc));
+    CHECK(forgetData(r, count, "never.bin") == 2);
 }
 
 static void testBasemap() {
@@ -1571,13 +1682,14 @@ static void testMapFile() {
 struct RecordingHost : Host {
     int viewChanges = 0, saves = 0, powerOffs = 0, updates = 0, soundPreviews = 0;
     int overheads = 0, emergencies = 0;
-    int ejects = 0, mounts = 0, formats = 0, getMaps = 0;
+    int ejects = 0, mounts = 0, formats = 0, dataChecks = 0, dataGets = 0;
     void alert(Alert kind) override { ++(kind == Alert::Emergency ? emergencies : overheads); }
     void installUpdate() override { ++updates; }
     void cardEject() override { ++ejects; }
     void cardMount() override { ++mounts; }
     void cardFormat() override { ++formats; }
-    void cardGetMap() override { ++getMaps; }
+    void cardCheckData() override { ++dataChecks; }
+    void cardGetData() override { ++dataGets; }
     void soundPreview() override { ++soundPreviews; }
     int backlight = -1;
     std::string route;
@@ -2341,97 +2453,173 @@ static void testCardDownload() {
     st.hasData = true;
     st.cardMb = 3780;
     uint32_t now = 1000;
-    ui.render(fb, st, now);
-    ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
-    ui.key(Key::Ok, now += 100);      // ...and its card row
-    CHECK(ui.screen() == Ui::Screen::Card);
-    ui.render(fb, st, now += 100);
-    ui.key(Key::Left, now += 100);    // round from the first row to the last
-    ui.key(Key::Ok, now += 100);
-    CHECK(host.getMaps == 1 && std::strcmp(ui.toastText(), tr(Str::CardGetting)) == 0);
-
-    // While it comes the row gives way: the last one is "format" again (which asks first).
-    st.cardIncomingPct = 0;
-    st.cardIncomingFromWifi = true;
-    ui.render(fb, st, now += 2000);
-    ui.key(Key::Left, now += 100);
-    ui.key(Key::Ok, now += 100);
-    CHECK(host.getMaps == 1 && host.formats == 0);
-    ui.key(Key::Right, now += 100);   // moving away is a "no"
-
-    // It arrived: a note says so once, then the screen keeps saying it.
     std::vector<TextBox> texts;
     fb.traceText(&texts);
-    auto shows = [&](Str what) {  // a frame now: is that text in it?
+    auto shows = [&](const char* what) {  // a frame now: is that text in it?
         texts.clear();
         ui.render(fb, st, now += 100);
         for (const TextBox& b : texts) {
-            if (b.text == tr(what)) return true;
+            if (b.text == what) return true;
         }
         return false;
     };
+    auto openCard = [&] {
+        ui.key(Key::OkLong, now += 100);  // the menu...
+        for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);      // ...and its card row
+        CHECK(ui.screen() == Ui::Screen::Card);
+    };
+    auto lastRow = [&] {
+        ui.key(Key::Left, now += 100);    // round from the first row to the last
+        ui.key(Key::Ok, now += 100);
+    };
+    ui.render(fb, st, now);
+    CHECK(host.dataChecks == 0);  // nothing is asked of the network from the map
+
+    // Opening the screen reads the list, once; until it says something there is
+    // no row about it and nothing to download: the last row is "format".
+    openCard();
+    CHECK(!shows(tr(Str::DataLabel)) && host.dataChecks == 1);
+    st.dataNews = DataNews::Checking;
+    CHECK(shows(tr(Str::DataChecking)) && shows(tr(Str::DataLabel)) && host.dataChecks == 1);
+    lastRow();
+    CHECK(host.dataGets == 0 && host.formats == 0);
+    ui.key(Key::Right, now += 100);   // moving away is a "no"
+
+    // Nothing new: said, and still nothing to download.
+    st.dataNews = DataNews::UpToDate;
+    CHECK(shows(tr(Str::DataUpToDate)));
+    lastRow();
+    CHECK(host.dataGets == 0 && host.formats == 0);
+    ui.key(Key::Right, now += 100);
+
+    // Something new: how much, and a row to get it.
+    st.dataNews = DataNews::New;
+    st.dataNewKb = 21748;
+    CHECK(shows((std::string(tr(Str::DataNew)) + " 22 MB").c_str()) && shows(tr(Str::CardGetData)));
+    st.dataNewKb = 3;  // never "0 MB"
+    CHECK(shows((std::string(tr(Str::DataNew)) + " 1 MB").c_str()));
+    st.dataNewKb = 21748;
+    lastRow();
+    CHECK(host.dataGets == 1 && std::strcmp(ui.toastText(), tr(Str::CardGetting)) == 0);
+
+    // While it comes the row gives way: the last one is "format" again (which
+    // asks first), and the progress is where the news was.
+    st.cardIncomingPct = 0;
+    st.cardIncomingFromWifi = true;
+    ui.render(fb, st, now += 2000);
+    CHECK(shows(tr(Str::FromWifi)) && !shows(tr(Str::DataLabel)) && !shows(tr(Str::CardGetData)));
+    lastRow();
+    CHECK(host.dataGets == 1 && host.formats == 0);
+    ui.key(Key::Right, now += 100);
+    // One of several files says which.
+    st.dataFileNo = 1;
+    st.dataFileCount = 2;
+    CHECK(shows((std::string(tr(Str::MapData)) + " 1 " + tr(Str::Of) + " 2").c_str()) && !shows(tr(Str::FromWifi)));
+    st.dataFileNo = st.dataFileCount = 1;
+    CHECK(shows(tr(Str::FromWifi)));
+
+    // It arrived: a note says so once, and the row says there is nothing new.
     st.cardIncomingPct = -1;
     st.cardIncomingFromWifi = false;
-    st.mapDownloadsEnded = 1;
-    st.mapDownloadOk = true;
+    st.dataFileNo = st.dataFileCount = 0;
+    st.dataNews = DataNews::UpToDate;
+    st.dataDownloadsEnded = 1;
+    st.dataDownloadOk = true;
     ui.render(fb, st, now += 2000);
-    CHECK(std::strcmp(ui.toastText(), tr(Str::MapUpdated)) == 0);
-    now += 2000;  // the note goes...
-    CHECK(shows(Str::MapUpdated) && ui.toastText()[0] == 0);  // ...what it said stays
+    CHECK(std::strcmp(ui.toastText(), tr(Str::DataUpdated)) == 0);
+    now += 2000;  // the note goes
+    CHECK(shows(tr(Str::DataUpToDate)) && ui.toastText()[0] == 0 && !shows(tr(Str::CardGetData)));
     ui.render(fb, st, now += 2000);
     CHECK(ui.toastText()[0] == 0);  // said once
+    CHECK(host.dataChecks == 1);    // and the list was not read again meanwhile
 
-    // Asked again: the progress takes the place of the line, and this one fails.
-    ui.key(Key::Left, now += 100);    // round from the first row to the download
-    ui.key(Key::Ok, now += 100);
-    CHECK(host.getMaps == 2 && host.ejects == 0);
-    CHECK(!shows(Str::MapUpdated));
-    st.mapDownloadsEnded = 2;
-    st.mapDownloadOk = false;
+    // A newer file appears in the list, and this time the download fails: the
+    // note, then the row keeps saying it, with the way to try again.
+    st.dataNews = DataNews::New;
+    CHECK(shows(tr(Str::CardGetData)));
+    lastRow();
+    CHECK(host.dataGets == 2 && host.ejects == 0);
+    st.dataDownloadsEnded = 2;
+    st.dataDownloadOk = false;
     ui.render(fb, st, now += 100);
     CHECK(std::strcmp(ui.toastText(), tr(Str::DownloadFailed)) == 0);
     now += 2000;
-    CHECK(shows(Str::DownloadFailed));
+    CHECK(shows(tr(Str::DataFailed)) && shows(tr(Str::CardGetData)));
 
     // Asked again and failed at once, between two frames: the result is the
     // same as before, the count is not, and it is said again.
-    ui.key(Key::Left, now += 100);    // (after an action the first row is chosen again)
-    ui.key(Key::Ok, now += 100);
-    CHECK(host.getMaps == 3 && host.ejects == 0);
-    st.mapDownloadsEnded = 3;
+    lastRow();                        // (after an action the first row is chosen again)
+    CHECK(host.dataGets == 3 && host.ejects == 0);
+    CHECK(!shows(tr(Str::DataFailed)));  // asking takes the old failure away
+    st.dataDownloadsEnded = 3;
     ui.render(fb, st, now += 100);
     CHECK(std::strcmp(ui.toastText(), tr(Str::DownloadFailed)) == 0);
     now += 2000;
 
-    // Leaving the screen ends it: back on it, nothing more to say.
+    // Leaving the screen ends it, and coming back reads the list again.
     ui.key(Key::OkLong, now += 100);  // the menu, still on its card row
     CHECK(ui.screen() == Ui::Screen::Menu);
     ui.key(Key::Ok, now += 100);
-    CHECK(ui.screen() == Ui::Screen::Card && !shows(Str::DownloadFailed));
+    CHECK(ui.screen() == Ui::Screen::Card && !shows(tr(Str::DataFailed)) && host.dataChecks == 2);
 
-    // An ending that comes while elsewhere: said there, written here at the next visit.
+    // The list did not come: said in its row, and the download row is the way to try again.
+    st.dataNews = DataNews::NoAnswer;
+    CHECK(shows(tr(Str::DataNoAnswer)) && shows(tr(Str::CardGetData)));
+    lastRow();
+    CHECK(host.dataGets == 4);
+    now += 2000;
+
+    // An ending that comes while elsewhere is said there.
     ui.key(Key::OkLong, now += 100);  // the menu
     ui.key(Key::OkLong, now += 100);  // the map
     CHECK(ui.screen() == Ui::Screen::Map);
-    st.mapDownloadsEnded = 4;
-    st.mapDownloadOk = true;
+    st.dataNews = DataNews::UpToDate;
+    st.dataDownloadsEnded = 4;
+    st.dataDownloadOk = true;
     ui.render(fb, st, now += 100);
-    CHECK(std::strcmp(ui.toastText(), tr(Str::MapUpdated)) == 0);
+    CHECK(std::strcmp(ui.toastText(), tr(Str::DataUpdated)) == 0);
     now += 2000;
-    ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
-    ui.key(Key::Ok, now += 100);      // ...and its card row
-    CHECK(ui.screen() == Ui::Screen::Card && shows(Str::MapUpdated));
 
-    // Without Wi-Fi there is nothing to download with: two rows, the last is "format".
+    // The card changed (a file from the phone, a format): what the list said no
+    // longer holds, and with the screen open it is read again, not at every frame.
+    openCard();
+    ui.render(fb, st, now += 100);
+    CHECK(host.dataChecks == 3);
+    st.dataNews = DataNews::Unknown;
+    ui.render(fb, st, now += 100);
+    ui.render(fb, st, now += 100);
+    CHECK(host.dataChecks == 3);
+    ui.render(fb, st, now += 5000);
+    CHECK(host.dataChecks == 4);
+    ui.render(fb, st, now += 100);
+    CHECK(host.dataChecks == 4);
+
+    // Without Wi-Fi there is nothing to download with: no row, no reading of
+    // the list, and two actions, the last of which is "format".
     st.link = LinkKind::Phone;
-    ui.render(fb, st, now += 2000);
-    ui.key(Key::Left, now += 100);
-    ui.key(Key::Ok, now += 100);
-    CHECK(host.getMaps == 3 && host.formats == 0);
+    st.dataNews = DataNews::New;      // what was known before Wi-Fi went
+    ui.render(fb, st, now += 6000);
+    CHECK(!shows(tr(Str::DataLabel)) && !shows(tr(Str::CardGetData)) && host.dataChecks == 4);
+    lastRow();
+    CHECK(host.dataGets == 4 && host.formats == 0);
     ui.key(Key::Ok, now += 100);      // the second OK formats
     CHECK(host.formats == 1);
+    // Wi-Fi comes while the screen is open: the list is read then. (Opened without Wi-Fi.)
+    ui.key(Key::OkLong, now += 6000);
+    ui.key(Key::Ok, now += 100);
+    st.dataNews = DataNews::Unknown;
+    ui.render(fb, st, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Card && host.dataChecks == 4);
+    st.link = LinkKind::Wifi;
+    ui.render(fb, st, now += 100);
+    CHECK(host.dataChecks == 5);
+    // And no card, no list.
+    ui.key(Key::OkLong, now += 100);
+    ui.key(Key::Ok, now += 100);
+    st.cardMb = -1;
+    ui.render(fb, st, now += 100);
+    CHECK(host.dataChecks == 5 && !shows(tr(Str::DataLabel)));
     fb.traceText(nullptr);
 }
 
@@ -3443,26 +3631,40 @@ static void testTextFits() {
         look("card, formatting");
         now += 2000;
         st.cardIncomingPct = -1;
-        // The map from the releases: its row, the note when asked, its progress, how it ended.
-        look("card, ready with Wi-Fi");
+        // The files of the project's list: what it says of the card's, the row to
+        // download, the note when asked, the progress, how it ended.
+        st.dataNews = DataNews::Checking;
+        look("card, reading the list");
+        st.dataNews = DataNews::UpToDate;
+        look("card, nothing new");
+        st.dataNews = DataNews::NoAnswer;
+        look("card, the list did not come");
+        st.dataNews = DataNews::New;
+        st.dataNewKb = 999 * 1024;  // the widest
+        look("card, something new");
         ui.key(Key::Left, now += 100);  // round to the last row
         look("card, the download row");
         ui.key(Key::Ok, now += 100);
-        CHECK(host.getMaps == 1);
+        CHECK(host.dataGets == 1);
         look("card, download asked");
         now += 2000;
         st.cardIncomingPct = 100;
         st.cardIncomingFromWifi = true;
-        look("card, the map coming over Wi-Fi");
+        look("card, a file coming over Wi-Fi");
+        st.dataFileNo = st.dataFileCount = 9;
+        look("card, one of several files coming over Wi-Fi");
+        st.dataFileNo = st.dataFileCount = 0;
         st.cardIncomingPct = -1;
         st.cardIncomingFromWifi = false;
-        st.mapDownloadsEnded = 1;
-        st.mapDownloadOk = true;
-        look("card, map updated");
+        st.dataNews = DataNews::UpToDate;
+        st.dataDownloadsEnded = 1;
+        st.dataDownloadOk = true;
+        look("card, data updated");
         now += 2000;
-        look("card, map updated, after the note");
-        st.mapDownloadsEnded = 2;
-        st.mapDownloadOk = false;
+        look("card, data updated, after the note");
+        st.dataNews = DataNews::New;
+        st.dataDownloadsEnded = 2;
+        st.dataDownloadOk = false;
         look("card, download failed");
         now += 2000;
         look("card, download failed, after the note");
@@ -3547,6 +3749,7 @@ int main() {
     testProtocol();
     testFileMessages();
     testFileReceiver();
+    testDataList();
     testBasemap();
     testDetailedMap();
     testRunways();

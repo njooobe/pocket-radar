@@ -50,6 +50,7 @@ object Proto {
 
     const val FILE_NAME_FIELD = 16
     const val FILE_DATA_HEADER = 5
+    const val CARD_DATA = FILE_NAME_FIELD + 2 + 4 + 4 + 1  // one of the files the firmware downloads, in CardInfo
 }
 
 /** Settings tags, shared with the device's own storage format. */
@@ -162,12 +163,18 @@ data class AircraftReport(
 /** What the phone can ask about the SD card (CardAsk). */
 enum class CardAction(val code: Int) {
     INFO(0), CANCEL(1), DELETE(2), FORMAT(3), EJECT(4), MOUNT(5), INSTALL(6),
+
+    /** The device downloads by itself, over its Wi-Fi, what the project's list of files has new. */
+    DOWNLOAD(7),
 }
 
 /** How a file sent to the card is doing (FileState). */
 enum class FileStatus(val code: Int) {
     RECEIVING(0), RESEND(1), DONE(2), BAD_CHECKSUM(3), NO_CARD(4), CARD_FULL(5), WRITE_ERROR(6), BAD_NAME(7),
-    CANCELLED(8), BUSY(9), UNKNOWN(10);
+    CANCELLED(8), BUSY(9), UNKNOWN(10),
+
+    /** A file the device downloads by itself: the list, or the file, did not come. */
+    NO_ANSWER(11);
 
     /** The transfer is over, for good or not. */
     val final: Boolean get() = this != RECEIVING && this != RESEND
@@ -184,10 +191,13 @@ data class FileState(
     val next: Long,
     /** Bytes already on the card. */
     val written: Long,
-    /** How far beyond [written] the phone may send. */
+    /** How far beyond [written] the phone may send. 0: the device is downloading the file by itself. */
     val window: Long,
     val status: FileStatus,
-)
+) {
+    /** The device's own download, over its Wi-Fi: nothing for the phone to send. */
+    val byDevice: Boolean get() = window == 0L
+}
 
 enum class CardState(val code: Int) {
     NONE(0), UNREADABLE(1), READY(2), EJECTED(3);
@@ -199,6 +209,13 @@ enum class CardState(val code: Int) {
 
 data class CardFile(val name: String, val size: Long)
 
+/**
+ * One of the files the device's firmware takes from the project's list, and the
+ * one its card has: [size] 0 when there is none, [crc] null when the device does
+ * not know it (the file came by another way).
+ */
+data class CardData(val name: String, val format: Int, val size: Long, val crc: Long?)
+
 data class CardInfo(
     val state: CardState,
     val sizeMb: Long,
@@ -207,6 +224,8 @@ data class CardInfo(
     /** Version of the firmware waiting on the card, "" when there is none. */
     val firmware: String,
     val files: List<CardFile>,
+    /** The files the firmware downloads; empty from a firmware that does not say. */
+    val data: List<CardData> = emptyList(),
 )
 
 sealed interface DeviceMessage {
@@ -571,6 +590,21 @@ fun decodeDeviceMessage(msg: ByteArray): DeviceMessage? {
                 val at = 27 + it * (Proto.FILE_NAME_FIELD + 4)
                 CardFile(readText(msg, at, Proto.FILE_NAME_FIELD), u32(at + Proto.FILE_NAME_FIELD))
             }
+            // After the files the message announced (an older firmware: nothing).
+            val dataAt = 27 + (msg[26].toInt() and 0xFF) * (Proto.FILE_NAME_FIELD + 4)
+            val data = if (msg.size <= dataAt) emptyList() else {
+                val dataCount = minOf(msg[dataAt].toInt() and 0xFF, (msg.size - dataAt - 1) / Proto.CARD_DATA)
+                (0 until dataCount).map {
+                    val at = dataAt + 1 + it * Proto.CARD_DATA
+                    val known = msg[at + Proto.FILE_NAME_FIELD + 10].toInt() and 1 != 0
+                    CardData(
+                        name = readText(msg, at, Proto.FILE_NAME_FIELD),
+                        format = b.getShort(at + Proto.FILE_NAME_FIELD).toInt() and 0xFFFF,
+                        size = u32(at + Proto.FILE_NAME_FIELD + 2),
+                        crc = u32(at + Proto.FILE_NAME_FIELD + 6).takeIf { known },
+                    )
+                }
+            }
             DeviceMessage.Card(
                 CardInfo(
                     state = CardState.of(msg[1].toInt() and 0xFF),
@@ -578,6 +612,7 @@ fun decodeDeviceMessage(msg: ByteArray): DeviceMessage? {
                     freeMb = u32(6).takeIf { it != 0xFFFF_FFFFL },
                     firmware = readText(msg, 10, Proto.FILE_NAME_FIELD),
                     files = files,
+                    data = data,
                 )
             )
         }

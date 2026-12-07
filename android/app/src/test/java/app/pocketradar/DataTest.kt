@@ -1,7 +1,10 @@
 package app.pocketradar
 
 import app.pocketradar.data.AdsbApi
+import app.pocketradar.ble.CardData
 import app.pocketradar.data.CardFiles
+import app.pocketradar.data.DataEntry
+import app.pocketradar.data.DataList
 import app.pocketradar.data.PosixTimeZone
 import app.pocketradar.data.ProviderChoice
 import app.pocketradar.ui.parseCoordinate
@@ -18,6 +21,63 @@ import java.time.Instant
 import java.time.ZoneId
 
 class DataTest {
+    /** The same list as testDataList() in the firmware's tests, read the same way. */
+    @Test
+    fun dataList() {
+        val text = "pocket-radar-data 1\r\n" +
+            "# name format size crc32 url\n" +
+            "\n" +
+            "basemap.prmap 2 22269652 f7976dcb https://example.org/a/basemap.prmap\n" +
+            "basemap.prmap 3 30000000 0000beef https://example.org/b/basemap.prmap and more, some day\n" +
+            "aircraft.pracf 1 4000000 00c0ffee http://example.org/aircraft.pracf\r\n" +
+            "bad/name 1 10 00000001 https://example.org/x\n" +
+            "short.bin 1 10 1234 https://example.org/x\n" +
+            "nosize.bin 1 0 00000001 https://example.org/x\n" +
+            "big.bin 1 4294967296 00000001 https://example.org/x\n" +
+            "ftp.bin 1 10 00000001 ftp://example.org/x\n" +
+            "cut.bin 1 10 00000001\n" +
+            "last.bin 7 1 ffffffff https://example.org/last"
+        val list = DataList.parse(text)!!
+        assertEquals(listOf("basemap.prmap", "basemap.prmap", "aircraft.pracf", "last.bin"), list.map { it.name })
+        assertEquals(DataEntry("basemap.prmap", 2, 22269652, 0xf7976dcbL, "https://example.org/a/basemap.prmap"), list[0])
+        assertEquals("https://example.org/b/basemap.prmap", list[1].url)  // the rest of the line is for later
+        assertEquals(0xffffffffL, list[3].crc)
+        assertNull(DataList.parse(""))
+        assertNull(DataList.parse("<html>"))
+        assertNull(DataList.parse("pocket-radar-data 2\nbasemap.prmap 2 1 00000001 https://example.org/x\n"))
+        assertTrue(DataList.parse("pocket-radar-data 1\n")!!.isEmpty())
+        val long = "https://example.org/" + "x".repeat(159)
+        assertTrue(DataList.parse("pocket-radar-data 1\na.bin 1 1 00000001 $long\n")!!.isEmpty())
+
+        // What the card lacks: each firmware gets the format it reads, and a file is
+        // the list's by its size and, when the device knows it, by its checksum.
+        fun have(format: Int, size: Long, crc: Long?) = listOf(CardData("basemap.prmap", format, size, crc))
+        assertEquals(listOf(list[0]), DataList.missing(list, have(2, 0, null)))               // no file
+        assertEquals(listOf(list[0]), DataList.missing(list, have(2, 21848992, 0xaa76d01eL))) // the old one
+        assertTrue(DataList.missing(list, have(2, 22269652, null)).isEmpty())                 // copied with a computer
+        assertTrue(DataList.missing(list, have(2, 22269652, 0xf7976dcbL)).isEmpty())
+        assertEquals(listOf(list[0]), DataList.missing(list, have(2, 22269652, 0x12345678L))) // as long, another file
+        assertEquals(listOf(list[1]), DataList.missing(list, have(3, 22269652, 0xf7976dcbL))) // a newer firmware
+        assertTrue(DataList.missing(list, have(1, 0, null)).isEmpty())                        // a format the list lacks
+        assertTrue(DataList.missing(list, emptyList()).isEmpty())                             // an older firmware
+    }
+
+    /** A file in the cache is the list's only when it is as long and has its checksum. */
+    @Test
+    fun dataFileChecked() {
+        val file = File.createTempFile("data", ".bin")
+        try {
+            file.writeBytes("hello".toByteArray())
+            assertTrue(DataList.isEntry(file, DataEntry("x.bin", 1, 5, 0x3610a686L, "https://example.org/x")))
+            assertFalse(DataList.isEntry(file, DataEntry("x.bin", 1, 5, 0x3610a687L, "https://example.org/x")))
+            assertFalse(DataList.isEntry(file, DataEntry("x.bin", 1, 6, 0x3610a686L, "https://example.org/x")))
+            file.delete()
+            assertFalse(DataList.isEntry(file, DataEntry("x.bin", 1, 5, 0x3610a686L, "https://example.org/x")))
+        } finally {
+            file.delete()
+        }
+    }
+
     /** The same cases as testProviders() in the firmware's tests. */
     @Test
     fun providerChoice() {

@@ -150,15 +150,21 @@
     <string name="card_empty">No files in the device\'s folder.</string>
     <string name="card_asset_map">the detailed map</string>
     <string name="card_asset_firmware">the firmware</string>
-    <string name="card_map_present">The detailed map is on the card.</string>
-    <string name="card_map_copy">Copy the detailed map (%1$s)</string>
-    <string name="card_map_wifi">Faster over Wi-Fi: the device downloads it by itself in a minute and a half, from its menu (SD card, Download map).</string>
+    <string name="card_data_new">New: %1$s (%2$s)</string>
+    <string name="card_data_download">Download onto the card</string>
+    <string name="card_data_by_device">The device has Wi-Fi: it downloads by itself, in about %1$s.</string>
+    <string name="card_data_by_phone">The device has no Wi-Fi: the phone downloads and sends it over Bluetooth, in about %1$s. Keep the phone near the device.</string>
+    <string name="card_data_current">On the card and up to date: %1$s.</string>
+    <string name="card_data_unknown">The phone could not check for newer files: it has no internet connection.</string>
+    <string name="card_data_retry">Check again</string>
     <string name="card_firmware_copy">Copy firmware %1$s</string>
     <string name="card_firmware_ready">Firmware %1$s is waiting on the card.</string>
     <string name="card_install">Install</string>
     <string name="card_install_title">Install firmware %1$s?</string>
     <string name="card_install_explain">The device copies it, restarts and comes back as before, with the same settings. It takes less than a minute.</string>
     <string name="card_sending">Copying %1$s: %2$d%%</string>
+    <string name="card_downloading">Downloading %1$s: %2$d%%</string>
+    <string name="card_device_downloading">The device is downloading %1$s: %2$d%%</string>
     <string name="card_sending_left">%1$s of %2$s, about %3$s to go</string>
     <string name="card_sending_start">%1$s of %2$s</string>
     <string name="card_stop">Stop</string>
@@ -172,14 +178,16 @@
     <string name="card_failed_full">There is not enough space on the card.</string>
     <string name="card_failed_write">The card cannot be written to: try formatting it.</string>
     <string name="card_failed_busy">The device is busy with the card (installing a firmware, formatting): try again shortly.</string>
-    <string name="card_cancelled">Copy stopped.</string>
+    <string name="card_failed_download">The download did not complete: check the phone\'s internet connection and try again.</string>
+    <string name="card_failed_device_download">The device could not download it: check its Wi-Fi and try again.</string>
+    <string name="card_cancelled">Stopped.</string>
     <string name="card_eject">Eject</string>
     <string name="card_mount">Mount</string>
     <string name="card_format">Format</string>
     <string name="card_format_title">Format the card?</string>
-    <string name="card_format_explain">Everything on the card is erased. This app puts the detailed map and the firmware back.</string>
+    <string name="card_format_explain">Everything on the card is erased. This app puts the detailed map and the firmware back: the map is downloaded again.</string>
     <string name="card_delete_title">Delete %1$s from the card?</string>
-    <string name="card_delete_map">Without this file the device uses the built-in map, with less detail. The app can copy it again.</string>
+    <string name="card_delete_map">Without this file the device uses the built-in map, with less detail. The app can download it again.</string>
     <!-- Each language in its own words, as the device shows them: whoever cannot read the current one still finds theirs. -->
     <string-array name="language_options" translatable="false">
         <item>English</item>

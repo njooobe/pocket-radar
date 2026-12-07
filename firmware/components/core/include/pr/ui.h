@@ -8,6 +8,7 @@
 
 #include "pr/basemap.h"
 #include "pr/canvas.h"
+#include "pr/data_list.h"
 #include "pr/settings.h"
 #include "pr/theme.h"
 #include "pr/traffic.h"
@@ -40,8 +41,14 @@ struct Status {
     int32_t cardFreeMb = -1;         // free space on it, -1 not known
     int8_t cardIncomingPct = -1;     // a file coming to the card: how much of it is there (-1: none)
     bool cardIncomingFromWifi = false;  // ... and the device downloads it over Wi-Fi (otherwise the phone sends it)
-    uint8_t mapDownloadsEnded = 0;   // downloads of the map asked from the menu that ended: one more says the latest did...
-    bool mapDownloadOk = false;      // ... and how it went
+    // The files the project's list offers for the card (pr/data_list.h).
+    DataNews dataNews = DataNews::Unknown;
+    uint32_t dataNewKb = 0;          // how much there is to download, when something is new
+    DataFile dataFile = DataFile::Map;  // while the device downloads: which file...
+    uint8_t dataFileNo = 0;          // ... the first, the second...
+    uint8_t dataFileCount = 0;       // ... of how many
+    uint8_t dataDownloadsEnded = 0;  // downloads asked from the menu or the phone that ended: one more says the latest did...
+    bool dataDownloadOk = false;     // ... and how it went
     const char* ssid = "";
     const char* ip = "";
     const char* version = "";
@@ -68,7 +75,8 @@ public:
     virtual void cardEject() {}                                     // stop using the card: it can be taken out
     virtual void cardMount() {}                                     // use it again
     virtual void cardFormat() {}                                    // erase it and give it a FAT32 file system
-    virtual void cardGetMap() {}                                    // download the detailed map onto it, over Wi-Fi
+    virtual void cardCheckData() {}                                 // read the list of files to download: Status::dataNews follows
+    virtual void cardGetData() {}                                   // download onto it what the list has new, over Wi-Fi
     virtual void soundPreview() {}                                  // the volume changed: let it be heard
     virtual void alert(Alert kind) { (void)kind; }                  // something worth a sound just appeared
 };
@@ -168,7 +176,7 @@ private:
     static constexpr int kMenuMax = int(MenuItem::PowerOff) + 1;  // each item at most once
     int menuItems(MenuItem* out) const;
     // The card screen: what can be done with the card as it is.
-    enum class CardDo : uint8_t { Eject, Mount, Format, GetMap };
+    enum class CardDo : uint8_t { Eject, Mount, Format, GetData };
     static constexpr int kCardDoMax = 3;  // choices shown at once
     int cardActions(CardDo* out) const;
     void cardAction();
@@ -176,8 +184,11 @@ private:
     int cardRow_ = 0;
     int32_t cardMb_ = -1;          // as the platform said at the latest frame
     bool canDownload_ = false;     // ... and Wi-Fi is there, with nothing else coming to the card
-    uint8_t mapDownloadsSeen_ = 0;  // the downloads of the map whose ending was already said
-    int8_t mapOutcome_ = 0;        // how the latest one went, 1 or -1: written on the card screen until it is left
+    DataNews dataNews_ = DataNews::Unknown;  // what the list of files says, at the latest frame
+    bool checkData_ = false;       // the card screen was opened: the list is to be read, once Wi-Fi and the card allow
+    uint32_t dataAskedMs_ = 0;     // when it was last asked for
+    uint8_t dataDownloadsSeen_ = 0;  // the downloads whose ending was already said
+    int8_t dataOutcome_ = 0;       // how the latest one went, 1 or -1: a failure stays written on the card screen until it is left
     uint32_t formatArmedMs_ = 0;   // the first OK on "format": a second one soon after erases the card
     int menuIndex_ = 0;
     int menuTop_ = 0;              // first row shown

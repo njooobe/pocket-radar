@@ -16,7 +16,9 @@ import app.pocketradar.ble.Place
 import app.pocketradar.ble.applyConfig
 import app.pocketradar.ble.encodeCardAsk
 import app.pocketradar.ble.ViewRequest
+import app.pocketradar.ble.CardData
 import app.pocketradar.data.CardAsset
+import app.pocketradar.data.DataEntry
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,15 +50,30 @@ data class RadarState(
     val bridgeEnabled: Boolean = true,   // false after the user stopped the bridge: do not start it again unasked
     val card: CardInfo? = null,          // the device's SD card, as it last described it
     val cardTransfer: CardTransfer? = null, // the file going to the card, or the last one that went
+    val dataList: List<DataEntry>? = null,  // the project's list of files for the card; null until it has come
+    val dataListFailed: Boolean = false,    // the last try to read it found no internet
 )
 
-/** A file going from the app to the device's card. */
+/** How a file is getting to the card. */
+enum class CardStage {
+    /** The phone is downloading it from the project's releases; then it copies it. */
+    DOWNLOADING,
+
+    /** The phone is sending it to the card over Bluetooth. */
+    COPYING,
+
+    /** The device is downloading it by itself, over its Wi-Fi. */
+    DEVICE,
+}
+
+/** A file on its way to the device's card, under the [name] it has there. */
 data class CardTransfer(
-    val asset: CardAsset,
+    val name: String,
     val size: Long,
-    val written: Long = 0,           // bytes on the card so far
+    val written: Long = 0,           // bytes downloaded (while DOWNLOADING), or on the card so far
     val bytesPerSec: Long = 0,       // 0 until measured
     val result: FileStatus? = null,  // how it ended; null while it goes on
+    val stage: CardStage = CardStage.COPYING,
 ) {
     val running: Boolean get() = result == null
 }
@@ -64,6 +81,8 @@ data class CardTransfer(
 /** What the screens ask of the service about the card's files. */
 internal sealed interface CardCommand {
     data class Send(val asset: CardAsset) : CardCommand
+    data class Fetch(val entries: List<DataEntry>) : CardCommand
+    data object CheckList : CardCommand
     data object Stop : CardCommand
 }
 
@@ -135,6 +154,28 @@ object Radar {
         if (!demo) cardCommands.trySend(CardCommand.Send(asset))
     }
 
+    /**
+     * Brings to the card the files of the project's list it lacks ([entries]).
+     * A device with Wi-Fi downloads them by itself, which is several times
+     * faster; otherwise the phone downloads each and sends it over Bluetooth.
+     */
+    fun downloadToCard(entries: List<DataEntry>) {
+        val first = entries.firstOrNull() ?: return
+        if (demo) return
+        if (state.value.status?.wifiUp == true) {
+            // The device says how it goes (FileState); until its first word, this.
+            update { it.copy(cardTransfer = CardTransfer(first.name, first.size, stage = CardStage.DEVICE)) }
+            outbox.trySend(encodeCardAsk(CardAction.DOWNLOAD))
+        } else {
+            cardCommands.trySend(CardCommand.Fetch(entries))
+        }
+    }
+
+    /** Reads the project's list of files again (after a try that found no internet). */
+    fun checkDataList() {
+        if (!demo) cardCommands.trySend(CardCommand.CheckList)
+    }
+
     /** Stops the file going to the card; the device throws away what it had of it. */
     fun stopSendingToCard() {
         if (!demo) cardCommands.trySend(CardCommand.Stop)
@@ -171,8 +212,10 @@ object Radar {
                 view = ViewRequest(41.9028, 12.4964, 66, 8, wantTraffic = false, followPhone = false),
                 card = CardInfo(
                     state = CardState.READY, sizeMb = 3780, freeMb = 3758, firmware = "",
-                    files = listOf(CardFile("basemap.prmap", 21_659_900), CardFile("log.txt", 48_213)),
+                    files = listOf(CardFile("basemap.prmap", 22_269_652), CardFile("log.txt", 48_213)),
+                    data = listOf(CardData("basemap.prmap", 2, 22_269_652, 0xf7976dcbL)),
                 ),
+                dataList = listOf(DataEntry("basemap.prmap", 2, 22_269_652, 0xf7976dcbL, "https://example.org/basemap.prmap")),
             )
         }
     }

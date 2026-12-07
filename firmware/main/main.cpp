@@ -39,7 +39,8 @@ public:
     void cardEject() override { askCard(CardRequest::Eject); }
     void cardMount() override { askCard(CardRequest::Look); }
     void cardFormat() override { askCard(CardRequest::Format); }
-    void cardGetMap() override { mapDownloadStart(); }
+    void cardCheckData() override { dataCheckStart(); }
+    void cardGetData() override { dataGetStart(); }
     void soundPreview() override { soundPlay(Chime::Preview); }
     void alert(pr::Alert kind) override { soundPlay(kind == pr::Alert::Emergency ? Chime::Emergency : Chime::Overhead); }
 };
@@ -83,13 +84,18 @@ pr::Status buildStatus(State& st, const net::WifiState& wifi, uint32_t now) {
     if (incoming.active && !incoming.quiet && incoming.size) {
         s.cardIncomingPct = int8_t(uint64_t(incoming.written) * 100 / incoming.size);
     }
-    const MapDownload map = mapDownloadState();
-    if (map.active) {
-        s.cardIncomingPct = int8_t(map.total ? uint64_t(map.done) * 100 / map.total : 0);
+    const DataDownload data = dataState();
+    if (data.active) {
+        s.cardIncomingPct = int8_t(data.total ? std::min<uint64_t>(uint64_t(data.done) * 100 / data.total, 100) : 0);
         s.cardIncomingFromWifi = true;
+        s.dataFile = data.file;
+        s.dataFileNo = data.fileNo;
+        s.dataFileCount = data.fileCount;
     }
-    s.mapDownloadsEnded = map.ended;
-    s.mapDownloadOk = map.ok;
+    s.dataNews = data.news;
+    s.dataNewKb = (data.newBytes + 1023) / 1024;
+    s.dataDownloadsEnded = data.ended;
+    s.dataDownloadOk = data.ok;
     s.ssid = wifi.ssid;
     s.ip = wifi.ip;
     s.version = version();

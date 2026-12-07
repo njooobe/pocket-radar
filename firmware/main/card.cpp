@@ -2,6 +2,7 @@
 //
 //   pocket-radar/basemap.prmap   a map with more detail than the one in flash
 //   pocket-radar/log.txt         the warnings, kept across restarts
+//   pocket-radar/data.txt        the files the device put here, with their checksums
 //   pocket-radar/firmware.bin    a new firmware to install (update.cpp)
 //
 // The device works the same without a card: everything here is optional.
@@ -12,19 +13,24 @@
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
+#include <mutex>
+#include <new>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "app.h"
 #include "board/board.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_rom_crc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "net/net.h"
-#include "sdkconfig.h"
+#include "pr/data_list.h"
 
 namespace app {
+
+namespace proto = pr::proto;
 
 namespace {
 
@@ -42,8 +48,13 @@ void path(char* out, size_t cap, const char* name) {
     snprintf(out, cap, "%s/%s%s%s", board::kSdRoot, kCardFolder, name[0] ? "/" : "", name);
 }
 
+// What data.txt says, read from the card when first needed. The card that
+// comes back after an unmount may be another one: read again then.
+std::atomic<bool> s_recordsLoaded{false};
+
 // Called by the board just before the card is unmounted, with the card held.
 void beforeUnmount() {
+    s_recordsLoaded = false;
     if (s_map) s_map->close();
     if (s_fetchFile) {
         fclose(s_fetchFile);
@@ -195,12 +206,10 @@ struct FetchJob {
     bool console = false;  // asked from the console: progress lines for the computer, messages there
 };
 
-// One download at a time, from the console or from the menu (the map). How far
-// it got, for the screen.
+// One download at a time, from the console or of the files of the project's
+// list (asked from the menu or by the phone). How far it got, for the screen.
 std::atomic<bool> s_fetching{false};
 std::atomic<uint32_t> s_fetchDone{0}, s_fetchTotal{0};
-std::atomic<uint8_t> s_mapEnded{0};  // downloads of the map asked from the menu that ended...
-std::atomic<bool> s_mapOk{false};    // ... and how the latest one went
 
 // Takes the one place for a download: false when another one has it.
 bool fetchClaim() {
@@ -209,13 +218,6 @@ bool fetchClaim() {
     s_fetchDone = 0;  // the screen must not show the previous one's progress
     s_fetchTotal = 0;
     return true;
-}
-
-// The end of a download of the map asked from the menu: the result first, so
-// that whoever sees the new count sees how it went.
-void mapEnded(bool ok) {
-    s_mapOk = ok;
-    ++s_mapEnded;
 }
 
 // Messages for whoever asked: the console, or the log when it was the menu.
@@ -266,15 +268,17 @@ bool plainName(const char* name) {
     return true;
 }
 
-// The download itself, for the console and for the menu.
-bool fetchToCard(const char* url, const char* name, const char* expectedCrcHex, bool console) {
+// The download itself, for the console and for the files of the list. How it
+// ended is said the way the phone is told of a file (FileStatus): Done, or why not.
+proto::FileStatus fetchToCard(const char* url, const char* name, const uint32_t* expectedCrc, bool console) {
+    using proto::FileStatus;
     if (!plainName(name)) {
         say(console, true, "bad name: only letters, digits, dot and dash");
-        return false;
+        return FileStatus::BadName;
     }
     if (!net::wifiState().connected) {
         say(console, true, "Wi-Fi is not connected: the file comes that way");
-        return false;
+        return FileStatus::NoAnswer;
     }
     char file[80], part[88];
     path(file, sizeof file, name);
@@ -284,7 +288,7 @@ bool fetchToCard(const char* url, const char* name, const char* expectedCrcHex, 
     // when everything arrived and the checksum matches.
     if (!board::sdUse()) {
         say(console, true, "no card mounted");
-        return false;
+        return FileStatus::NoCard;
     }
     char dir[64];
     path(dir, sizeof dir, "");
@@ -295,7 +299,7 @@ bool fetchToCard(const char* url, const char* name, const char* expectedCrcHex, 
     board::sdDone();
     if (!opened) {
         say(console, true, "cannot write to the card (locked? full?)");
-        return false;
+        return FileStatus::WriteError;
     }
     FetchJob job;
     job.console = console;
@@ -310,43 +314,262 @@ bool fetchToCard(const char* url, const char* name, const char* expectedCrcHex, 
     } else {
         job.writeFailed = true;
     }
+    FileStatus result = FileStatus::Done;
     if (job.writeFailed) {
         say(console, true, "writing to the card failed after %u bytes (full, or ejected?)", unsigned(job.done));
-        ok = false;
+        result = FileStatus::WriteError;
     } else if (!ok) {
         say(console, true, "download stopped at %u of %u bytes", unsigned(job.done), unsigned(job.total));
+        result = FileStatus::NoAnswer;
+    } else if (expectedCrc && *expectedCrc != job.crc) {
+        say(console, true, "the file that came is not the one sent (checksum %08x, expected %08x)", unsigned(job.crc),
+            unsigned(*expectedCrc));
+        result = FileStatus::BadChecksum;
     }
-    if (ok && expectedCrcHex && expectedCrcHex[0]) {
-        const uint32_t expected = uint32_t(strtoul(expectedCrcHex, nullptr, 16));
-        if (expected != job.crc) {
-            say(console, true, "the file that came is not the one sent (checksum %08x, expected %08x)", unsigned(job.crc),
-                unsigned(expected));
-            ok = false;
-        }
-    }
-    if (!ok) {
+    if (result != FileStatus::Done) {
         if (board::sdUse()) {
             unlink(part);
             board::sdDone();
         }
-        return false;
+        return result;
     }
-    ok = cardSwapIn(part, file);
-    const uint32_t ms = nowMs() - t0;
-    if (ok) {
-        say(console, false, "%s: %u bytes in %u.%u s (%u KB/s)", name, unsigned(job.done), unsigned(ms / 1000),
-            unsigned(ms % 1000 / 100), unsigned(job.done / (ms ? ms : 1)));
-    } else {
+    if (!cardSwapIn(part, file)) {
         say(console, true, "cannot give the file its name");
+        return FileStatus::WriteError;
     }
-    return ok;
+    dataRemember(name, job.done, job.crc);
+    cardInfoChanged();  // the phone hears of the file with its checksum
+    const uint32_t ms = nowMs() - t0;
+    say(console, false, "%s: %u bytes in %u.%u s (%u KB/s)", name, unsigned(job.done), unsigned(ms / 1000),
+        unsigned(ms % 1000 / 100), unsigned(job.done / (ms ? ms : 1)));
+    return FileStatus::Done;
 }
 
-// The map from the menu: in a task of its own, the screen follows it.
-void mapTask(void*) {
-    mapEnded(fetchToCard(CONFIG_PR_MAP_URL, "basemap.prmap", CONFIG_PR_MAP_CRC32, false));
-    s_fetching = false;  // after: the screen goes from the progress straight to how it went
+// ---- the files of the project's list (pr/data_list.h) -------------------------
+//
+// The list says which files there are for the card and where; data.txt, on the
+// card, which ones the device put there. From the two: whether there is
+// something to download. The list is read when the card screen is opened; what
+// it said is kept, so that a change of the card (a file from the phone, a
+// format) is weighed again without asking the network.
+
+constexpr char kRecordsName[] = "data.txt";
+constexpr int kRecordsMax = 8;
+constexpr int kListEntriesMax = 16;
+constexpr size_t kFiles = size_t(pr::DataFile::Count);
+
+std::mutex s_dataMutex;  // the records, the list as last read, the file being downloaded
+pr::DataRecord s_records[kRecordsMax];
+int s_recordCount = 0;
+bool s_listKnown = false;        // the list was read since the start...
+bool s_listHas[kFiles] = {};     // ... and has this file, in the format this firmware reads...
+pr::DataEntry s_list[kFiles];    // ... here
+proto::FileStateMsg s_dataReport;  // the file of the list being downloaded, or the last one, for the phone
+bool s_dataReportValid = false;
+
+std::atomic<bool> s_dataBusy{false};  // the list is being read, or its files downloaded: one at a time
+std::atomic<uint8_t> s_news{uint8_t(pr::DataNews::Unknown)};
+std::atomic<uint32_t> s_newBytes{0};
+std::atomic<uint8_t> s_dataFile{0}, s_dataFileNo{0}, s_dataFileCount{0};
+std::atomic<uint8_t> s_dataEnded{0};  // downloads of the list's files that ended...
+std::atomic<bool> s_dataOk{false};    // ... and how the latest one went
+
+// With s_dataMutex held. The card is taken for the reading.
+void loadRecords() {
+    if (s_recordsLoaded) return;
+    s_recordCount = 0;
+    char file[80], text[512];
+    path(file, sizeof file, kRecordsName);
+    if (!board::sdUse()) return;  // no card: nothing known, and asked again when there is one
+    size_t len = 0;
+    if (FILE* f = fopen(file, "rb")) {
+        len = fread(text, 1, sizeof text, f);
+        fclose(f);
+    }
+    board::sdDone();
+    s_recordCount = pr::parseDataRecords(text, len, s_records, kRecordsMax);
+    s_recordsLoaded = true;
+}
+
+// With s_dataMutex held.
+void saveRecords() {
+    char file[80], text[512];
+    path(file, sizeof file, kRecordsName);
+    const size_t len = pr::formatDataRecords(s_records, s_recordCount, text, sizeof text);
+    if (!board::sdUse()) return;
+    if (len == 0) {
+        unlink(file);
+    } else if (FILE* f = fopen(file, "wb")) {
+        fwrite(text, 1, len, f);
+        fclose(f);
+    }
+    board::sdDone();
+}
+
+// The size of a file in the device's folder: -1 when it is not there, -2 when
+// there is no card to look at.
+int64_t sizeOnCard(const char* name) {
+    char file[80];
+    path(file, sizeof file, name);
+    if (!board::sdUse()) return -2;
+    struct stat info;
+    const int64_t size = stat(file, &info) == 0 ? int64_t(info.st_size) : -1;
+    board::sdDone();
+    return size;
+}
+
+// Which files of the list, as last read, the card lacks, and how much they
+// are. False when there is no card to look at.
+bool dataPlan(bool wanted[kFiles], uint32_t& bytes) {
+    std::lock_guard<std::mutex> lock(s_dataMutex);
+    loadRecords();
+    bytes = 0;
+    for (size_t i = 0; i < kFiles; ++i) {
+        wanted[i] = false;
+        if (!s_listHas[i]) continue;
+        const int64_t size = sizeOnCard(pr::dataFileInfo(pr::DataFile(i)).name);  // the entry's own name
+        if (size == -2) return false;
+        if (pr::dataIsCurrent(s_list[i], size, s_records, s_recordCount)) continue;
+        wanted[i] = true;
+        bytes += s_list[i].size;
+    }
+    return true;
+}
+
+void setNews(pr::DataNews news, uint32_t bytes = 0) {
+    s_newBytes = bytes;
+    s_news = uint8_t(news);
+}
+
+// The list, straight from the project's pages.
+struct ListText {
+    char text[pr::kDataListMaxBytes];
+    size_t len = 0;
+    pr::DataEntry entries[kListEntriesMax];
+};
+
+bool listSink(void* ctx, const uint8_t* data, size_t len) {
+    auto* list = static_cast<ListText*>(ctx);
+    if (list->len + len > sizeof list->text) return false;  // not the list: it is a few lines
+    memcpy(list->text + list->len, data, len);
+    list->len += len;
+    return true;
+}
+
+bool readList() {
+    if (!net::wifiState().connected) return false;
+    // Too large for the stack of a task, and needed for a moment: from the external RAM.
+    void* room = heap_caps_malloc(sizeof(ListText), MALLOC_CAP_SPIRAM);
+    if (!room) return false;
+    auto* list = new (room) ListText;
+    uint32_t total = 0;
+    int count = -1;
+    if (net::download(pr::kDataListUrl, listSink, list, total)) {
+        count = pr::parseDataList(list->text, list->len, list->entries, kListEntriesMax);
+    }
+    if (count >= 0) {
+        std::lock_guard<std::mutex> lock(s_dataMutex);
+        for (size_t i = 0; i < kFiles; ++i) {
+            const pr::DataFileInfo& info = pr::dataFileInfo(pr::DataFile(i));
+            const pr::DataEntry* e = pr::pickData(list->entries, count, info.name, info.format);
+            s_listHas[i] = e != nullptr;
+            if (e) s_list[i] = *e;
+        }
+        s_listKnown = true;
+    } else {
+        ESP_LOGW(TAG, "the list of files did not come (%u bytes)", unsigned(list->len));
+    }
+    list->~ListText();
+    heap_caps_free(room);
+    return count >= 0;
+}
+
+// What the phone is told of the file being downloaded (FileState, with no
+// window: it has nothing to send).
+void reportFile(const pr::DataEntry* entry, proto::FileStatus status) {
+    {
+        std::lock_guard<std::mutex> lock(s_dataMutex);
+        s_dataReport = proto::FileStateMsg();
+        if (entry) {
+            snprintf(s_dataReport.name, sizeof s_dataReport.name, "%s", entry->name);
+            s_dataReport.size = entry->size;
+        }
+        s_dataReport.status = status;
+        s_dataReportValid = true;
+    }
+    bleDataState();
+}
+
+// One file of the list onto the card.
+proto::FileStatus getFile(const pr::DataEntry& entry) {
+    // The one that is there stays until the new one is whole: room for both.
+    uint32_t freeMb = 0;
+    if (board::sdFreeMb(freeMb) && uint64_t(freeMb) * 1024 * 1024 < uint64_t(entry.size) + 1024 * 1024) {
+        ESP_LOGW(TAG, "%s: %u bytes, and %u MB free on the card", entry.name, unsigned(entry.size), unsigned(freeMb));
+        return proto::FileStatus::CardFull;
+    }
+    return fetchToCard(entry.url, entry.name, &entry.crc, false);
+}
+
+// Reads the list and says what is new; with `arg`, downloads it as well. In a
+// task of its own: the screens follow it (dataState).
+void dataTask(void* arg) {
+    const bool get = arg != nullptr;
+    bool ok = false;
+    if (!readList()) {
+        setNews(pr::DataNews::NoAnswer);
+        if (get) reportFile(nullptr, proto::FileStatus::NoAnswer);
+    } else {
+        bool wanted[kFiles];
+        uint32_t bytes = 0;
+        bool card = dataPlan(wanted, bytes);
+        if (card && get) {
+            int count = 0, no = 0;
+            for (bool w : wanted) count += w ? 1 : 0;
+            s_dataFileCount = uint8_t(count);
+            ok = true;
+            for (size_t i = 0; i < kFiles; ++i) {
+                if (!wanted[i]) continue;
+                pr::DataEntry entry;
+                {
+                    std::lock_guard<std::mutex> lock(s_dataMutex);
+                    entry = s_list[i];
+                }
+                s_fetchDone = 0;
+                s_fetchTotal = entry.size;  // known before the server says it
+                s_dataFile = uint8_t(i);
+                s_dataFileNo = uint8_t(++no);
+                reportFile(&entry, proto::FileStatus::Receiving);
+                const proto::FileStatus result = getFile(entry);
+                reportFile(&entry, result);
+                if (result != proto::FileStatus::Done) ok = false;  // the others may still come
+            }
+            if (count == 0) reportFile(nullptr, proto::FileStatus::Done);  // nothing was missing
+            card = dataPlan(wanted, bytes);
+        }
+        if (!card) {
+            setNews(pr::DataNews::Unknown);
+            if (get && !ok) reportFile(nullptr, proto::FileStatus::NoCard);
+        } else {
+            setNews(bytes ? pr::DataNews::New : pr::DataNews::UpToDate, bytes);
+        }
+    }
+    if (get) {
+        // The result first, then the count, then the end of the download: who
+        // sees it over also sees it counted, with its result (see dataState).
+        s_dataOk = ok;
+        ++s_dataEnded;
+        s_dataFileNo = 0;
+        s_dataFileCount = 0;
+        s_fetching = false;
+    }
+    s_dataBusy = false;
     vTaskDelete(nullptr);
+}
+
+bool dataClaim() {
+    bool idle = false;
+    return s_dataBusy.compare_exchange_strong(idle, true);
 }
 
 }  // namespace
@@ -356,43 +579,120 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
         printf("a download is already running\n");
         return false;
     }
-    const bool ok = fetchToCard(url, name, expectedCrcHex, true);
+    const bool check = expectedCrcHex && expectedCrcHex[0];
+    const uint32_t expected = check ? uint32_t(strtoul(expectedCrcHex, nullptr, 16)) : 0;
+    const bool ok = fetchToCard(url, name, check ? &expected : nullptr, true) == proto::FileStatus::Done;
     s_fetching = false;
     return ok;
 }
 
-bool mapDownloadStart() {
-    // (The menu offers it only when nothing is coming to the card: another
-    // download can be there only if the computer asked for it that same moment.)
-    if (!fetchClaim()) {
-        ESP_LOGW(TAG, "the map: another download is running");
-        mapEnded(false);
-        return false;
-    }
+bool dataCheckStart() {
+    if (s_fetching || !dataClaim()) return false;  // what is going on will say what is new when it ends
+    setNews(pr::DataNews::Checking);
     // TLS needs room: as much as the task that fetches the aircraft.
-    if (xTaskCreate(mapTask, "mapget", 8192, nullptr, 2, nullptr) != pdPASS) {
-        ESP_LOGW(TAG, "the map: no memory to download it");
-        mapEnded(false);
-        s_fetching = false;
+    if (xTaskCreate(dataTask, "datalist", 8192, nullptr, 2, nullptr) != pdPASS) {
+        ESP_LOGW(TAG, "the list of files: no memory to read it");
+        setNews(pr::DataNews::NoAnswer);
+        s_dataBusy = false;
         return false;
     }
     return true;
 }
 
-MapDownload mapDownloadState() {
+bool dataGetStart() {
+    // (The menu offers it only when nothing is coming to the card and the list
+    // has been read: something else can be going on only if the computer or the
+    // phone asked for it that same moment.)
+    const bool claimed = dataClaim();
+    if (!claimed || !fetchClaim()) {
+        ESP_LOGW(TAG, "the files of the list: another download is running");
+        if (claimed) s_dataBusy = false;
+        reportFile(nullptr, proto::FileStatus::Busy);
+        s_dataOk = false;
+        ++s_dataEnded;
+        return false;
+    }
+    if (xTaskCreate(dataTask, "dataget", 8192, reinterpret_cast<void*>(1), 2, nullptr) != pdPASS) {
+        ESP_LOGW(TAG, "the files of the list: no memory to download them");
+        reportFile(nullptr, proto::FileStatus::Busy);
+        s_dataOk = false;
+        ++s_dataEnded;
+        s_fetching = false;
+        s_dataBusy = false;
+        return false;
+    }
+    return true;
+}
+
+DataDownload dataState() {
     // Read in the reverse of the order they are written (the result, the count,
     // then the end of the download): one seen over is also seen counted, with
     // its result, and the screen never shows it neither going nor gone.
-    MapDownload d;
+    DataDownload d;
     d.active = s_fetching;
-    d.ended = s_mapEnded;
-    d.ok = s_mapOk;
+    d.ended = s_dataEnded;
+    d.ok = s_dataOk;
     d.done = s_fetchDone;
     d.total = s_fetchTotal;
+    d.file = pr::DataFile(s_dataFile.load());
+    d.fileNo = s_dataFileNo;
+    d.fileCount = s_dataFileCount;
+    d.news = pr::DataNews(s_news.load());
+    d.newBytes = s_newBytes;
     return d;
 }
 
-bool cardRemove(const char* name) {
+bool dataFileReport(proto::FileStateMsg& out) {
+    std::lock_guard<std::mutex> lock(s_dataMutex);
+    if (!s_dataReportValid) return false;
+    out = s_dataReport;
+    if (out.status == proto::FileStatus::Receiving) out.written = out.next = s_fetchDone;
+    else if (out.status == proto::FileStatus::Done) out.written = out.next = out.size;
+    return true;
+}
+
+void dataRemember(const char* name, uint32_t size, uint32_t crc) {
+    std::lock_guard<std::mutex> lock(s_dataMutex);
+    loadRecords();
+    if (!s_recordsLoaded) return;
+    s_recordCount = pr::rememberData(s_records, s_recordCount, kRecordsMax, name, size, crc);
+    saveRecords();
+}
+
+void dataCardChanged(proto::CardInfoMsg& info) {
+    // The files this firmware downloads, as the card has them: for the phone.
+    info.dataCount = 0;
+    if (info.state == proto::CardState::Ready) {
+        std::lock_guard<std::mutex> lock(s_dataMutex);
+        loadRecords();
+        for (size_t i = 0; i < kFiles && info.dataCount < proto::kCardDataMax; ++i) {
+            const pr::DataFileInfo& file = pr::dataFileInfo(pr::DataFile(i));
+            proto::CardData& d = info.data[info.dataCount++];
+            snprintf(d.name, sizeof d.name, "%s", file.name);
+            d.format = file.format;
+            const int64_t size = sizeOnCard(file.name);
+            d.size = size > 0 ? uint32_t(size) : 0;
+            d.crcKnown = d.size && pr::recordedCrc(s_records, s_recordCount, file.name, d.size, d.crc);
+        }
+    }
+    // And what the list said is weighed again, unless that is being done right now.
+    if (!dataClaim()) return;
+    bool known;
+    {
+        std::lock_guard<std::mutex> lock(s_dataMutex);
+        known = s_listKnown;
+    }
+    bool wanted[kFiles];
+    uint32_t bytes = 0;
+    if (info.state != proto::CardState::Ready || !dataPlan(wanted, bytes)) {
+        setNews(pr::DataNews::Unknown);
+    } else if (known) {
+        setNews(bytes ? pr::DataNews::New : pr::DataNews::UpToDate, bytes);
+    }
+    s_dataBusy = false;
+}
+
+static bool removeFile(const char* name) {
     if (!plainName(name)) return false;
     char file[80];
     path(file, sizeof file, name);
@@ -404,6 +704,19 @@ bool cardRemove(const char* name) {
     board::sdDone();
     askCard(CardRequest::Look);
     return ok;
+}
+
+bool cardRemove(const char* name) {
+    if (!removeFile(name)) return false;
+    // What was written down of it goes with it: another file by that name may come.
+    std::lock_guard<std::mutex> lock(s_dataMutex);
+    loadRecords();
+    const int kept = pr::forgetData(s_records, s_recordCount, name);
+    if (s_recordsLoaded && kept != s_recordCount) {
+        s_recordCount = kept;
+        saveRecords();
+    }
+    return true;
 }
 
 void cardList() {

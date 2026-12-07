@@ -32,6 +32,8 @@ import androidx.lifecycle.lifecycleScope
 import app.pocketradar.MainActivity
 import app.pocketradar.R
 import app.pocketradar.ble.CardAction
+import app.pocketradar.ble.CardInfo
+import app.pocketradar.ble.CardState
 import app.pocketradar.ble.ConfigWriter
 import app.pocketradar.ble.DeviceMessage
 import app.pocketradar.ble.FileSender
@@ -50,6 +52,8 @@ import app.pocketradar.ble.nearestAircraft
 import app.pocketradar.data.AdsbApi
 import app.pocketradar.data.CardAsset
 import app.pocketradar.data.CardFiles
+import app.pocketradar.data.DataEntry
+import app.pocketradar.data.DataList
 import app.pocketradar.data.PosixTimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,8 +61,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.ZoneId
 import java.util.TimeZone
 
@@ -81,6 +87,12 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     private var lastSentLocation: Location? = null
     // The file going to the card (see the "card files" section).
     private var sender: FileSender? = null
+    private var fetchJob: Job? = null                 // a file of the project's list being downloaded, to be sent
+    private val fetchQueue = ArrayDeque<DataEntry>()  // the ones to bring after it
+    private var listJob: Job? = null
+    private var listReadAtMs = 0L
+    private var deviceRateFromMs = 0L                 // for the speed of a file the device downloads by itself
+    private var deviceRateFromBytes = 0L
     private var fileWatch: Job? = null
     private var lastFileNewsMs = 0L      // when the device last said something about the file
     private var rateFromMs = 0L          // the speed is measured from here...
@@ -118,6 +130,8 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             for (command in Radar.cardCommands) {
                 when (command) {
                     is CardCommand.Send -> startFile(command.asset)
+                    is CardCommand.Fetch -> startFetch(command.entries)
+                    CardCommand.CheckList -> readDataList(force = true)
                     CardCommand.Stop -> stopFile()
                 }
             }
@@ -221,6 +235,9 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             }
             greeted = false
             view = null
+            // A file the device was downloading by itself goes on without us: at the
+            // next connection its card says how it went.
+            Radar.update { if (it.cardTransfer?.stage == CardStage.DEVICE) it.copy(cardTransfer = null) else it }
             updateTrafficRequest()
             stopLocationUpdates()
         }
@@ -320,7 +337,10 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
                 link.send(encodeRoute(route ?: RouteInfo(message.callsign, found = false)))
             }
             is DeviceMessage.File -> onFileState(message.state)
-            is DeviceMessage.Card -> Radar.update { it.copy(card = message.info) }
+            is DeviceMessage.Card -> {
+                Radar.update { it.copy(card = message.info) }
+                if (message.info.state == CardState.READY && message.info.data.isNotEmpty()) readDataList(force = false)
+            }
         }
     }
 
@@ -376,17 +396,115 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     // it is announced again and goes on from where the device got.
 
     private suspend fun startFile(asset: CardAsset) {
-        if (sender != null) return  // one at a time: the screen offers no second meanwhile
+        if (sender != null || fetchJob?.isActive == true) return  // one at a time: the screen offers no second meanwhile
         val bytes = withContext(Dispatchers.IO) { CardFiles.read(this@GatewayService, asset) }
         if (bytes == null) {
             Log.w(TAG, "${asset.fileName} is not in this build of the app")
             return
         }
-        val file = withContext(Dispatchers.Default) { FileSender(asset.fileName, bytes) }  // the checksum takes a moment
+        sendBytes(asset.fileName, bytes)
+    }
+
+    private suspend fun sendBytes(name: String, bytes: ByteArray) {
+        val file = withContext(Dispatchers.Default) { FileSender(name, bytes) }  // the checksum takes a moment
         sender = file
-        Radar.update { it.copy(cardTransfer = CardTransfer(asset, file.size)) }
+        Radar.update { it.copy(cardTransfer = CardTransfer(name, file.size)) }
         announceFile()
         fileWatch = lifecycleScope.launch { watchFile(file) }
+    }
+
+    // The files that are not inside the app (the detailed map): the project's list
+    // says which there are, and the phone brings them when the device has no Wi-Fi
+    // of its own to do it with. See protocol/ble-protocol.md, "Files the device downloads".
+
+    /** Reads the project's list; without [force], only if the one in hand is not fresh. */
+    private fun readDataList(force: Boolean) {
+        if (listJob?.isActive == true) return
+        val fresh = Radar.state.value.dataList != null && SystemClock.elapsedRealtime() - listReadAtMs < LIST_FRESH_MS
+        if (fresh && !force) return
+        listJob = lifecycleScope.launch {
+            val list = withContext(Dispatchers.IO) { DataList.fetch() }
+            if (list != null) listReadAtMs = SystemClock.elapsedRealtime()
+            // A list that did not come leaves the one before: what it said still holds.
+            Radar.update { it.copy(dataList = list ?: it.dataList, dataListFailed = list == null) }
+        }
+    }
+
+    private fun startFetch(entries: List<DataEntry>) {
+        if (sender != null || fetchJob?.isActive == true) return
+        fetchQueue.clear()
+        fetchQueue.addAll(entries)
+        fetchNext()
+    }
+
+    /** Downloads the next file waiting, into the app's cache, then sends it to the card. */
+    private fun fetchNext() {
+        val entry = fetchQueue.removeFirstOrNull() ?: return
+        Radar.update { it.copy(cardTransfer = CardTransfer(entry.name, entry.size, stage = CardStage.DOWNLOADING)) }
+        refreshNotification()
+        fetchJob = lifecycleScope.launch {
+            val target = File(cacheDir, entry.name)
+            var shownMs = 0L
+            val whole = withContext(Dispatchers.IO) {
+                DataList.download(entry, target) { done ->
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - shownMs >= PROGRESS_SHOWN_MS) {
+                        shownMs = now
+                        cardWakeLock?.acquire(CARD_WAKE_LOCK_MS)  // a screen in a pocket must not stop it halfway
+                        Radar.update { state ->
+                            val transfer = state.cardTransfer?.takeIf { it.stage == CardStage.DOWNLOADING && it.running }
+                            if (transfer == null) state else state.copy(cardTransfer = transfer.copy(written = done))
+                        }
+                    }
+                    isActive  // stopped from the screen: no more of it
+                }
+            }
+            val bytes = if (whole) withContext(Dispatchers.IO) { runCatching { target.readBytes() }.getOrNull() } else null
+            if (bytes == null) {
+                fetchQueue.clear()
+                cardWakeLock?.let { if (it.isHeld) it.release() }
+                Log.i(TAG, "${entry.name}: the download did not complete")
+                Radar.update { it.copy(cardTransfer = it.cardTransfer?.copy(result = FileStatus.NO_ANSWER)) }
+                refreshNotification()
+                return@launch
+            }
+            sendBytes(entry.name, bytes)
+        }
+    }
+
+    /** A file the device downloads by itself (asked from here, or from its own menu): how far it is. */
+    private fun onDeviceDownload(state: FileState) {
+        val now = SystemClock.elapsedRealtime()
+        Radar.update {
+            val current = it.cardTransfer
+            // A file of the phone's own on its way is not this one.
+            if (current != null && current.running && current.stage != CardStage.DEVICE) return@update it
+            val asked = current != null && current.running
+            when {
+                // No file: there was nothing to download, or it could not even start.
+                state.name.isEmpty() -> when {
+                    !asked -> it
+                    state.status == FileStatus.DONE -> it.copy(cardTransfer = null)
+                    else -> it.copy(cardTransfer = current?.copy(result = state.status))
+                }
+                state.status.final -> it.copy(
+                    cardTransfer = CardTransfer(state.name, state.size, state.written, result = state.status, stage = CardStage.DEVICE),
+                )
+                else -> {
+                    val same = current?.name == state.name && asked && state.written >= deviceRateFromBytes && deviceRateFromMs != 0L
+                    if (!same) {
+                        deviceRateFromMs = now
+                        deviceRateFromBytes = state.written
+                    }
+                    val elapsed = now - deviceRateFromMs
+                    val rate = if (same && elapsed >= RATE_AFTER_MS) (state.written - deviceRateFromBytes) * 1000 / elapsed
+                    else current?.bytesPerSec?.takeIf { same } ?: 0
+                    it.copy(cardTransfer = CardTransfer(state.name, state.size, state.written, rate, stage = CardStage.DEVICE))
+                }
+            }
+        }
+        if (state.status.final) deviceRateFromMs = 0
+        refreshNotification()
     }
 
     /** Announces the file going to the card, if there is one: the device answers with where it is. */
@@ -401,6 +519,10 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     }
 
     private fun onFileState(state: FileState) {
+        if (state.byDevice) {
+            onDeviceDownload(state)
+            return
+        }
         val file = sender ?: return
         when (file.onState(state)) {
             FileSender.Reaction.NOT_MINE -> return
@@ -454,6 +576,14 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     }
 
     private fun stopFile() {
+        if (fetchJob?.isActive == true) {  // still coming from the internet: nothing has reached the device
+            fetchJob?.cancel()
+            fetchQueue.clear()
+            cardWakeLock?.let { if (it.isHeld) it.release() }
+            Radar.update { it.copy(cardTransfer = it.cardTransfer?.copy(result = FileStatus.CANCELLED)) }
+            refreshNotification()
+            return
+        }
         if (sender == null) return
         // Not connected: the device throws the half file away when another one comes, or at its next start.
         link.send(encodeCardAsk(CardAction.CANCEL))
@@ -469,6 +599,13 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         Log.i(TAG, "${file.name}: $result")
         Radar.update { it.copy(cardTransfer = it.cardTransfer?.copy(written = file.written, result = result)) }
         refreshNotification()
+        // A file downloaded for the card has done its job; the next one waiting, if any, follows it.
+        if (result == FileStatus.DONE) {
+            File(cacheDir, file.name).delete()
+            fetchNext()
+        } else {
+            fetchQueue.clear()
+        }
     }
 
     // --------------------------------------------------------- location ----
@@ -563,7 +700,13 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
             .addAction(0, getString(R.string.notification_stop), stop)
         if (transfer != null) {
             val percent = (transfer.written * 100 / transfer.size.coerceAtLeast(1)).toInt()
-            builder.setContentText(getString(R.string.notification_card, getString(transfer.asset.label), percent))
+            val what = CardAsset.of(transfer.name)?.let { getString(it.label) } ?: transfer.name
+            val line = when (transfer.stage) {
+                CardStage.DOWNLOADING -> R.string.card_downloading
+                CardStage.COPYING -> R.string.notification_card
+                CardStage.DEVICE -> R.string.card_device_downloading
+            }
+            builder.setContentText(getString(line, what, percent))
                 .setProgress(100, percent, false)
         }
         return builder.build()
@@ -591,6 +734,8 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         private const val FILE_STALL_MS = 5000L
         private const val RATE_AFTER_MS = 2000L
         private const val PROGRESS_EVERY_MS = 1000L
+        private const val PROGRESS_SHOWN_MS = 250L          // a download from the internet: how often the screen hears of it
+        private const val LIST_FRESH_MS = 10 * 60 * 1000L   // the project's list of files is not read again sooner
         // Renewed at every answer from the device: lapses by itself if the file stops moving.
         private const val CARD_WAKE_LOCK_MS = 60 * 1000L
 

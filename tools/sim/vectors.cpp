@@ -113,6 +113,9 @@ std::string build() {
     ask.action = proto::CardAction::Format;
     o << "  \"cardAskFormat\": {\"action\": 3, \"name\": \"\", \"bytes\": \""
       << hex(buf, proto::encodeCardAsk(ask, buf)) << "\"},\n";
+    ask.action = proto::CardAction::Download;
+    o << "  \"cardAskDownload\": {\"action\": 7, \"name\": \"\", \"bytes\": \""
+      << hex(buf, proto::encodeCardAsk(ask, buf)) << "\"},\n";
 
     proto::FileStateMsg fileState;
     std::strcpy(fileState.name, "firmware.bin");
@@ -125,6 +128,20 @@ std::string build() {
          "\"window\": 65536, \"status\": 1, \"bytes\": \""
       << hex(buf, proto::encodeFileState(fileState, buf)) << "\"},\n";
 
+    // A file the device downloads by itself: nothing for the phone to send.
+    fileState = proto::FileStateMsg();
+    std::strcpy(fileState.name, "basemap.prmap");
+    fileState.size = 22269652;
+    fileState.next = fileState.written = 9000000;
+    o << "  \"fileStateDownload\": {\"name\": \"basemap.prmap\", \"size\": 22269652, \"next\": 9000000, "
+         "\"written\": 9000000, \"window\": 0, \"status\": 0, \"bytes\": \""
+      << hex(buf, proto::encodeFileState(fileState, buf)) << "\"},\n";
+    fileState.next = fileState.written = 0;
+    fileState.status = proto::FileStatus::NoAnswer;
+    o << "  \"fileStateNoAnswer\": {\"name\": \"basemap.prmap\", \"size\": 22269652, \"next\": 0, "
+         "\"written\": 0, \"window\": 0, \"status\": 11, \"bytes\": \""
+      << hex(buf, proto::encodeFileState(fileState, buf)) << "\"},\n";
+
     proto::CardInfoMsg card;
     card.state = proto::CardState::Ready;
     card.sizeMb = 3780;
@@ -135,15 +152,22 @@ std::string build() {
     card.files[0].size = 21659900;
     std::strcpy(card.files[1].name, "log.txt");
     card.files[1].size = 109000;
+    card.dataCount = 1;
+    std::strcpy(card.data[0].name, "basemap.prmap");
+    card.data[0].format = 2;
+    card.data[0].size = 21659900;
+    card.data[0].crc = 0xaa76d01e;
+    card.data[0].crcKnown = true;
     o << "  \"cardInfo\": {\"state\": 2, \"sizeMb\": 3780, \"freeMb\": 3749, \"firmware\": \"0.9.1\", "
          "\"files\": [{\"name\": \"basemap.prmap\", \"size\": 21659900}, {\"name\": \"log.txt\", \"size\": 109000}], "
-         "\"bytes\": \""
+         "\"data\": [{\"name\": \"basemap.prmap\", \"format\": 2, \"size\": 21659900, \"crc\": 2859913246, "
+         "\"crcKnown\": true}], \"bytes\": \""
       << hex(buf, proto::encodeCardInfo(card, buf)) << "\"},\n";
     card = proto::CardInfoMsg();
     card.state = proto::CardState::Unreadable;
     card.sizeMb = 61000;
     o << "  \"cardInfoUnreadable\": {\"state\": 1, \"sizeMb\": 61000, \"freeMb\": null, \"firmware\": \"\", "
-         "\"files\": [], \"bytes\": \""
+         "\"files\": [], \"data\": [], \"bytes\": \""
       << hex(buf, proto::encodeCardInfo(card, buf)) << "\"},\n";
 
     Aircraft a;

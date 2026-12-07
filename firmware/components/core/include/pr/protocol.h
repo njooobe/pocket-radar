@@ -168,6 +168,9 @@ enum class CardAction : uint8_t {
     Eject = 4,    // stop using the card, so that it can be taken out
     Mount = 5,    // look for a card again (after putting one in)
     Install = 6,  // install the firmware waiting on the card (the device restarts)
+    // Download onto the card, over the device's own Wi-Fi, what the project's
+    // list of files has new (pr/data_list.h). FileState follows each file.
+    Download = 7,
 };
 struct CardAskMsg {
     CardAction action = CardAction::Info;
@@ -189,13 +192,16 @@ enum class FileStatus : uint8_t {
     Cancelled = 8,
     Busy = 9,         // the card is in use: a firmware being installed, a format
     Unknown = 10,     // no file is being received (pieces came without FileBegin)
+    NoAnswer = 11,    // a file the device downloads by itself: the list, or the file, did not come
 };
 struct FileStateMsg {
     char name[kFileNameField + 1] = {};
     uint32_t size = 0;
     uint32_t next = 0;     // the next byte the device expects
     uint32_t written = 0;  // bytes already on the card
-    uint32_t window = 0;   // how far beyond `written` the phone may send
+    // How far beyond `written` the phone may send. 0: nothing, the device is
+    // downloading this file by itself (CardAction::Download, or its own menu).
+    uint32_t window = 0;
     FileStatus status = FileStatus::Receiving;
 };
 constexpr size_t kFileStateSize = 1 + kFileNameField + 4 * 4 + 1;
@@ -214,6 +220,17 @@ struct CardFile {
     char name[kFileNameField + 1] = {};
     uint32_t size = 0;
 };
+// One of the files this firmware takes from the project's list (pr/data_list.h),
+// and the one the card has: enough for the phone to tell, with the list, whether
+// there is a newer one to bring, and in which format.
+constexpr int kCardDataMax = 6;
+struct CardData {
+    char name[kFileNameField + 1] = {};
+    uint16_t format = 0;    // the format of it this firmware reads
+    uint32_t size = 0;      // of the file on the card, 0 when there is none
+    uint32_t crc = 0;       // its CRC-32...
+    bool crcKnown = false;  // ... when the device knows it: it put the file there itself
+};
 struct CardInfoMsg {
     CardState state = CardState::None;
     uint32_t sizeMb = 0;
@@ -221,10 +238,14 @@ struct CardInfoMsg {
     char firmware[kFileNameField + 1] = {};  // version of the firmware waiting on the card, "" none
     uint8_t fileCount = 0;                   // files in the device's folder (the first kCardFilesMax)
     CardFile files[kCardFilesMax];
+    uint8_t dataCount = 0;                   // after the files: the ones this firmware downloads
+    CardData data[kCardDataMax];
 };
 constexpr size_t kCardInfoBase = 1 + 1 + 4 + 4 + kFileNameField + 1;
 constexpr size_t kCardFileSize = kFileNameField + 4;
-size_t encodeCardInfo(const CardInfoMsg& c, uint8_t* out);  // at most kCardInfoBase + kCardFilesMax * kCardFileSize
+constexpr size_t kCardDataSize = kFileNameField + 2 + 4 + 4 + 1;
+constexpr size_t kCardInfoMax = kCardInfoBase + kCardFilesMax * kCardFileSize + 1 + kCardDataMax * kCardDataSize;
+size_t encodeCardInfo(const CardInfoMsg& c, uint8_t* out);  // at most kCardInfoMax
 bool decodeCardInfo(const uint8_t* msg, size_t len, CardInfoMsg& c);
 
 }  // namespace proto

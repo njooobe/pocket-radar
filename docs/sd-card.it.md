@@ -22,14 +22,16 @@ dispositivo e dal computer.
 Con il dispositivo collegato, la sezione **Scheda SD** dice quanto è grande la
 scheda, quanto spazio resta e quali file ci sono, e permette di:
 
-- **copiare la mappa dettagliata** e **il firmware** che l'app porta con sé:
-  con una scheda nuova o appena formattata si rimette tutto com'era senza
-  computer. La mappa da 22 MB passa via Bluetooth in 7-8 minuti, il firmware
-  in mezzo minuto; intanto il dispositivo continua a mostrare gli aerei, la
-  notifica dell'app segna a che punto è e una riga sotto la barra in alto del
-  display fa lo stesso. Quando il dispositivo ha il Wi-Fi, la sezione indica la
-  via più veloce per la mappa: *Scarica mappa* nel menu del dispositivo (più
-  sotto), un minuto e mezzo;
+- **scaricare la mappa dettagliata** sulla scheda. La mappa non sta dentro
+  l'app: è tra le release del progetto, e la sezione avvisa quando la scheda
+  non ce l'ha o ne ha una più vecchia (*Novità: la mappa dettagliata*). Un
+  solo pulsante, *Scarica sulla scheda*, la porta per la via più veloce che
+  c'è: un dispositivo con il Wi-Fi la scarica da solo in circa un minuto e
+  mezzo; altrimenti il telefono la scarica e la manda via Bluetooth, 7-8
+  minuti per i suoi 22 MB. In entrambi i casi la sezione e la notifica
+  dell'app segnano a che punto è, e così la schermata Scheda SD del
+  dispositivo; intanto il dispositivo continua a mostrare gli aerei;
+- **copiare il firmware** che l'app porta con sé, in mezzo minuto;
 - **installare** il firmware che aspetta sulla scheda (il dispositivo si
   riavvia, con le stesse impostazioni);
 - **eliminare** un file, **smontare** la scheda prima di toglierla e
@@ -43,10 +45,12 @@ un momento), alla volta dopo il file riparte da dove era arrivato; se nel
 frattempo il dispositivo si è riavviato, ricomincia da capo. Le regole sono in
 [protocol/ble-protocol.it.md](../protocol/ble-protocol.it.md), «File per la scheda».
 
-L'app porta la mappa e il firmware solo se c'erano quando è stata costruita
-(`out/basemap-card.prmap`, vedi sotto, e `firmware/build/pocket_radar.bin`);
-altrimenti la sezione mostra la scheda e basta. Il firmware viene proposto solo
-se è di una versione diversa da quella del dispositivo.
+L'app porta il firmware solo se c'era quando è stata costruita
+(`firmware/build/pocket_radar.bin`), e lo propone solo se è di una versione
+diversa da quella del dispositivo. Quale mappa scaricare lo impara da un breve
+elenco che il progetto pubblica ([più sotto](#lelenco-dei-file)); senza
+internet sul telefono la sezione dice che non ha potuto controllare, e nulla
+di più cambia.
 
 ## Dal menu del dispositivo
 
@@ -60,13 +64,17 @@ le azioni, scelte con ◀ ▶ e fatte con OK:
 - **Formatta**: il primo OK chiede *Cancella tutto?*, il secondo (entro cinque
   secondi) cancella la scheda e la rifà FAT32. Serve anche per una scheda
   che il dispositivo non legge: quelle oltre 32 GB escono di fabbrica in exFAT.
-- **Scarica mappa**, con il Wi-Fi: il dispositivo scarica sulla scheda la mappa
-  dettagliata (più sotto), in circa novanta secondi, e comincia a usarla. Una
-  riga mostra a che punto è, poi come è finita (*Mappa aggiornata* o
-  *Download fallito*), finché non si lascia la schermata. Intanto il
-  dispositivo si può usare: una nota avvisa della fine ovunque ci si trovi. Se
-  il file non arriva intero, o il suo codice di controllo non corrisponde,
-  resta la mappa che c'era sulla scheda.
+Con il Wi-Fi la schermata ha una riga in più, **Dati**. Quando la schermata si
+apre il dispositivo legge l'elenco dei file del progetto e dice *Aggiornati*,
+oppure *Nuovi* con quanto c'è da scaricare (*Nessuna risposta* quando l'elenco
+non è arrivato). Poi:
+
+- **Scarica dati**, presente solo quando c'è qualcosa di nuovo: il dispositivo
+  lo scarica sulla scheda, i 22 MB della mappa dettagliata in circa novanta
+  secondi, e comincia a usarlo. La riga mostra a che punto è; intanto il
+  dispositivo si può usare, e una nota avvisa della fine ovunque ci si trovi
+  (*Dati aggiornati* o *Download fallito*). Se un file non arriva intero, o il
+  suo codice di controllo non corrisponde, resta quello che c'era sulla scheda.
 
 Alla voce *Info* si legge se la scheda è vista e quale mappa è in uso.
 
@@ -77,24 +85,52 @@ aeroporti con voli di linea. Quella per la scheda (22 MB) aggiunge, dalla vista
 da 75 km in giù, **strade principali, ferrovie, 227 000 centri abitati e 6 300
 campi di volo minori**.
 
-Una copia pronta è allegata alle release del progetto, come
-[la mappa del 6 dicembre 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). Il dispositivo la
-scarica da solo con il suo Wi-Fi, in circa novanta secondi: dal suo menu
-(*Scarica mappa*, qui sopra; indirizzo e codice di controllo sono in
-menuconfig, *Pocket Radar: application*) o dal computer:
+Una copia pronta è allegata alle
+[release](https://github.com/njooobe/pocket-radar/releases) del progetto. Il
+dispositivo la prende da lì da solo con il suo Wi-Fi (*Scarica dati*, qui
+sopra), e l'app la porta quando il dispositivo non ce l'ha (*Scarica sulla
+scheda*). A mano: si scarica `basemap.prmap` dall'ultima release della mappa e
+lo si copia nella cartella `pocket-radar/` della scheda, con un lettore di
+schede o con `sd put` (più sotto); oppure si fa scaricare al dispositivo un
+indirizzo qualsiasi, dal computer:
 
 ```sh
-tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-06/basemap.prmap basemap.prmap aa76d01e
+tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07/basemap.prmap basemap.prmap f7976dcb
 ```
 
 L'ultima parola è il codice di controllo del file: se quello che arriva non
-corrisponde, resta la mappa di prima. Altrimenti si scarica `basemap.prmap` da
-quella pagina e lo si copia nella cartella `pocket-radar/` della scheda, con un
-lettore di schede o con `sd put` (più sotto). Per costruirla da sé:
+corrisponde, resta la mappa di prima. Per costruire la mappa da sé:
 
 ```sh
-uv run tools/basemap/build_basemap.py --card     # crea out/basemap-card.prmap
+uv run tools/basemap/build_basemap.py --card     # produce out/basemap-card.prmap
 ```
+
+### L'elenco dei file
+
+Né il firmware né l'app hanno l'indirizzo della mappa scritto dentro. Tutti e
+due leggono [`data/files.txt`](../data/files.txt) dal ramo principale del
+repository: una riga per ogni file, con il nome che ha sulla scheda, la
+versione del suo formato, la dimensione, il CRC-32 e dove si trova. Una mappa
+nuova è una release nuova e una riga nuova: niente firmware nuovo, niente app
+nuova. Un file può esserci in più formati, e ogni firmware prende quello che
+legge.
+
+Il dispositivo annota dimensione e codice di controllo di ogni file che riceve
+intero in `pocket-radar/data.txt`, ed è così che distingue il file dell'elenco
+da uno più vecchio. Una mappa copiata con un lettore di schede si riconosce
+dalla sola dimensione.
+
+Per pubblicare una mappa nuova: la si costruisce, si allega
+`out/basemap-card.prmap` a una release nuova con il nome `basemap.prmap`, poi
+si scrive l'elenco e lo si manda:
+
+```sh
+tools/dev/data_list.py --tag map-2026-12-07     # scrive data/files.txt per quella release
+tools/dev/data_list.py --check                  # ogni riga ben formata
+```
+
+L'elenco va per ultimo: dispositivi e telefoni cominciano a chiedere il file
+appena lo leggono.
 
 I nomi dei centri abitati vengono da [GeoNames](https://www.geonames.org/)
 (licenza CC BY 4.0); il resto da Natural Earth e OurAirports, come la mappa

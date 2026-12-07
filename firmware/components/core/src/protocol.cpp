@@ -366,6 +366,16 @@ size_t encodeCardInfo(const CardInfoMsg& c, uint8_t* out) {
         putText(p, c.files[i].name, kFileNameField);
         put32(p + kFileNameField, c.files[i].size);
     }
+    const int data = std::min<int>(c.dataCount, kCardDataMax);
+    *p++ = uint8_t(data);
+    for (int i = 0; i < data; ++i, p += kCardDataSize) {
+        const CardData& d = c.data[i];
+        putText(p, d.name, kFileNameField);
+        put16(p + kFileNameField, d.format);
+        put32(p + kFileNameField + 2, d.size);
+        put32(p + kFileNameField + 6, d.crc);
+        p[kFileNameField + 10] = d.crcKnown ? 1 : 0;
+    }
     return size_t(p - out);
 }
 
@@ -382,6 +392,21 @@ bool decodeCardInfo(const uint8_t* msg, size_t len, CardInfoMsg& c) {
     for (int i = 0; i < c.fileCount; ++i, p += kCardFileSize) {
         getText(p, c.files[i].name, kFileNameField);
         c.files[i].size = get32(p + kFileNameField);
+    }
+    // What follows the files the message announced (an older firmware: nothing).
+    const size_t at = kCardInfoBase + size_t(msg[26]) * kCardFileSize;
+    if (len > at) {
+        const size_t dataFit = (len - at - 1) / kCardDataSize;
+        c.dataCount = uint8_t(std::min<size_t>({msg[at], size_t(kCardDataMax), dataFit}));
+        p = msg + at + 1;
+        for (int i = 0; i < c.dataCount; ++i, p += kCardDataSize) {
+            CardData& d = c.data[i];
+            getText(p, d.name, kFileNameField);
+            d.format = get16(p + kFileNameField);
+            d.size = get32(p + kFileNameField + 2);
+            d.crc = get32(p + kFileNameField + 6);
+            d.crcKnown = (p[kFileNameField + 10] & 1) != 0;
+        }
     }
     return true;
 }

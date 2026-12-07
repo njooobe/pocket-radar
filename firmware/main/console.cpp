@@ -48,6 +48,7 @@ const char kHelp[] =
     "  power [raw|test seconds]    how much the processor sleeps, and the estimated draw; a sleep test\n"
     "  sd [ls|log [lines]|free|mount|eject]  the SD card: state, files, log, free space\n"
     "  sd fetch <url> <name> [crc32]  downloads a file into the card's folder (see radarctl.py sd put)\n"
+    "  sd check | get              the files of the project's list: reads it, or downloads what is new\n"
     "  sd rm <name>                removes a file from the card's folder\n"
     "  sd format yes               erases the whole card and formats it FAT32\n"
     "  buttons [seconds]           checks the key wires: state of the lines, and the presses seen\n"
@@ -150,13 +151,19 @@ void printCard(bool onCard, bool mapOk) {
                unsigned(t.size ? uint64_t(t.written) * 100 / t.size : 100), unsigned(t.written / 1024),
                unsigned(t.size / 1024), unsigned(t.bytesPerSec / 1024), t.quiet ? " (stalled: the phone sends nothing)" : "");
     }
-    const MapDownload d = mapDownloadState();
+    const DataDownload d = dataState();
     if (d.active) {
-        printf("from Wi-Fi    %u%%, %u KB of %u\n", unsigned(d.total ? uint64_t(d.done) * 100 / d.total : 0),
+        printf("from Wi-Fi    %u%%, %u KB of %u", unsigned(d.total ? uint64_t(d.done) * 100 / d.total : 0),
                unsigned(d.done / 1024), unsigned(d.total / 1024));
+        if (d.fileCount) printf(" (%s, %u of %u)", pr::dataFileInfo(d.file).name, unsigned(d.fileNo), unsigned(d.fileCount));
+        printf("\n");
     } else if (d.ended) {
-        printf("from Wi-Fi    the map asked from the menu: %s\n", d.ok ? "downloaded, in use" : "failed (see the warnings)");
+        printf("from Wi-Fi    the files of the list: %s\n", d.ok ? "downloaded" : "failed (see the warnings)");
     }
+    static const char* const kNews[] = {"not read", "being read", "nothing new", "new files", "did not come"};
+    printf("data list     %s", kNews[size_t(d.news) < 5 ? size_t(d.news) : 0]);
+    if (d.news == pr::DataNews::New) printf(": %u KB to download", unsigned((d.newBytes + 1023) / 1024));
+    printf("\n");
 }
 
 void printCard() {
@@ -400,6 +407,10 @@ void cmdCard(int argc, char** argv) {
         cardPrintLog(argc >= 3 ? atoi(argv[2]) : 40);
     } else if (!strcmp(sub, "fetch") && argc >= 4) {
         printf("%s\n", cardFetch(argv[2], argv[3], argc >= 5 ? argv[4] : "") ? "ok" : "failed");
+    } else if (!strcmp(sub, "check") || !strcmp(sub, "get")) {
+        // The files of the project's list, as from the menu: "sd" then says how it goes.
+        const bool started = sub[0] == 'c' ? dataCheckStart() : dataGetStart();
+        printf("%s\n", started ? "started" : "busy: something else is going on");
     } else if (!strcmp(sub, "rm") && argc >= 3) {
         printf("%s\n", cardRemove(argv[2]) ? "ok" : "not there, or it cannot be removed");
     } else if (!strcmp(sub, "free")) {

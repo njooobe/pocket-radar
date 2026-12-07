@@ -249,7 +249,7 @@ struct Scene {
     const char* keys;
     int zoom;
     const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency",
-                       // "incoming", "download", "failed", "tails", "radar"
+                       // "incoming", "new", "uptodate", "download", "noanswer", "tails", "radar"
 };
 const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
@@ -260,10 +260,11 @@ const Scene kScenes[] = {
     {"menu-down", "HRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
     {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
     {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
-    {"card", "HRRRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRRRORO", 2, ""},
+    {"card", "HRRRRRRRRRRRRRO", 2, "uptodate"}, {"card-format", "HRRRRRRRRRRRRRORO", 2, "uptodate"},
     {"card-incoming", "HRRRRRRRRRRRRRO", 2, "incoming"},
+    {"card-new", "HRRRRRRRRRRRRRO", 2, "new"},
     {"card-download", "HRRRRRRRRRRRRRO", 2, "download"},
-    {"card-failed", "HRRRRRRRRRRRRRO", 2, "failed"},
+    {"card-noanswer", "HRRRRRRRRRRRRRO", 2, "noanswer"},
     {"move", "BROOR", 2, ""},     {"menu-moved", "BOBH", 2, ""},
     {"trails-all", "", 3, "tails"}, {"trails-radar", "", 3, "radar"}, {"trail", "O", 3, ""},
 };
@@ -299,14 +300,18 @@ Frame sceneFrame(const Options& o, const Scene& scene) {
     if (mode == "stale") w.status.dataAgeSec = 75;
     if (mode == "update") w.status.updatePercent = 40;
     if (mode == "incoming") w.status.cardIncomingPct = 45;
-    if (mode == "download") {  // the map from the releases, over Wi-Fi
+    // What the project's list of files says of the card's, with Wi-Fi.
+    if (mode == "uptodate") w.status.dataNews = DataNews::UpToDate;
+    if (mode == "new") {
+        w.status.dataNews = DataNews::New;
+        w.status.dataNewKb = 21748;  // the detailed map
+    }
+    if (mode == "download") {  // ... what is new on its way...
+        w.status.dataNews = DataNews::New;
         w.status.cardIncomingPct = 45;
         w.status.cardIncomingFromWifi = true;
     }
-    if (mode == "failed") {  // ... and how it went: badly, seen in the frame before the keys
-        w.status.mapDownloadsEnded = 1;
-        w.status.mapDownloadOk = false;
-    }
+    if (mode == "noanswer") w.status.dataNews = DataNews::NoAnswer;  // ... or the list that did not come
     if (mode == "emergency" && w.traffic.count() > 0) {
         // One of the aircraft in the sample declares an emergency.
         std::vector<Aircraft> all;

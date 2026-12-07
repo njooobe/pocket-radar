@@ -149,15 +149,21 @@
     <string name="card_empty">Nessun file nella cartella del dispositivo.</string>
     <string name="card_asset_map">la mappa dettagliata</string>
     <string name="card_asset_firmware">il firmware</string>
-    <string name="card_map_present">La mappa dettagliata è sulla scheda.</string>
-    <string name="card_map_copy">Copia la mappa dettagliata (%1$s)</string>
-    <string name="card_map_wifi">Più veloce col Wi-Fi: il dispositivo la scarica da solo in un minuto e mezzo, dal suo menu (Scheda SD, Scarica mappa).</string>
+    <string name="card_data_new">Novità: %1$s (%2$s)</string>
+    <string name="card_data_download">Scarica sulla scheda</string>
+    <string name="card_data_by_device">Il dispositivo ha il Wi-Fi: scarica da solo, in circa %1$s.</string>
+    <string name="card_data_by_phone">Il dispositivo non ha il Wi-Fi: il telefono scarica e manda via Bluetooth, in circa %1$s. Tieni il telefono vicino al dispositivo.</string>
+    <string name="card_data_current">Già sulla scheda, nella versione più recente: %1$s.</string>
+    <string name="card_data_unknown">Il telefono non ha potuto controllare se ci sono file più recenti: non ha internet.</string>
+    <string name="card_data_retry">Controlla di nuovo</string>
     <string name="card_firmware_copy">Copia il firmware %1$s</string>
     <string name="card_firmware_ready">Il firmware %1$s aspetta sulla scheda.</string>
     <string name="card_install">Installa</string>
     <string name="card_install_title">Installare il firmware %1$s?</string>
     <string name="card_install_explain">Il dispositivo lo copia, si riavvia e torna come prima, con le stesse impostazioni. Ci vuole meno di un minuto.</string>
     <string name="card_sending">Copio %1$s: %2$d%%</string>
+    <string name="card_downloading">Scarico %1$s: %2$d%%</string>
+    <string name="card_device_downloading">Il dispositivo scarica %1$s: %2$d%%</string>
     <string name="card_sending_left">%1$s di %2$s, ancora %3$s circa</string>
     <string name="card_sending_start">%1$s di %2$s</string>
     <string name="card_stop">Interrompi</string>
@@ -172,14 +178,16 @@
     <string name="card_failed_full">Non c\'è abbastanza spazio sulla scheda.</string>
     <string name="card_failed_write">La scheda non si lascia scrivere: prova a formattarla.</string>
     <string name="card_failed_busy">Il dispositivo è occupato con la scheda (un firmware da installare, una formattazione): riprova tra poco.</string>
-    <string name="card_cancelled">Copia interrotta.</string>
+    <string name="card_failed_download">Lo scaricamento non è arrivato in fondo: controlla la connessione internet del telefono e riprova.</string>
+    <string name="card_failed_device_download">Il dispositivo non è riuscito a scaricarla: controlla il suo Wi-Fi e riprova.</string>
+    <string name="card_cancelled">Interrotto.</string>
     <string name="card_eject">Smonta</string>
     <string name="card_mount">Monta</string>
     <string name="card_format">Formatta</string>
     <string name="card_format_title">Formattare la scheda?</string>
-    <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata e il firmware li rimette questa app.</string>
+    <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata e il firmware li rimette questa app: la mappa viene scaricata di nuovo.</string>
     <string name="card_delete_title">Eliminare %1$s dalla scheda?</string>
-    <string name="card_delete_map">Senza questo file il dispositivo usa la mappa interna, meno dettagliata. L\'app la può ricopiare.</string>
+    <string name="card_delete_map">Senza questo file il dispositivo usa la mappa interna, meno dettagliata. L\'app la può scaricare di nuovo.</string>
     <string-array name="dim_options">
         <item>30 secondi</item>
         <item>1 minuto</item>

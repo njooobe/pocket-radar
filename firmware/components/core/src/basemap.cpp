@@ -9,7 +9,6 @@ namespace pr {
 
 namespace {
 
-constexpr uint16_t kVersion = 2;
 constexpr uint32_t kHeaderSize = 32;
 constexpr uint32_t kLodEntrySize = 16;
 constexpr uint32_t kPlaceSize = 56;
@@ -113,7 +112,7 @@ bool Basemap::open(MapSource* source) {
     lodCount_ = 0;
     if (!source || source->size() < kHeaderSize) return false;
     const uint8_t* h = source->read(0, kHeaderSize);
-    if (!h || std::memcmp(h, "PRBM", 4) != 0 || rd16(h + 4) != kVersion) return false;
+    if (!h || std::memcmp(h, "PRBM", 4) != 0 || rd16(h + 4) != kMapFormatVersion) return false;
     const int lods = rd16(h + 6);
     const uint32_t placesOffset = rd32(h + 8), placesCount = rd32(h + 12);
     const uint32_t airportsOffset = rd32(h + 16), airportsCount = rd32(h + 20);

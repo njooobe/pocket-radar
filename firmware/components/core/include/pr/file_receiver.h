@@ -77,6 +77,7 @@ public:
         char name[proto::kFileNameField + 1] = {};
         uint32_t size = 0;
         uint32_t written = 0;
+        uint32_t crc = 0;  // the checksum announced: the file's own once the status is Done
         // How the last file ended (Done, BadChecksum, ...); Receiving while one
         // is coming, Unknown before the first. Unlike report(), reading it changes nothing.
         proto::FileStatus status = proto::FileStatus::Unknown;

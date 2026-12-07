@@ -15,7 +15,8 @@ device without a phone. Follows protocol/ble-protocol.md.
   fakephone.py --set brightness=30 --set timeout=60 --set lang=1
   fakephone.py --duration 30               disconnects after 30 seconds (0 = right after the settings)
   fakephone.py --card                      what is on the SD card
-  fakephone.py --card-do format            (also eject, mount, install, cancel, delete NAME)
+  fakephone.py --card-do format            (also eject, mount, install, cancel, delete NAME; download:
+                                           the device fetches what the project's list has new)
   fakephone.py --send-file out/basemap-card.prmap basemap.prmap   sends a file to the card
 
 Works on Linux with BlueZ.
@@ -43,10 +44,11 @@ FILE_BEGIN, FILE_DATA, CARD_ASK = 7, 8, 9
 STATUS, VIEW, ROUTE_REQ, CONFIG, FILE_STATE, CARD_INFO = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86
 FIRST, LAST = 1, 2
 
-CARD_ACTIONS = {"info": 0, "cancel": 1, "delete": 2, "format": 3, "eject": 4, "mount": 5, "install": 6}
+CARD_ACTIONS = {"info": 0, "cancel": 1, "delete": 2, "format": 3, "eject": 4, "mount": 5, "install": 6,
+                "download": 7}
 RECEIVING, RESEND, DONE, UNKNOWN = 0, 1, 2, 10
 FILE_STATUS = ["receiving", "resend", "done", "checksum differs", "no card", "card full", "write error",
-               "bad name", "cancelled", "busy", "unknown"]
+               "bad name", "cancelled", "busy", "unknown", "no answer (the list or the file did not come)"]
 CARD_STATES = ["none", "unreadable (not FAT32)", "ready", "ejected"]
 PLACE_NAME_BYTES = 22  # as long as a name on the device's map
 
@@ -163,11 +165,19 @@ def decode_card_info(msg: bytes) -> dict | None:
     if len(msg) < 27:
         return None
     state, size_mb, free_mb, firmware, count = struct.unpack_from("<BII16sB", msg, 1)
+    at = 27 + 20 * count  # after the files the message announces: the ones the firmware downloads
     count = min(count, (len(msg) - 27) // 20)  # a shorter message lists fewer files
     files = [struct.unpack_from("<16sI", msg, 27 + 20 * i) for i in range(count)]
+    data = []
+    if len(msg) > at:
+        for i in range(min(msg[at], (len(msg) - at - 1) // 27)):
+            n, fmt, sz, crc, known = struct.unpack_from("<16sHIIB", msg, at + 1 + 27 * i)
+            data.append({"name": n.rstrip(b"\0").decode("utf-8", "replace"), "format": fmt, "size": sz, "crc": crc,
+                         "crcKnown": bool(known & 1)})
     return {"state": state, "sizeMb": size_mb, "freeMb": None if free_mb == 0xFFFFFFFF else free_mb,
             "firmware": firmware.rstrip(b"\0").decode("utf-8", "replace"),
-            "files": [{"name": n.rstrip(b"\0").decode("utf-8", "replace"), "size": sz} for n, sz in files]}
+            "files": [{"name": n.rstrip(b"\0").decode("utf-8", "replace"), "size": sz} for n, sz in files],
+            "data": data}
 
 
 def describe_card(c: dict) -> str:
@@ -178,7 +188,11 @@ def describe_card(c: dict) -> str:
     if c["firmware"]:
         parts.append(f"firmware {c['firmware']} to install")
     files = ", ".join(f"{f['name']} {f['size']}" for f in c["files"])
-    return "; ".join(parts) + (f"; files: {files}" if files else "; no files")
+    data = ", ".join(
+        f"{d['name']} (format {d['format']}): " + ("not there" if not d["size"] else
+                                                  f"{d['size']} bytes" + (f", crc {d['crc']:08x}" if d["crcKnown"] else ""))
+        for d in c["data"])
+    return "; ".join(parts) + (f"; files: {files}" if files else "; no files") + (f"; downloads {data}" if data else "")
 
 
 class FileSender:
@@ -493,6 +507,8 @@ class Phone:
         self.stats = {"snapshots": 0, "aircraft": 0, "routes": 0}
         self.sender: FileSender | None = None
         self.card_info: asyncio.Queue[dict] = asyncio.Queue()
+        self.downloads: asyncio.Queue[dict] = asyncio.Queue()  # how each file the device downloaded by itself ended
+        self.download_logged = 0.0
 
     def on_packet(self, _char, data: bytearray):
         if not data:
@@ -537,9 +553,16 @@ class Phone:
         elif kind == FILE_STATE and (st := decode_file_state(msg)):
             if self.sender:
                 self.sender.on_state(st)
-            if st["status"] != RECEIVING or not self.sender:
+            # A file the device downloads by itself says how far it is every second: a line every ten.
+            quiet = st["window"] == 0 and st["status"] == RECEIVING and time.monotonic() - self.download_logged < 10
+            if (st["status"] != RECEIVING or not self.sender) and not quiet:
+                if st["window"] == 0:
+                    self.download_logged = time.monotonic()
                 name = FILE_STATUS[st["status"]] if st["status"] < len(FILE_STATUS) else st["status"]
-                log(f"file {st['name'] or '-'}: {name}, {st['written']} of {st['size']} bytes on the card")
+                own = " (the device downloads it by itself)" if st["window"] == 0 else ""
+                log(f"file {st['name'] or '-'}: {name}, {st['written']} of {st['size']} bytes on the card{own}")
+            if st["window"] == 0 and st["status"] not in (RECEIVING, RESEND):
+                self.downloads.put_nowait(st)
         elif kind == CARD_INFO and (c := decode_card_info(msg)):
             log(describe_card(c))
             self.card_info.put_nowait(c)
@@ -582,12 +605,16 @@ class Phone:
         if self.args.card_do:
             action, *name = self.args.card_do
             if action not in CARD_ACTIONS or (action == "delete") != bool(name):
-                log(f"--card-do: {action}? (info, cancel, format, eject, mount, install, delete NAME)")
+                log(f"--card-do: {action}? (info, cancel, format, eject, mount, install, download, delete NAME)")
                 return False
             await self.send(card_ask(action, name[0] if name else ""))
             log(f"asked the card: {action}")
             if action in ("format", "eject", "mount", "delete"):  # it answers with CardInfo when done
                 await asyncio.wait_for(self.card_info.get(), timeout=180)
+            if action == "download":  # FileState follows each file; one without a name when there was none
+                st = await asyncio.wait_for(self.downloads.get(), timeout=600)
+                ok = st["status"] == DONE
+                await asyncio.sleep(2)  # the card's description follows a file that took its place
         if self.args.send_file:
             path, *name = self.args.send_file
             self.sender = FileSender(self, path, name[0] if name else path.rsplit("/", 1)[-1], self.args.drop_every)
@@ -653,15 +680,17 @@ def self_test(path: str) -> int:
     checks["fileData"] = file_data(v["fileData"]["offset"], bytes.fromhex(v["fileData"]["data"])).hex()
     checks["cardAskDelete"] = card_ask("delete", v["cardAskDelete"]["name"]).hex()
     checks["cardAskFormat"] = card_ask("format").hex()
+    checks["cardAskDownload"] = card_ask("download").hex()
     failed = [name for name, got in checks.items() if got != v[name]["bytes"]]
     if f"{zlib.crc32(v['crc32']['text'].encode()):08x}" != v["crc32"]["crc"]:
         failed.append("crc32")
-    st = decode_file_state(bytes.fromhex(v["fileState"]["bytes"]))
-    if st != {k: v["fileState"][k] for k in ("name", "size", "next", "written", "window", "status")}:
-        failed.append("fileState")
+    for key in ("fileState", "fileStateDownload", "fileStateNoAnswer"):
+        st = decode_file_state(bytes.fromhex(v[key]["bytes"]))
+        if st != {k: v[key][k] for k in ("name", "size", "next", "written", "window", "status")}:
+            failed.append(key)
     for key in ("cardInfo", "cardInfoUnreadable"):
         c = decode_card_info(bytes.fromhex(v[key]["bytes"]))
-        if c != {k: v[key][k] for k in ("state", "sizeMb", "freeMb", "firmware", "files")}:
+        if c != {k: v[key][k] for k in ("state", "sizeMb", "freeMb", "firmware", "files", "data")}:
             failed.append(key)
     lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", bytes.fromhex(v["view"]["bytes"]), 1)
     if (lat, lon, radius, refresh, flags) != (e5(v["view"]["lat"]), e5(v["view"]["lon"]), 66, 8, 3):
@@ -689,7 +718,7 @@ async def main() -> int:
                          "lang (0 English, 1 Italian), tz")
     ap.add_argument("--no-traffic", action="store_true", help="send no aircraft, even when asked")
     ap.add_argument("--card", action="store_true", help="what is on the SD card")
-    ap.add_argument("--card-do", nargs="+", metavar="ACTION", help="info, cancel, format, eject, mount, install, delete NAME")
+    ap.add_argument("--card-do", nargs="+", metavar="ACTION", help="info, cancel, format, eject, mount, install, download, delete NAME")
     ap.add_argument("--send-file", nargs="+", metavar=("FILE", "NAME"), help="sends a file to the card's folder")
     ap.add_argument("--drop-every", type=int, default=0, metavar="N",
                     help="for tests: skips one piece in N, the first time, so that the device asks for it again")

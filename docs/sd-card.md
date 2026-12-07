@@ -22,14 +22,16 @@ device's menu, and the computer.
 With the device connected, the **SD card** section says how big the card is,
 how much space is left and which files are on it, and lets you:
 
-- **copy the detailed map** and **the firmware** the app carries: with a new or
-  freshly formatted card everything is put back as it was, without a
-  computer. The 22 MB map takes 7–8 minutes over Bluetooth, the firmware half
-  a minute; meanwhile the device keeps showing the aircraft, the app's
-  notification says how far along it is, and a line under the display's top
-  bar does the same. When the device has Wi-Fi, the section points to the
-  quicker way for the map: *Download map* in the device's menu (below), a
-  minute and a half;
+- **download the detailed map** onto the card. The map is not inside the app:
+  it is among the project's releases, and the section says when the card
+  lacks it or has an older one (*New: the detailed map*). One button,
+  *Download onto the card*, brings it by the quicker way there is: a device
+  with Wi-Fi downloads it by itself in about a minute and a half; otherwise
+  the phone downloads it and sends it over Bluetooth, 7–8 minutes for its
+  22 MB. Either way the section and the app's notification say how far along
+  it is, and so does the device's SD card screen; meanwhile the device keeps
+  showing the aircraft;
+- **copy the firmware** the app carries, in half a minute;
 - **install** the firmware waiting on the card (the device restarts, with the
   same settings);
 - **delete** a file, **eject** the card before taking it out and **mount** it
@@ -42,10 +44,11 @@ for a moment), the next time the file picks up from where it had got to; if
 the device restarted in the meantime, it starts over. The rules are in
 [protocol/ble-protocol.md](../protocol/ble-protocol.md), "Files for the card".
 
-The app carries the map and the firmware only if they were there when it was
-built (`out/basemap-card.prmap`, see below, and
-`firmware/build/pocket_radar.bin`); otherwise the section just shows the card.
-The firmware is offered only when its version differs from the device's.
+The app carries the firmware only if it was there when the app was built
+(`firmware/build/pocket_radar.bin`), and offers it only when its version
+differs from the device's. Which map to download it learns from a short list
+the project publishes ([below](#the-list-of-files)); without internet on the
+phone the section says it could not check, and nothing else changes.
 
 ## From the device's menu
 
@@ -59,12 +62,16 @@ actions, chosen with ◀ ▶ and done with OK:
 - **Format**: the first OK asks *Erase all?*, the second (within five seconds)
   erases the card and makes it FAT32 again. It is also the way out for a card
   the device cannot read: those above 32 GB leave the factory in exFAT.
-- **Download map**, with Wi-Fi: the device downloads the detailed map (below)
-  onto the card, in about ninety seconds, and starts using it. A line shows
-  how far it got, then how it ended (*Map updated* or *Download failed*),
-  until you leave the screen. Meanwhile the device can be used: a note tells
-  the end wherever you are. If the file does not arrive whole, or its
-  checksum does not match, the map already on the card stays.
+With Wi-Fi the screen has one more row, **Data**. When the screen opens the
+device reads the project's list of files and says *Up to date*, or *New* with
+how much there is to download (*No answer* when the list did not come). Then:
+
+- **Download data**, there only when something is new: the device downloads
+  it onto the card, the 22 MB of the detailed map in about ninety seconds,
+  and starts using it. The row shows how far it got; the device can be used
+  meanwhile, and a note tells the end wherever you are (*Data updated* or
+  *Download failed*). If a file does not arrive whole, or its checksum does
+  not match, the one already on the card stays.
 
 The *Info* item tells whether the card is seen and which map is in use.
 
@@ -75,24 +82,48 @@ the airports with scheduled flights. The one for the card (22 MB) adds, from
 the 75 km view down, **main roads, railways, 227 000 towns and 6 300 minor
 airfields**.
 
-A ready-made copy is attached to the project's releases, as
-[the map of 6 December 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). The device downloads
-it by itself over its Wi-Fi, in about ninety seconds: from its menu (*Download
-map*, above; the address and the checksum are in menuconfig, *Pocket Radar:
-application*) or from the computer:
+A ready-made copy is attached to the project's
+[releases](https://github.com/njooobe/pocket-radar/releases). The device takes
+it from there by itself over its Wi-Fi (*Download data*, above), and the app
+brings it when the device has none (*Download onto the card*). By hand:
+download `basemap.prmap` from the latest map release and copy it into the
+card's `pocket-radar/` folder, with a card reader or with `sd put` (below); or
+have the device fetch any address, from the computer:
 
 ```sh
-tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-06/basemap.prmap basemap.prmap aa76d01e
+tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07/basemap.prmap basemap.prmap f7976dcb
 ```
 
 The last word is the file's checksum: if what arrives does not match it, the
-old map stays. Otherwise download `basemap.prmap` from that page and copy it
-into the card's `pocket-radar/` folder, with a card reader or with `sd put`
-(below). To build it yourself:
+old map stays. To build the map yourself:
 
 ```sh
 uv run tools/basemap/build_basemap.py --card     # makes out/basemap-card.prmap
 ```
+
+### The list of files
+
+Neither the firmware nor the app has the map's address written inside. Both
+read [`data/files.txt`](../data/files.txt) from the repository's main branch:
+a line for each file, with the name it has on the card, the version of its
+format, its size, its CRC-32 and where it is. A new map is a new release and
+a new line: no new firmware, no new app. A file can be there in more than one
+format, and each firmware takes the one it reads.
+
+The device writes down the size and checksum of every file it receives whole
+in `pocket-radar/data.txt`, and that is how it tells the list's file from an
+older one. A map copied with a card reader is told by its size alone.
+
+To publish a new map: build it, attach `out/basemap-card.prmap` to a new
+release under the name `basemap.prmap`, then write the list and push it:
+
+```sh
+tools/dev/data_list.py --tag map-2026-12-07     # writes data/files.txt for that release
+tools/dev/data_list.py --check                  # every line well formed
+```
+
+The list goes last: devices and phones start asking for the file as soon as
+they read it.
 
 The town names come from [GeoNames](https://www.geonames.org/) (CC BY 4.0
 license); the rest from Natural Earth and OurAirports, like the built-in map.

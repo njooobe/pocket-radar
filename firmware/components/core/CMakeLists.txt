@@ -4,6 +4,7 @@ set(PR_CORE_SRCS
     src/adsb_json.cpp
     src/basemap.cpp
     src/canvas.cpp
+    src/data_list.cpp
     src/file_receiver.cpp
     src/font_data.cpp
     src/format.cpp

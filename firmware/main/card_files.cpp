@@ -183,6 +183,7 @@ void collectInfo() {
             board::sdDone();
         }
     }
+    dataCardChanged(c);
     std::lock_guard<std::mutex> lock(s_mutex);
     s_info = c;
 }
@@ -213,6 +214,7 @@ void task(void*) {
             const pr::FileReceiver::Progress p = s_rx->progress();
             if (wasReceiving && !p.receiving) {  // done, failed or stopped: what is on the card changed
                 cardChanged = true;
+                if (p.status == proto::FileStatus::Done) dataRemember(p.name, p.size, p.crc);
                 ESP_LOGI(TAG, "%s: %u of %u bytes, %s", p.name, unsigned(p.written), unsigned(p.size),
                          p.status == proto::FileStatus::Done ? "in place" : "not kept");
             }
@@ -297,6 +299,10 @@ void cardAsk(const proto::CardAskMsg& a) {
             break;
         case proto::CardAction::Install:
             wake(kInstall);
+            break;
+        case proto::CardAction::Download:
+            ESP_LOGI(TAG, "the phone asks to download the files of the list");
+            dataGetStart();  // FileState says how each file goes, and when there is none
             break;
         default:
             break;  // unknown: a newer app

@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include "board/board.h"
+#include "pr/data_list.h"
 #include "pr/basemap.h"
 #include "pr/protocol.h"
 #include "pr/settings.h"
@@ -94,6 +95,7 @@ uint32_t bleLastTrafficMs();
 void bleTraffic(uint32_t& packets, uint32_t& bytes);  // received from the phone since the start
 void bleFileState();                       // tell the phone how the file it sends is doing
 void bleCardInfo();                        // tell the phone what is on the card
+void bleDataState();                       // tell the phone how the file the device downloads by itself is doing
 
 // ---- journal.cpp: the latest warnings, kept in memory ---------------------------
 void journalInit();                        // first thing at start: hooks the log
@@ -118,17 +120,35 @@ void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
 // all of it arrived (and, if given, its CRC-32 in hexadecimal matches). Prints
 // progress: for the console.
 bool cardFetch(const char* url, const char* name, const char* expectedCrcHex);
-// The detailed map of the project's releases (CONFIG_PR_MAP_URL), asked for from
-// the menu: downloaded in the background into the card's folder, the same way.
-// False when a download is already running: that counts as one that failed.
-bool mapDownloadStart();
-struct MapDownload {
-    bool active = false;           // a file is coming to the card over Wi-Fi (this map, or one the console asked for)
-    uint32_t done = 0, total = 0;  // bytes; total 0 until the server has said
-    uint8_t ended = 0;             // downloads of the map asked from the menu that ended since the start...
+// The files of the project's list (pr/data_list.h, at pr::kDataListUrl), in the
+// background: the screens follow it with dataState().
+// Reads the list and says whether the card lacks something. False when that, or
+// a download, is already going on.
+bool dataCheckStart();
+// Reads the list and downloads into the card's folder what it lacks, the same
+// way as cardFetch. False when something else is going on: that counts as a
+// download that failed.
+bool dataGetStart();
+struct DataDownload {
+    pr::DataNews news = pr::DataNews::Unknown;  // what the list said of the card's files
+    uint32_t newBytes = 0;         // how much there is to download
+    bool active = false;           // a file is coming to the card over Wi-Fi (from the list, or one the console asked for)
+    uint32_t done = 0, total = 0;  // bytes of that file; total 0 when not known yet
+    pr::DataFile file = pr::DataFile::Map;  // from the list: which file...
+    uint8_t fileNo = 0, fileCount = 0;      // ... the first, the second, of how many (0: not from the list)
+    uint8_t ended = 0;             // downloads of the list's files that ended since the start...
     bool ok = false;               // ... and how the latest one went
 };
-MapDownload mapDownloadState();
+DataDownload dataState();
+// The file of the list being downloaded, or the last one, as the phone is told
+// of it (no window: it sends nothing). False before the first.
+bool dataFileReport(pr::proto::FileStateMsg& out);
+// A file was put on the card whole, with this checksum: written down (data.txt).
+void dataRemember(const char* name, uint32_t size, uint32_t crc);
+// What is on the card changed: fills the files this firmware downloads into the
+// card's description, and weighs again what the list said. From the task that
+// does the phone's card work.
+void dataCardChanged(pr::proto::CardInfoMsg& info);
 bool cardRemove(const char* name);
 void cardLogNow();                         // writes the waiting warnings to the card now (before a restart)
 void cardList();                           // for the console

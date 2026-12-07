@@ -153,10 +153,11 @@ card" below).
 
 | Offset | Type | Contents |
 |---|---|---|
-| 1 | u8 | 0 = how is the card (answers CardInfo), 1 = stop the incoming file and throw away what arrived, 2 = delete the file `name`, 3 = format the card, 4 = stop using it (it can be taken out), 5 = look for the card again, 6 = install the firmware on the card (the device then restarts) |
+| 1 | u8 | 0 = how is the card (answers CardInfo), 1 = stop the incoming file and throw away what arrived, 2 = delete the file `name`, 3 = format the card, 4 = stop using it (it can be taken out), 5 = look for the card again, 6 = install the firmware on the card (the device then restarts), 7 = download onto the card, over the device's own Wi-Fi, what the list of files has new (see "Files the device downloads") |
 | 2 | 16 | the file's name, only for 2 |
 
-After 2, 3, 4 and 5 the device sends CardInfo when it has finished.
+After 2, 3, 4 and 5 the device sends CardInfo when it has finished. After 7 it
+sends FileState for each file it downloads.
 
 ### Device to phone
 
@@ -190,7 +191,8 @@ names of the saved Wi-Fi networks (passwords never leave the device). Sent
 after Hello, ConfigGet and ConfigSet, and whenever a setting changes on the
 device (from its menu too): the app always edits the device's latest settings.
 
-**`0x85` FileState** — how the file announced with FileBegin is going.
+**`0x85` FileState** — how the file announced with FileBegin is going, or one
+the device is downloading by itself.
 
 | Offset | Type | Contents |
 |---|---|---|
@@ -198,8 +200,8 @@ device (from its menu too): the app always edits the device's latest settings.
 | 17 | u32 | size |
 | 21 | u32 | the next byte the device expects |
 | 25 | u32 | bytes already written to the card |
-| 29 | u32 | window: the phone may send up to "written + window" |
-| 33 | u8 | 0 = receiving, 1 = a piece is missing: resume from the next byte, 2 = done: the file is complete, checked and in place, 3 = the file that arrived does not have the announced checksum (thrown away), 4 = no card, 5 = card full, 6 = write error, 7 = invalid name, 8 = cancelled, 9 = card busy (a firmware being installed, a format), 10 = no file being received |
+| 29 | u32 | window: the phone may send up to "written + window"; 0 = the device is downloading this file by itself, the phone sends nothing |
+| 33 | u8 | 0 = receiving, 1 = a piece is missing: resume from the next byte, 2 = done: the file is complete, checked and in place, 3 = the file that arrived does not have the announced checksum (thrown away), 4 = no card, 5 = card full, 6 = write error, 7 = invalid name, 8 = cancelled, 9 = card busy (a firmware being installed, a format, another download), 10 = no file being received, 11 = the device could not download it: the list of files, or the file, did not come |
 
 **`0x86` CardInfo** — the SD card.
 
@@ -211,6 +213,8 @@ device (from its menu too): the app always edits the device's latest settings.
 | 10 | 16 | version of the firmware waiting on the card, empty if none |
 | 26 | u8 | how many files follow (at most 10) |
 | 27 | 20 × n | the folder's files: name (16), size (u32) |
+| 27 + 20 × n | u8 | how many of the files this firmware downloads follow (at most 6); an older firmware ends the message before this byte |
+| 28 + 20 × n | 27 × m | each: name on the card (16), the format of it this firmware reads (u16), size of the one on the card (u32, 0 = not there), its CRC-32 (u32), u8 with bit 0 = the CRC-32 is known (the device put the file there itself) |
 
 ## Settings (TLV)
 
@@ -274,6 +278,36 @@ announced in its place replaces it. If the phone receives no FileState for a
 few seconds, it announces the file again: the device answers saying how far it
 got. If the device restarted, it answers "no file being received" and the file
 starts over; pieces left half-written on the card are removed at power-on.
+
+## Files the device downloads
+
+The detailed map is not inside the app or the firmware: it is attached to the
+project's releases, and a short list says which files there are and where
+(`data/files.txt` of the repository; its format is described in
+`firmware/components/core/include/pr/data_list.h`). Each line has the name the
+file has on the card, the version of its format, its size, its CRC-32 and its
+address. A file may be there in more than one format: each firmware takes the
+one it reads.
+
+CardInfo ends with the files this firmware takes from the list and what the
+card has of each. A file is the list's when it has the same size and, if the
+device knows its CRC-32, the same CRC-32. When it is not, there are two ways to
+bring it:
+
+- **The device has Wi-Fi** (Status, bit 0): the phone sends CardAsk 7, and the
+  device reads the list and downloads what it lacks. While a file comes it
+  sends FileState once a second with window 0, status "receiving" and the
+  bytes written; at the end, FileState with "done" or the reason it failed.
+  With nothing to download it sends one FileState with an empty name and
+  "done"; when the list did not come, one with an empty name and status 11.
+  The same messages are sent when the download was asked from the device's
+  own menu.
+- **It has not**: the phone downloads the file at the list's address, checks
+  its size and CRC-32, and sends it as any other file (above).
+
+The device writes down the size and CRC-32 of every file that arrives whole,
+either way, in `data.txt` in its folder on the card: that is how it tells, and
+tells the phone, a file of the list from an older one of the same size.
 
 ## When Bluetooth rests
 

@@ -45,7 +45,7 @@ const ble_uuid128_t kTxUuid = PR_UUID(0x03);
 constexpr uint16_t kNoConn = BLE_HS_CONN_HANDLE_NONE;
 // Work for the sender task.
 constexpr uint32_t kSendStatus = 1, kSendView = 2, kSendConfig = 4, kSendRoutes = 8, kSendFileState = 16,
-                   kSendCardInfo = 32;
+                   kSendCardInfo = 32, kSendDataState = 64;
 // How quick the link should be (see setLinkPace).
 enum class Pace : uint8_t { Idle, Traffic, Files };
 void setLinkPace(uint16_t conn, Pace pace);
@@ -234,10 +234,18 @@ void sendFileState() {
     sendMessage(buf, proto::encodeFileState(s, buf));
 }
 
+// The file the device is downloading by itself, or how the last one ended.
+void sendDataState() {
+    proto::FileStateMsg s;
+    if (!dataFileReport(s)) return;
+    uint8_t buf[proto::kFileStateSize];
+    sendMessage(buf, proto::encodeFileState(s, buf));
+}
+
 void sendCardInfo() {
     proto::CardInfoMsg c;
     cardInfoGet(c);
-    uint8_t buf[proto::kCardInfoBase + proto::kCardFilesMax * proto::kCardFileSize];
+    uint8_t buf[proto::kCardInfoMax];
     sendMessage(buf, proto::encodeCardInfo(c, buf));
 }
 
@@ -297,6 +305,9 @@ void senderTask(void*) {
         if (what & kSendConfig) sendConfig();
         if (what & kSendView) sendView();
         if (what & kSendFileState) sendFileState();
+        // A file of the list on its way over Wi-Fi: how far it is, every second.
+        if (dataState().fileNo) what |= kSendDataState;
+        if (what & kSendDataState) sendDataState();
         if (what & kSendCardInfo) sendCardInfo();
         // The view says whether the phone has to deliver the aircraft, and a file
         // on its way wants the link as quick as it gets: pace it to match. Asked
@@ -768,6 +779,10 @@ void bleFileState() {
 
 void bleCardInfo() {
     wake(kSendCardInfo);
+}
+
+void bleDataState() {
+    wake(kSendDataState);
 }
 
 void bleRequestRoute(const char* callsign) {

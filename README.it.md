@@ -34,10 +34,11 @@ codice del dispositivo.
   regolare lo schermo. Con «Segui il telefono» la mappa si sposta con te.
 - Con una **scheda SD** una mappa molto più dettagliata (strade, ferrovie,
   227 000 centri abitati), il registro degli avvisi e gli aggiornamenti del
-  firmware senza cavo. La scheda si gestisce dal menu e dall'app, che porta con
-  sé la mappa e il firmware e li rimette su una scheda nuova o formattata,
-  via Bluetooth. La mappa è anche tra le [release](https://github.com/njooobe/pocket-radar/releases),
-  e il dispositivo può scaricarla da solo: [docs/sd-card.it.md](docs/sd-card.it.md).
+  firmware senza cavo. La scheda si gestisce dal menu e dall'app. La mappa è tra le
+  [release](https://github.com/njooobe/pocket-radar/releases): con il Wi-Fi il
+  dispositivo la scarica da solo, altrimenti la scarica l'app e la manda via
+  Bluetooth, anche su una scheda nuova o formattata:
+  [docs/sd-card.it.md](docs/sd-card.it.md).
 - Avvisa quando un aereo passa entro 5 km e quando uno dichiara un'emergenza
   (lo disegna in rosso); con un piccolo altoparlante lo fa anche sentire.
 - Parla inglese o italiano, scelto dal menu o dall'app; i nomi sulla mappa
@@ -63,7 +64,7 @@ codice del dispositivo.
 | Bluetooth acceso solo quando serve | provato sul dispositivo e con il telefono vero: il Bluetooth si spegne da solo due minuti e mezzo dopo l'ultimo messaggio del telefono, l'app mostra l'avviso «fa da solo» e aprendo l'app il collegamento c'è in un secondo e mezzo. *Collega adesso* è **da provare** sul telefono |
 | Luce del display che si abbassa da sola | provata sulla scheda, con il transistor sul GPIO 7 ([hardware/wiring.it.md](hardware/wiring.it.md)) |
 | Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
-| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display, anche scaricando la mappa dettagliata via Wi-Fi (21 MB in 80 s) e togliendo il Wi-Fi a metà, che lascia la mappa che c'era. La sezione dell'app è **da provare** sul telefono |
+| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display, anche scaricando la mappa dettagliata via Wi-Fi (21 MB in 80 s) e togliendo il Wi-Fi a metà, che lascia la mappa che c'era. Con l'elenco dei file: il dispositivo l'ha letto, ha visto che la mappa mancava, l'ha scaricata (22 MB in 85 s) e l'ha detto al «finto telefono», anche quando a chiederla è stato quello. La sezione dell'app, e la mappa scaricata dal telefono, sono **da provare** su un telefono |
 | Inglese e italiano | dispositivo, app e nomi sulla mappa. Sulla scheda: il menu cambia lingua e la scelta resta dopo un riavvio; i nomi sulla mappa sono controllati nel simulatore e dai test. L'app in italiano è **da provare** sul telefono |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria, contenitore | da fare: [docs/power.it.md](docs/power.it.md) dice quale batteria e come collegarla |

@@ -286,6 +286,7 @@ FileReceiver::Progress FileReceiver::progress() const {
     copyName(p.name, name_);
     p.size = size_;
     p.written = written_;
+    p.crc = crc_;
     p.status = phase_ == Phase::Receiving ? FileStatus::Receiving
                : phase_ == Phase::Finished ? status_
                                            : FileStatus::Unknown;

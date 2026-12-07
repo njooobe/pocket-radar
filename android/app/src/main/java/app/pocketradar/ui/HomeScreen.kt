@@ -77,6 +77,9 @@ import app.pocketradar.ble.Proto
 import app.pocketradar.data.CardAsset
 import app.pocketradar.data.CardAssetInfo
 import app.pocketradar.data.CardFiles
+import app.pocketradar.data.DataList
+import app.pocketradar.data.DataEntry
+import app.pocketradar.gateway.CardStage
 import app.pocketradar.gateway.CardTransfer
 import app.pocketradar.gateway.GatewayService
 import app.pocketradar.gateway.Link
@@ -119,7 +122,13 @@ fun HomeScreen(state: RadarState) {
                 item { SoundCard(config) }
                 item { BatteryCard(config) }
                 state.card?.let { card ->
-                    item { CardSection(card, state.cardTransfer, cardFiles, state.status?.firmware, deviceWifi = state.status?.wifiUp == true) }
+                    item {
+                        CardSection(
+                            card, state.cardTransfer, cardFiles, state.status?.firmware,
+                            deviceWifi = state.status?.wifiUp == true,
+                            dataList = state.dataList, dataListFailed = state.dataListFailed,
+                        )
+                    }
                 }
             } else {
                 item {
@@ -618,6 +627,8 @@ internal fun SoundCard(config: DeviceConfig) {
  * The device's SD card: what is on it, and what the app can put there.
  * [files] are those this build of the app carries; [deviceFirmware] is the
  * version the device runs, so as not to offer the one it has already.
+ * [dataList] is the project's list of the files that are not in the app (the
+ * detailed map), null until it has come; [dataListFailed] when it did not.
  */
 @Composable
 internal fun CardSection(
@@ -626,6 +637,8 @@ internal fun CardSection(
     files: List<CardAssetInfo>,
     deviceFirmware: String?,
     deviceWifi: Boolean = false,
+    dataList: List<DataEntry>? = null,
+    dataListFailed: Boolean = false,
 ) {
     val context = LocalContext.current
     var confirmFormat by rememberSaveable { mutableStateOf(false) }
@@ -669,17 +682,8 @@ internal fun CardSection(
                 }
                 if (transfer != null) TransferRow(transfer)
                 if (!running) {
-                    files.firstOrNull { it.asset == CardAsset.MAP }?.let { map ->
-                        if (card.files.any { it.name == map.asset.fileName && it.size == map.size }) {
-                            Explain(stringResource(R.string.card_map_present))
-                        } else {
-                            FilledTonalButton(onClick = { Radar.sendToCard(CardAsset.MAP) }) {
-                                Text(stringResource(R.string.card_map_copy, Formatter.formatShortFileSize(context, map.size)))
-                            }
-                            // Minutes over Bluetooth: with Wi-Fi the device fetches it from the project's releases.
-                            if (deviceWifi) Explain(stringResource(R.string.card_map_wifi))
-                        }
-                    }
+                    // The files the firmware takes from the project's releases (an older firmware names none).
+                    if (card.data.isNotEmpty()) DataFiles(card, dataList, dataListFailed, deviceWifi)
                     if (card.firmware.isNotEmpty()) {
                         Text(stringResource(R.string.card_firmware_ready, card.firmware), style = MaterialTheme.typography.bodyMedium)
                         FilledTonalButton(onClick = { confirmInstall = true }) { Text(stringResource(R.string.card_install)) }
@@ -728,14 +732,72 @@ internal fun CardSection(
     }
 }
 
+/** What the sentences call a file of the card: "the detailed map", or its name when the app has no better one. */
+@Composable
+private fun fileLabel(name: String): String = CardAsset.of(name)?.let { stringResource(it.label) } ?: name
+
+/** "about 2 minutes" for [bytes] at [bytesPerSec], never less than one. */
+@Composable
+private fun minutesFor(bytes: Long, bytesPerSec: Long): String {
+    val minutes = maxOf(1, ((bytes / bytesPerSec + 59) / 60).toInt())
+    return pluralStringResource(R.plurals.card_minutes, minutes, minutes)
+}
+
+// What the two ways of bringing a file make in a second, as measured with the
+// detailed map: the device's Wi-Fi from the project's releases, and Bluetooth
+// from the phone. For the estimate before starting; once going, the real speed is used.
+private const val DEVICE_WIFI_BYTES_PER_SEC = 240_000L
+private const val BLUETOOTH_BYTES_PER_SEC = 50_000L
+
+/**
+ * The files that are not inside the app: which of them the card lacks,
+ * according to the project's list, and the button that brings them.
+ */
+@Composable
+private fun DataFiles(card: CardInfo, list: List<DataEntry>?, listFailed: Boolean, deviceWifi: Boolean) {
+    val context = LocalContext.current
+    val missing = list?.let { DataList.missing(it, card.data) }
+    when {
+        missing == null -> if (listFailed) {
+            Explain(stringResource(R.string.card_data_unknown))
+            TextButton(onClick = { Radar.checkDataList() }) { Text(stringResource(R.string.card_data_retry)) }
+        }
+        missing.isEmpty() -> {
+            // Only what the list knows of and the card has: a file the list does not name is not "up to date".
+            val current = card.data.filter { have -> have.size > 0 && list.any { it.name == have.name && it.format == have.format } }
+            if (current.isNotEmpty()) {
+                val names = current.map { fileLabel(it.name) }.joinToString(", ")
+                Explain(stringResource(R.string.card_data_current, names))
+            }
+        }
+        else -> {
+            missing.forEach { entry ->
+                val size = Formatter.formatShortFileSize(context, entry.size)
+                Text(stringResource(R.string.card_data_new, fileLabel(entry.name), size), style = MaterialTheme.typography.bodyLarge)
+            }
+            FilledTonalButton(onClick = { Radar.downloadToCard(missing) }) { Text(stringResource(R.string.card_data_download)) }
+            val bytes = missing.sumOf { it.size }
+            Explain(
+                if (deviceWifi) stringResource(R.string.card_data_by_device, minutesFor(bytes, DEVICE_WIFI_BYTES_PER_SEC))
+                else stringResource(R.string.card_data_by_phone, minutesFor(bytes, BLUETOOTH_BYTES_PER_SEC)),
+            )
+        }
+    }
+}
+
 /** The file going to the card, or how the last one ended. */
 @Composable
 private fun TransferRow(transfer: CardTransfer) {
     val context = LocalContext.current
-    val what = stringResource(transfer.asset.label)
+    val what = fileLabel(transfer.name)
     if (transfer.running) {
         val percent = (transfer.written * 100 / transfer.size.coerceAtLeast(1)).toInt()
-        Text(stringResource(R.string.card_sending, what, percent), style = MaterialTheme.typography.bodyLarge)
+        val line = when (transfer.stage) {
+            CardStage.DOWNLOADING -> R.string.card_downloading
+            CardStage.COPYING -> R.string.card_sending
+            CardStage.DEVICE -> R.string.card_device_downloading
+        }
+        Text(stringResource(line, what, percent), style = MaterialTheme.typography.bodyLarge)
         LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
         val written = Formatter.formatShortFileSize(context, transfer.written)
         val size = Formatter.formatShortFileSize(context, transfer.size)
@@ -748,11 +810,17 @@ private fun TransferRow(transfer: CardTransfer) {
                 stringResource(R.string.card_sending_start, written, size)
             },
         )
-        OutlinedButton(onClick = { Radar.stopSendingToCard() }) { Text(stringResource(R.string.card_stop)) }
+        // A file the device downloads by itself has no way to be stopped from here.
+        if (transfer.stage != CardStage.DEVICE) {
+            OutlinedButton(onClick = { Radar.stopSendingToCard() }) { Text(stringResource(R.string.card_stop)) }
+        }
     } else {
         Explain(
             when (transfer.result) {
                 FileStatus.DONE -> stringResource(R.string.card_done, what)
+                FileStatus.NO_ANSWER -> stringResource(
+                    if (transfer.stage == CardStage.DEVICE) R.string.card_failed_device_download else R.string.card_failed_download,
+                )
                 FileStatus.BAD_CHECKSUM -> stringResource(R.string.card_failed_checksum)
                 FileStatus.NO_CARD -> stringResource(R.string.card_failed_no_card)
                 FileStatus.CARD_FULL -> stringResource(R.string.card_failed_full)

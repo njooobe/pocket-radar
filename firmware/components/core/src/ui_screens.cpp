@@ -141,6 +141,15 @@ int roomBeside(const char* label) {
 
 // A size the platform gives in MiB, written as the phone writes it: decimal
 // units, one decimal place for gigabytes ("4.0 GB" for a 4 GB card).
+// What the screens call each of the files the device downloads.
+Str dataFileName(DataFile file) {
+    switch (file) {
+        case DataFile::Map:
+        case DataFile::Count: break;
+    }
+    return Str::MapData;
+}
+
 void cardSize(int32_t mb, char* out, size_t cap) {
     const uint64_t bytes = uint64_t(mb) * 1024 * 1024;
     if (bytes >= 1000000000ull) {
@@ -750,14 +759,40 @@ void Ui::drawCard(Canvas& fb, const Status& st) {
     row(fb, y += 10, tr(Str::MapData), tr(!st.mapOk ? Str::Missing : st.mapOnCard ? Str::MapOnCard : Str::Present));
     const bool note = toastUntil_ && int32_t(nowMs_ - toastUntil_) <= 0;
     if (st.cardIncomingPct >= 0) {
+        // A file on its way. One of several from the list says which: "MAP 1 OF 2".
+        char label[24];
+        if (st.cardIncomingFromWifi && st.dataFileCount > 1) {
+            std::snprintf(label, sizeof label, "%s %d %s %d", tr(dataFileName(st.dataFile)), st.dataFileNo, tr(Str::Of),
+                          st.dataFileCount);
+        } else {
+            std::snprintf(label, sizeof label, "%s", tr(st.cardIncomingFromWifi ? Str::FromWifi : Str::FromPhone));
+        }
         std::snprintf(v, sizeof v, "%d%%", st.cardIncomingPct);
-        row(fb, y += 10, tr(st.cardIncomingFromWifi ? Str::FromWifi : Str::FromPhone), v);
+        row(fb, y += 10, label, v);
         fb.fillRect(6, y + 4, W - 12, 2, kRule);
         fb.fillRect(6, y + 4, (W - 12) * st.cardIncomingPct / 100, 2, kAmber);
-    } else if (mapOutcome_ && !note) {
-        // How the download asked from here went, after its note: whoever looks
-        // away for the minute and a half it takes still finds it said.
-        fb.text(6, y += 10, tr(mapOutcome_ > 0 ? Str::MapUpdated : Str::DownloadFailed), mapOutcome_ > 0 ? kText : kWarn);
+    } else if (st.cardMb >= 0 && st.link == LinkKind::Wifi && (st.dataNews != DataNews::Unknown || dataOutcome_ < 0)) {
+        // What the project's list of files says of this card's. A download asked
+        // from here that failed stays written: whoever looks away for the minute
+        // and a half it takes still finds it said.
+        Color color = kText;
+        if (st.dataNews == DataNews::NoAnswer) {
+            std::snprintf(v, sizeof v, "%s", tr(Str::DataNoAnswer));
+            color = kWarn;
+        } else if (dataOutcome_ < 0) {
+            std::snprintf(v, sizeof v, "%s", tr(Str::DataFailed));
+            color = kWarn;
+        } else if (st.dataNews == DataNews::New) {
+            // In megabytes as the card's sizes are, and never "0 MB" for a small file.
+            const unsigned mb = unsigned((uint64_t(st.dataNewKb) * 1024 + 500000) / 1000000);
+            std::snprintf(v, sizeof v, "%s %u MB", tr(Str::DataNew), mb ? mb : 1);
+            color = kAmber;
+        } else {
+            std::snprintf(v, sizeof v, "%s", tr(st.dataNews == DataNews::Checking ? Str::DataChecking : Str::DataUpToDate));
+            if (st.dataNews == DataNews::Checking) color = kDim;
+        }
+        fb.text(6, y += 10, tr(Str::DataLabel), kDim);
+        fb.text(W - 6, y, v, color, kFontRegular, Align::Right);
     }
 
     // What can be done, at the bottom, chosen like the rows of the menu. While
@@ -772,7 +807,7 @@ void Ui::drawCard(Canvas& fb, const Status& st) {
         const bool sure = on && actions[i] == CardDo::Format && formatArmed();
         const Str label = actions[i] == CardDo::Eject    ? Str::CardEject
                           : actions[i] == CardDo::Mount  ? Str::CardMount
-                          : actions[i] == CardDo::GetMap ? Str::CardGetMap
+                          : actions[i] == CardDo::GetData ? Str::CardGetData
                           : sure                         ? Str::CardFormatSure
                                                          : Str::CardFormat;
         const int ry = top + i * kPitch;
