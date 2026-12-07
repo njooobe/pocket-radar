@@ -53,7 +53,7 @@ void beforeUnmount() {
 }
 
 // Files left half written by a transfer that never ended (the device was
-// switched off): nobody will finish them.
+// switched off, or the card ejected halfway): nobody will finish them.
 void removeLeftovers() {
     char dir[64];
     path(dir, sizeof dir, "");
@@ -128,8 +128,18 @@ void cardLogNow() {
 void cardInit() {
     board::sdOnUnmount(beforeUnmount);
     board::sdMount();
-    removeLeftovers();
+    cardSweep();
     xTaskCreate(logTask, "cardlog", 4096, nullptr, 1, nullptr);
+}
+
+void cardSweep() {
+    // Once a mount: on a card mounted for a while, a file ending in .part is
+    // one being written right now (a "look" comes after every file swapped in).
+    static uint32_t swept = 0;
+    const uint32_t mount = board::sdInfo().mounts;
+    if (mount == swept) return;
+    swept = mount;
+    removeLeftovers();
 }
 
 pr::MapSource* cardMapOpen() {

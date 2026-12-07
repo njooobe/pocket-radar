@@ -208,6 +208,7 @@ void uiTask(void*) {
                 if (request == CardRequest::Eject) board::sdUnmount();
                 else formatted = board::sdFormat();
             }
+            cardSweep();  // a card that came back: what was being written when it went
             std::lock_guard<std::mutex> lock(st.mutex);
             if (st.cardRequest == request) st.cardRequest = CardRequest::None;  // a newer one waits for the next round
             if (request == CardRequest::Format) st.cardFormatted = formatted;
