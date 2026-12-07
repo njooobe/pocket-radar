@@ -25,7 +25,7 @@ constexpr int kMaxArgs = 8;
 const char kHelp[] =
     "Commands:\n"
     "  status                      the state of the device\n"
-    "  key <l|r|o|h>...            presses keys: left, right, OK, long OK (also together: key rro)\n"
+    "  key <l|r|o|h|b>...          presses keys: left, right, OK, long OK, both sides (in a row: key rro)\n"
     "  shot                        sends the screen (for radarctl.py shot)\n"
     "  wifi list | add <network> <password> | del <network> | clear\n"
     "  place <lat> <lon> [name]    sets the first place\n"
@@ -470,6 +470,7 @@ void run(int argc, char** argv) {
                     case 'r': board::buttonsInject(board::Input::Right); break;
                     case 'o': board::buttonsInject(board::Input::Ok); break;
                     case 'h': board::buttonsInject(board::Input::OkLong); break;
+                    case 'b': board::buttonsInject(board::Input::Sides); break;
                     default: break;
                 }
                 vTaskDelay(pdMS_TO_TICKS(60));  // let the interface take them one by one

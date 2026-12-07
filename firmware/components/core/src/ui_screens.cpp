@@ -72,6 +72,31 @@ void cross(Canvas& c, int x, int y) {
     }
 }
 
+// The arrow of the map being moved: from the middle (x, y) to where OK takes
+// it, (dx, dy) away along an axis or a diagonal. Dark-edged, like the cross.
+void moveArrow(Canvas& c, int x, int y, int dx, int dy) {
+    const int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
+    const int steps = std::max(std::abs(dx), std::abs(dy));
+    const bool diagonal = sx != 0 && sy != 0;
+    for (const Color col : {kBar, kWhite}) {
+        auto dot = [&](int px, int py) {
+            if (col == kBar) c.fillRect(px - 1, py - 1, 3, 3, col);
+            else c.pixel(px, py, col);
+        };
+        for (int i = diagonal ? 7 : 9; i < steps; ++i) dot(x + i * sx, y + i * sy);  // clear of the middle's marker
+        const int tx = x + dx, ty = y + dy;
+        if (diagonal) {  // the head: a corner, its point at the tip
+            for (int i = 0; i <= 6; ++i) {
+                for (int j = 0; i + j <= 6; ++j) dot(tx - i * sx, ty - j * sy);
+            }
+        } else {  // ... or a triangle
+            for (int i = 0; i <= 4; ++i) {
+                for (int j = -i; j <= i; ++j) dot(tx - i * sx + j * sy, ty - i * sy + j * sx);
+            }
+        }
+    }
+}
+
 void row(Canvas& c, int y, const char* label, const char* value) {
     c.text(6, y, label, kDim);
     c.text(W - 6, y, value, kText, kFontRegular, Align::Right);
@@ -256,6 +281,12 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         }
     }
 
+    if (screen_ == Screen::Move) {  // over the aircraft and their names: it is what the keys act on
+        int dx, dy;
+        moveOffset(dx, dy);
+        moveArrow(fb, v.cx, v.cy, dx, dy);
+    }
+
     char buf[16];
     if (sel) {
         fb.fillRect(0, H - kStripH, W, kStripH, kBar);
@@ -281,7 +312,7 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
             fb.text((left + right) / 2, H - 4, t, kText, kFontRegular, Align::Center);
         }
     } else if (screen_ == Screen::Move) {
-        drawMoveHints(fb);  // where the scale goes
+        hints(fb, tr(Str::HintTurn), tr(Str::HintGo));  // where the scale goes
     } else {
         const bool nm = s_.units == Units::Nautical;
         const int bar = zoomScaleBarKm(s_.zoom);
@@ -300,35 +331,6 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         fb.fillRect(0, mapTop_, W * st.cardIncomingPct / 100, 2, kAmber);
     }
     fb.resetClip();
-}
-
-// The keys while moving the map: where each side key takes it, and what OK
-// changes them to.
-void Ui::drawMoveHints(Canvas& fb) {
-    const char* back = "ZOOM -";
-    const char* forward = "ZOOM +";
-    const char* next = tr(Str::AxisWestEast);
-    bool canBack = s_.zoom > 0, canForward = s_.zoom < kZoomCount - 1;
-    if (axis_ == Axis::WestEast) {
-        back = tr(Str::West);
-        forward = tr(Str::East);
-        next = tr(Str::AxisNorthSouth);
-        canBack = canForward = true;
-    } else if (axis_ == Axis::NorthSouth) {
-        back = tr(Str::North);
-        forward = tr(Str::South);
-        next = "ZOOM";
-        canBack = canForward = true;
-    }
-    fb.fillRect(0, H - 13, W, 13, kBar);
-    fb.hline(0, H - 13, W, kRule);
-    arrow(fb, 5, H - 7, -1, kDim);
-    fb.text(10, H - 4, back, canBack ? kText : kDim);
-    arrow(fb, W - 6, H - 7, 1, kDim);
-    fb.text(W - 10, H - 4, forward, canForward ? kText : kDim, kFontRegular, Align::Right);
-    const int x = (W - Canvas::textWidth(next) - 7) / 2;  // the dot, a gap and the text, centred together
-    fb.fillCircle(x + 2, H - 7, 2, kAmber);
-    fb.text(x + 7, H - 4, next, kDim);
 }
 
 void Ui::drawToast(Canvas& fb) {

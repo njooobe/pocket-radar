@@ -10,7 +10,7 @@
 //   --traffic FILE   JSON answer from adsb.lol / adsb.fi (optional)
 //   --lat N --lon N  centre of the view (default: first place in the settings)
 //   --zoom N         0 (widest) .. 5
-//   --keys L,R,O,H   keys pressed before the shot (H = long press of OK)
+//   --keys L,R,O,H,B keys pressed before the shot (H = long press of OK, B = both side keys)
 //   --scene ID       one of the contact sheet's scenes (zoom, keys and state):
 //                    zoom0..zoom5, select, detail, menu, info, card, pairing,
 //                    nolink, emergency... (an unknown ID lists them all)
@@ -167,6 +167,7 @@ void press(Ui& ui, const std::string& keys, uint32_t& now) {
         else if (k == 'R') ui.key(Key::Right, now);
         else if (k == 'O') ui.key(Key::Ok, now);
         else if (k == 'H') ui.key(Key::OkLong, now);
+        else if (k == 'B') ui.key(Key::Sides, now);
     }
 }
 
@@ -214,7 +215,7 @@ const Scene kScenes[] = {
     {"card-incoming", "HRRRRRRRRRRRRO", 2, "incoming"},
     {"card-download", "HRRRRRRRRRRRRO", 2, "download"},
     {"card-failed", "HRRRRRRRRRRRRO", 2, "failed"},
-    {"move", "HROR", 2, ""},      {"menu-moved", "HRORHH", 2, ""},
+    {"move", "BROOR", 2, ""},     {"menu-moved", "HOOHH", 2, ""},
 };
 const int kSceneCount = int(sizeof(kScenes) / sizeof(kScenes[0]));
 

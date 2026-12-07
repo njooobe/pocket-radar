@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "freertos/FreeRTOS.h"
+#include "pr/keys.h"
 
 namespace board {
 
@@ -78,13 +79,7 @@ void backlightOffForSleep();  // before deep sleep: light off and pin held
 
 // ---- keys ------------------------------------------------------------------
 
-enum class Input : uint8_t {
-    Left,
-    Ok,
-    Right,
-    OkLong,     // OK held for half a second
-    PowerHold,  // OK held for three seconds
-};
+using Input = pr::KeyEvent;  // left, OK, right, OK held, both side keys, OK held to power off
 
 void buttonsInit();
 // Waits up to `wait` for the next key event.

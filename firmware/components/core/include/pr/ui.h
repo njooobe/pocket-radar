@@ -17,7 +17,7 @@ namespace pr {
 constexpr int kScreenW = 128;
 constexpr int kScreenH = 160;
 
-enum class Key : uint8_t { Left, Ok, Right, OkLong };
+enum class Key : uint8_t { Left, Ok, Right, OkLong, Sides };  // Sides: both side keys together
 enum class LinkKind : uint8_t { None, Wifi, Phone };
 
 // What the platform knows right now. Filled in before every frame.
@@ -143,7 +143,6 @@ private:
     void drawUpdating(Canvas& fb, const Status& st);
     void drawStatusBar(Canvas& fb, const Status& st);
     void drawBanner(Canvas& fb, const Status& st);
-    void drawMoveHints(Canvas& fb);
     MapStyle mapStyle() const;
     void refreshBackground();
 
@@ -186,16 +185,18 @@ private:
     bool havePhonePos_ = false;
     LatLon phonePos_;
 
-    // Moving the map with the keys. The side keys move it along one axis, or
-    // zoom; OK goes to the next. The view stays where it was taken until a
-    // place is chosen again, here or in the app.
-    enum class Axis : uint8_t { WestEast, NorthSouth, Zoom, Count };
-    void moveStep(int dir);
+    // Moving the map with the keys. An arrow from the middle shows where OK
+    // takes it; the side keys turn the arrow. The view stays where it was
+    // taken until a place is chosen again, here or in the app.
+    void startMove();
+    void endMove();
+    void moveStep();
+    void moveOffset(int& dx, int& dy) const;  // from the middle to where OK takes it, in pixels
     bool samePlace() const;  // still the place (or the phone) the map was moved away from
     void savePlace();
     void nameOfCenter(char* out, size_t cap);
     void settle();
-    Axis axis_ = Axis::WestEast;
+    uint8_t heading_ = 0;         // where the arrow points: eighths of a turn clockwise from north
     bool moved_ = false;
     LatLon movedTo_;
     uint8_t movedFrom_ = 0;       // settings.activePlace when the map was moved

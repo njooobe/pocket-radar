@@ -72,7 +72,8 @@ computer. It holds everything that decides *what you see*:
 | `phone_link` | when Bluetooth must stay on and when it can rest |
 | `map_file` | the map read from a file (the SD card) through a small cache |
 | `file_receiver` | a file coming from the phone for the card: pieces in order, resuming, writing in blocks and the checksum, without knowing about Bluetooth or cards (the tests use a fake card in memory) |
-| `ui`, `ui_screens`, `strings`, `format` | screens, keys, texts in each language, units |
+| `keys` | from the lines of the three keys to what was pressed: taps, holds, repeats, the two side keys together (the tests press them) |
+| `ui`, `ui_screens`, `strings`, `format` | screens, what the keys do, texts in each language, units |
 
 The interface talks to the rest through `pr::Host` (in `ui.h`): a few
 functions such as "the view changed", "I need this flight's route", "set the

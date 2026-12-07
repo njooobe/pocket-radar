@@ -69,13 +69,9 @@ enum class Str : uint8_t {
     Moved,          // the place row while the map is away from the place
     PlaceSaved,
     PlacesFull,     // no room for another place
-    // moving the map: where the side keys take it, and what OK changes to
-    West,
-    East,
-    North,
-    South,
-    AxisWestEast,
-    AxisNorthSouth,
+    // moving the map: what the side keys do to the arrow, and what OK does
+    HintTurn,
+    HintGo,
     // info
     Link,
     LinkWifi,

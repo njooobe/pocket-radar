@@ -65,7 +65,7 @@ codice del dispositivo.
 | Scheda del volo | altro aereo | torna alla mappa | torna alla mappa senza selezione |
 | Menu | voce precedente / successiva | cambia la voce | esce |
 | Scheda SD (dal menu) | azione precedente / successiva | la fa (*Formatta* chiede un secondo OK) | torna al menu |
-| Spostare la mappa (dal menu) | ovest / est, nord / sud, o zoom; tenuti, continuano | cambia quale dei tre | torna alla mappa |
+| Spostare la mappa (◀ e ▶ insieme) | girano la freccia | sposta la mappa dove punta la freccia | torna alla mappa |
 
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
 Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, in volo, sopra
@@ -78,14 +78,17 @@ permette di smontarla, montarla (anche una inserita a dispositivo acceso),
 formattarla e, con il Wi-Fi, scaricarci la mappa dettagliata. Se sulla scheda
 c'è un firmware nuovo compare anche *Aggiorna*.
 
-*Sposta mappa* sposta la vista con i tasti, un quarto di schermo a pressione, e
-una croce ne segna il centro: la mappa resta lì, con gli aerei intorno, finché
-non si sceglie di nuovo un luogo (dal menu o dall'app). *Salva luogo* la tiene
+◀ e ▶ premuti insieme sulla mappa, oppure *Sposta mappa*, la prima voce del
+menu, spostano la vista con i tasti: una freccia dal centro mostra dove la
+porta ●, un quarto di schermo a pressione, e ◀ ▶ girano la freccia di un ottavo
+di giro. Di nuovo i due tasti insieme, o ● tenuto, e si torna alla mappa e al
+suo zoom. Una croce segna il centro di una mappa spostata: resta lì, con gli
+aerei intorno, finché non si sceglie di nuovo un luogo (dal menu o dall'app). *Salva luogo* la tiene
 poi tra i luoghi (al massimo sei), con il nome della città o del paese più
 vicino tra quelli della mappa, o con le coordinate se non ce n'è; l'app può
 rinominarlo.
 
-![La mappa spostata: una croce al centro, Roma alla sua sinistra, e in basso cosa fanno i tasti](docs/img/lcd-move.it.png)
+![La mappa spostata: una croce al centro con una freccia verso est, Roma in basso a sinistra, e in fondo cosa fanno i tasti](docs/img/lcd-move.it.png)
 
 Il puntino in alto a sinistra dice da dove arrivano i dati: verde Wi-Fi,
 azzurro telefono, arancione nessun collegamento.

@@ -9,6 +9,7 @@ set(PR_CORE_SRCS
     src/format.cpp
     src/geo.cpp
     src/gzip.cpp
+    src/keys.cpp
     src/map_file.cpp
     src/protocol.cpp
     src/settings.cpp

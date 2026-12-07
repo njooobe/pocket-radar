@@ -72,7 +72,8 @@ tutto ciò che decide *cosa si vede*:
 | `phone_link` | quando il Bluetooth deve restare acceso e quando può riposare |
 | `map_file` | la mappa letta da un file (la scheda SD) attraverso una piccola memoria |
 | `file_receiver` | un file che arriva dal telefono per la scheda: pezzi in ordine, riprese, scrittura a blocchi e somma di controllo, senza sapere né di Bluetooth né di schede (le prove usano una scheda finta in memoria) |
-| `ui`, `ui_screens`, `strings`, `format` | schermate, tasti, testi in ogni lingua, unità di misura |
+| `keys` | dalle linee dei tre tasti a cosa è stato premuto: tocchi, pressioni lunghe, ripetizioni, i due tasti laterali insieme (le prove li premono) |
+| `ui`, `ui_screens`, `strings`, `format` | schermate, cosa fanno i tasti, testi in ogni lingua, unità di misura |
 
 L'interfaccia parla con il resto attraverso `pr::Host` (in `ui.h`): poche
 funzioni come «la vista è cambiata», «mi serve la tratta di questo volo»,

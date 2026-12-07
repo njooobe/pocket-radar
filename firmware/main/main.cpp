@@ -140,6 +140,7 @@ void uiTask(void*) {
                     case board::Input::Right: st.ui->key(pr::Key::Right, now); break;
                     case board::Input::Ok: st.ui->key(pr::Key::Ok, now); break;
                     case board::Input::OkLong: st.ui->key(pr::Key::OkLong, now); break;
+                    case board::Input::Sides: st.ui->key(pr::Key::Sides, now); break;
                     case board::Input::PowerHold: s_powerOff = true; break;
                 }
                 gotKey = board::buttonsRead(in, 0);

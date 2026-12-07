@@ -33,7 +33,9 @@ constexpr uint32_t kRouteRetryMs = 5000;     // and a missing route is asked aga
 constexpr uint8_t kBrightnessSteps[] = {30, 70, 100};
 // Moving the map: a quarter of the screen a press; the aircraft of the new view
 // are asked for once the keys have rested this long, not at every step.
-constexpr float kMoveStepPx = kScreenW / 4.0f;
+// A step of the map: a quarter of the screen, and as far along a diagonal.
+constexpr int kMoveStepPx = kScreenW / 4;
+constexpr int kMoveDiagonalPx = 23;  // on each axis: 32 / sqrt(2)
 constexpr uint32_t kSettleMs = 1000;
 }  // namespace
 
@@ -258,8 +260,8 @@ void Ui::toast(const char* text, uint32_t nowMs) {
 
 int Ui::menuItems(MenuItem* out) const {
     int n = 0;
+    out[n++] = MenuItem::Move;  // first: OK held and then OK, from the map, moves it
     out[n++] = MenuItem::Place;
-    out[n++] = MenuItem::Move;
     if (moved_) out[n++] = MenuItem::SavePlace;
     out[n++] = MenuItem::Brightness;
     out[n++] = MenuItem::Filter;
@@ -294,8 +296,7 @@ void Ui::menuAction() {
             changed(true);
             break;
         case MenuItem::Move:
-            screen_ = Screen::Move;
-            axis_ = Axis::WestEast;
+            startMove();
             break;
         case MenuItem::SavePlace:
             savePlace();
@@ -421,6 +422,11 @@ void Ui::key(Key k, uint32_t nowMs) {
         host_.setBacklight(s_.brightness);
     }
     if (updating_) return;  // nothing to do but wait
+    if (k == Key::Sides) {  // both side keys: into moving the map from the map, and out of it
+        if (screen_ == Screen::Map) startMove();
+        else if (screen_ == Screen::Move) endMove();
+        return;
+    }
     switch (screen_) {
         case Screen::Map:
             if (!sel_) {
@@ -471,14 +477,9 @@ void Ui::key(Key k, uint32_t nowMs) {
             screen_ = Screen::Menu;
             break;
         case Screen::Move:
-            if (k == Key::OkLong) {
-                screen_ = Screen::Map;
-                if (settleAtMs_) settle();  // where it stopped: no need to wait
-            } else if (k == Key::Ok) {
-                axis_ = Axis((uint8_t(axis_) + 1) % uint8_t(Axis::Count));
-            } else {
-                moveStep(k == Key::Left ? -1 : 1);
-            }
+            if (k == Key::OkLong) endMove();
+            else if (k == Key::Ok) moveStep();
+            else heading_ = uint8_t((heading_ + (k == Key::Left ? 7 : 1)) % 8);  // the left key turns it left
             break;
         case Screen::Card: {
             CardDo actions[kCardDoMax];
@@ -502,31 +503,43 @@ void Ui::key(Key k, uint32_t nowMs) {
 
 // One press of a side key while moving the map: a quarter of the screen west
 // or east, north or south, or a step of zoom (wider on the left, as on the map).
-void Ui::moveStep(int dir) {
-    if (axis_ == Axis::Zoom) {
-        const int zoom = int(s_.zoom) + dir;
-        if (zoom < 0 || zoom >= kZoomCount) return;
-        s_.zoom = uint8_t(zoom);
-        host_.settingsChanged();
-    } else {
-        View v = view();
-        LatLon c = v.center;
-        if (axis_ == Axis::WestEast) {
-            c.lon = wrap180(c.lon + dir * kMoveStepPx / v.pxPerDegLon());
-        } else {  // the left key goes north: up the list, as in the menu
-            c.lat = std::max(-kMaxLat, std::min(kMaxLat, c.lat - dir * kMoveStepPx / v.pxPerDegLat()));
-        }
-        if (!moved_) {
-            movedFrom_ = s_.activePlace;
-            movedFromPos_ = here();
-        }
-        // Back over the place it started from: not moved any more.
-        v.center = c;
-        float x, y;
-        v.toScreen(here(), x, y);
-        moved_ = std::fabs(x - float(v.cx)) >= 0.5f || std::fabs(y - float(v.cy)) >= 0.5f;
-        movedTo_ = c;
+void Ui::startMove() {
+    sel_ = 0;
+    screen_ = Screen::Move;
+    heading_ = 0;  // north, every time: where the arrow starts is not to be remembered
+}
+
+void Ui::endMove() {
+    screen_ = Screen::Map;
+    if (settleAtMs_) settle();  // where it stopped: no need to wait
+}
+
+void Ui::moveOffset(int& dx, int& dy) const {
+    static const int8_t kX[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+    static const int8_t kY[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+    const int step = heading_ % 2 ? kMoveDiagonalPx : kMoveStepPx;
+    dx = kX[heading_] * step;
+    dy = kY[heading_] * step;
+}
+
+// The tip of the arrow becomes the middle of the map.
+void Ui::moveStep() {
+    int dx, dy;
+    moveOffset(dx, dy);
+    View v = view();
+    LatLon c = v.center;
+    c.lon = wrap180(c.lon + dx / v.pxPerDegLon());
+    c.lat = std::max(-kMaxLat, std::min(kMaxLat, c.lat - dy / v.pxPerDegLat()));
+    if (!moved_) {
+        movedFrom_ = s_.activePlace;
+        movedFromPos_ = here();
     }
+    // Back over the place it started from: not moved any more.
+    v.center = c;
+    float x, y;
+    v.toScreen(here(), x, y);
+    moved_ = std::fabs(x - float(v.cx)) >= 0.5f || std::fabs(y - float(v.cy)) >= 0.5f;
+    movedTo_ = c;
     settleAtMs_ = nowMs_ + kSettleMs;
     if (!settleAtMs_) settleAtMs_ = 1;  // 0 means that nothing waits
 }

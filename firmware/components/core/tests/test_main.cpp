@@ -16,6 +16,7 @@
 #include "pr/format.h"
 #include "pr/geo.h"
 #include "pr/gzip.h"
+#include "pr/keys.h"
 #include "pr/phone_link.h"
 #include "pr/protocol.h"
 #include "pr/providers.h"
@@ -1568,6 +1569,7 @@ static void testUi() {
     // Menu: place cycling, brightness, filter, info, power off.
     ui.key(Key::OkLong, now += 100);
     CHECK(ui.screen() == Ui::Screen::Menu);
+    ui.key(Key::Right, now += 100);  // the place: the second row, after "move map"
     ui.render(fb, st, now);
     s.placeCount = 2;
     std::strcpy(s.places[1].name, "LAVORO");
@@ -1600,27 +1602,34 @@ static void testUi() {
     ui.key(Key::Ok, now += 100);
     CHECK(s.activePlace == 0);
 
-    // Moving the map, from the menu's second row: a side key moves it a
-    // quarter of the screen along one axis, OK goes to the next axis.
+    // Moving the map, from the menu's first row: an arrow from the middle
+    // shows where OK takes it, a quarter of the screen away, and the side keys
+    // turn the arrow an eighth of a turn.
     {
         s.zoom = 2;
         s.filter = Filter::All;
-        ui.key(Key::Right, now += 100);
+        ui.key(Key::Left, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Move && !ui.moved());
         ui.render(fb, st, now);
         const LatLon home = ui.here();
         const View start = ui.view();
         const int asked = host.viewChanges;
+        const float step = kScreenW / 4.0f;
         float x, y;
-        ui.key(Key::Right, now += 100);  // east
+        auto turn = [&](Key side, int times) {
+            for (int i = 0; i < times; ++i) ui.key(side, now += 100);
+        };
+        ui.key(Key::Ok, now += 100);  // the arrow starts to the north
         ui.view().toScreen(home, x, y);
-        CHECK(ui.moved() && std::fabs(x - (start.cx - kScreenW / 4.0f)) < 0.01f && std::fabs(y - start.cy) < 0.01f);
+        CHECK(ui.moved() && std::fabs(x - start.cx) < 0.01f && std::fabs(y - (start.cy + step)) < 0.01f);
         CHECK(ui.here().lat == home.lat && ui.here().lon == home.lon);  // the place stays where it is
-        ui.key(Key::Ok, now += 100);     // north and south
-        ui.key(Key::Left, now += 100);   // north
+        const LatLon north = ui.center();
+        turn(Key::Right, 2);  // east: turning moves nothing, and the zoom is not the side keys' here
+        CHECK(ui.center().lat == north.lat && ui.center().lon == north.lon && s.zoom == 2);
+        ui.key(Key::Ok, now += 100);
         ui.view().toScreen(home, x, y);
-        CHECK(std::fabs(y - (start.cy + kScreenW / 4.0f)) < 0.01f);
+        CHECK(std::fabs(x - (start.cx - step)) < 0.01f && std::fabs(y - (start.cy + step)) < 0.01f);
         ui.render(fb, st, now += 100);
         CHECK(host.viewChanges == asked);      // the keys may go on: nothing is asked for yet
         CHECK(ui.framePeriodMs() <= 900);      // but the frame comes when it is time
@@ -1629,30 +1638,54 @@ static void testUi() {
         ui.render(fb, st, now += 1000);
         CHECK(host.viewChanges == asked + 1);  // once
         // Back the same way: over the place again, so not moved any more.
-        ui.key(Key::Right, now += 100);  // south
-        ui.key(Key::Ok, now += 100);     // zoom
-        ui.key(Key::Ok, now += 100);     // west and east
-        ui.key(Key::Left, now += 100);   // west
+        turn(Key::Left, 4);  // west
+        ui.key(Key::Ok, now += 100);
+        turn(Key::Left, 2);  // south
+        ui.key(Key::Ok, now += 100);
         CHECK(!ui.moved());
-        // Zoom: the left key widens, as on the map, and the zoom is kept.
+        // A diagonal is as long as the others, and the left key turns as far as the right one.
+        turn(Key::Left, 3);  // north-east
         ui.key(Key::Ok, now += 100);
+        ui.view().toScreen(home, x, y);
+        // (a degree of longitude is not as wide further north: hence the fifth of a pixel)
+        CHECK(ui.moved() && std::fabs(x - (start.cx - 23)) < 0.2f && std::fabs(y - (start.cy + 23)) < 0.01f);
+        CHECK(std::fabs(std::hypot(x - start.cx, y - start.cy) - step) < 0.6f);
+        turn(Key::Right, 4);  // south-west
         ui.key(Key::Ok, now += 100);
-        const int saves = host.saves;
-        ui.key(Key::Left, now += 100);
-        CHECK(s.zoom == 1 && host.saves == saves + 1);
-        for (int i = 0; i < kZoomCount; ++i) ui.key(Key::Left, now += 100);
-        CHECK(s.zoom == 0);
-        ui.key(Key::Right, now += 100);
-        ui.key(Key::Right, now += 100);
-        CHECK(s.zoom == 2);
+        CHECK(!ui.moved());
+        turn(Key::Right, 8);  // all the way round
+        ui.key(Key::Ok, now += 100);
+        ui.view().toScreen(home, x, y);
+        CHECK(std::fabs(x - (start.cx + 23)) < 0.2f && std::fabs(y - (start.cy - 23)) < 0.01f);
         // OK held: back to the map, and its aircraft asked for without waiting.
-        ui.key(Key::Ok, now += 100);     // west and east
-        ui.key(Key::Right, now += 100);
         const int before = host.viewChanges;
         ui.key(Key::OkLong, now += 100);
         CHECK(ui.screen() == Ui::Screen::Map && ui.moved() && host.viewChanges == before + 1);
         ui.render(fb, st, now += 2000);
         CHECK(host.viewChanges == before + 1);
+
+        // Both side keys together go straight there from the map, and back:
+        // the arrow starts to the north again, and what was chosen is let go.
+        t.beginSnapshot();
+        t.add(plane(0xD1, ui.center().lat, ui.center().lon + 0.02, 300, 90), 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.selected() == 0xD1);
+        ui.key(Key::Sides, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Move && ui.selected() == 0);
+        const LatLon from = ui.center();
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.center().lat > from.lat && ui.center().lon == from.lon);
+        ui.key(Key::Sides, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Map && host.viewChanges == before + 2);
+        ui.key(Key::OkLong, now += 100);  // elsewhere they do nothing: the menu stays
+        ui.key(Key::Sides, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Menu);
+        ui.key(Key::OkLong, now += 100);
+        t.beginSnapshot();
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
 
         // Moved away, "overhead" still means over the place.
         const LatLon middle = ui.center();
@@ -1685,10 +1718,11 @@ static void testUi() {
         s.places[0].pos.lat -= 0.5;
         ui.invalidate();
         auto moveEast = [&]() {
-            ui.key(Key::OkLong, now += 100);  // the menu
-            ui.key(Key::Right, now += 100);   // move the map
+            ui.key(Key::OkLong, now += 100);  // the menu, on "move map"
             ui.key(Key::Ok, now += 100);
+            ui.key(Key::Right, now += 100);
             ui.key(Key::Right, now += 100);   // east
+            ui.key(Key::Ok, now += 100);
             ui.key(Key::OkLong, now += 100);  // done
         };
         moveEast();
@@ -1712,9 +1746,10 @@ static void testUi() {
         ui.invalidate();
         CHECK(!ui.moved());
 
-        // The menu's first row says the map was moved, and brings it back.
+        // The menu's second row says the map was moved, and brings it back.
         moveEast();
         ui.key(Key::OkLong, now += 100);
+        ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(!ui.moved() && s.activePlace == 0 && ui.screen() == Ui::Screen::Menu);
         ui.key(Key::OkLong, now += 100);
@@ -1748,7 +1783,7 @@ static void testUi() {
         CHECK(s.placeCount == Settings::kMaxPlaces && ui.moved() && !std::strcmp(ui.toastText(), tr(Str::PlacesFull)));
         now += 2000;
 
-        // As before, for what follows: two places, the first, the menu on "move map".
+        // As before, for what follows: two places, the first, the menu on its second row.
         s.placeCount = 2;
         s.activePlace = 0;
         ui.invalidate();
@@ -2417,6 +2452,67 @@ static void testFormat() {
     CHECK(!std::strcmp(b, "999 H"));
 }
 
+// -------------------------------------------------------------------- keys --
+
+// The lines of the keys held as given for a while: what the reader says.
+static std::vector<KeyEvent> hold(KeyReader& keys, bool left, bool ok, bool right, int ms) {
+    std::vector<KeyEvent> said;
+    KeyEvent out[KeyReader::kMaxEvents];
+    for (int t = 0; t < ms; t += KeyReader::kTickMs) {
+        const int n = keys.tick(left, ok, right, out);
+        said.insert(said.end(), out, out + n);
+    }
+    return said;
+}
+
+static void testKeys() {
+    using Events = std::vector<KeyEvent>;
+    KeyReader keys;
+    keys.begin(false, false, false);
+    CHECK(keys.idle());
+
+    // A side key, tapped: told as it is let go. Shorter than a bounce: nothing.
+    CHECK(hold(keys, true, false, false, 60).empty() && !keys.idle());
+    CHECK(hold(keys, false, false, false, 60) == Events{KeyEvent::Left});
+    CHECK(keys.idle());
+    CHECK(hold(keys, false, false, true, 20).empty());
+    CHECK(hold(keys, false, false, false, 100).empty() && keys.idle());
+
+    // Held: told after the short wait for the other key, then again and again.
+    CHECK(hold(keys, false, false, true, 100).empty());
+    CHECK(hold(keys, false, false, true, 100) == Events{KeyEvent::Right});
+    CHECK(hold(keys, false, false, true, 400).empty());
+    CHECK(hold(keys, false, false, true, 500) == (Events{KeyEvent::Right, KeyEvent::Right}));
+    CHECK(hold(keys, false, false, false, 100).empty());
+
+    // Both side keys, one a little after the other: one key of its own, said
+    // once however long they stay down, and nothing as they come up one by one.
+    CHECK(hold(keys, true, false, false, 60).empty());
+    CHECK(hold(keys, true, false, true, 2000) == Events{KeyEvent::Sides});
+    CHECK(hold(keys, false, false, true, 1000).empty());
+    CHECK(hold(keys, false, false, false, 100).empty() && keys.idle());
+    // The second long after the first: two keys.
+    CHECK(hold(keys, true, false, false, 200) == Events{KeyEvent::Left});
+    CHECK(hold(keys, true, false, true, 200) == Events{KeyEvent::Right});
+    CHECK(hold(keys, false, false, false, 100).empty());
+
+    // OK: told as it is let go; held, it is another key, and held longer the power one.
+    CHECK(hold(keys, false, true, false, 200).empty());
+    CHECK(hold(keys, false, false, false, 100) == Events{KeyEvent::Ok});
+    CHECK(hold(keys, false, true, false, 1000) == Events{KeyEvent::OkLong});
+    CHECK(hold(keys, false, true, false, 2500) == Events{KeyEvent::PowerHold});
+    CHECK(hold(keys, false, false, false, 100).empty());
+
+    // Keys down at the start say nothing, not even when let go; then they work.
+    KeyReader woken;
+    woken.begin(true, true, false);
+    CHECK(!woken.idle());
+    CHECK(hold(woken, true, true, false, 4000).empty());
+    CHECK(hold(woken, false, false, false, 100).empty() && woken.idle());
+    CHECK(hold(woken, false, true, false, 100).empty());
+    CHECK(hold(woken, false, false, false, 100) == Events{KeyEvent::Ok});
+}
+
 // ---------------------------------------------------------- no connection ---
 
 // Without a connection the map stays in use: a line under the status bar says
@@ -2682,21 +2778,16 @@ static void testTextFits() {
         s.activePlace = 0;
         st.updateVersion = "";
 
-        // Moving the map: the hints of each axis, at both ends of the zoom;
-        // then the menu of a moved map.
+        // Moving the map, with the arrow each way; then the menu of a moved map.
         ui.key(Key::OkLong, now += 100);  // back to the map...
-        ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
-        ui.key(Key::Right, now += 100);
+        ui.key(Key::OkLong, now += 100);  // ...and into the menu, on "move map"
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Move);
-        for (int axis = 0; axis < 3; ++axis) {
-            for (uint8_t zoom : {uint8_t(0), uint8_t(kZoomCount - 1)}) {
-                s.zoom = zoom;
-                look("moving the map");
-            }
+        for (int heading = 0; heading < 8; ++heading) {
+            look("moving the map");
             ui.key(Key::Right, now += 100);
-            ui.key(Key::Ok, now += 100);
         }
+        ui.key(Key::Ok, now += 100);
         ui.key(Key::OkLong, now += 100);
         CHECK(ui.moved());
         look("a moved map");
@@ -2705,8 +2796,8 @@ static void testTextFits() {
             look("menu, a moved map");
             ui.key(Key::Right, now += 100);
         }
-        for (int row = 0; row < 3; ++row) ui.key(Key::Left, now += 100);
-        ui.key(Key::Ok, now += 100);  // back to the place
+        for (int row = 0; row < 2; ++row) ui.key(Key::Left, now += 100);
+        ui.key(Key::Ok, now += 100);  // back to the place, from the second row
         CHECK(!ui.moved());
         s.zoom = 2;
 
@@ -2854,6 +2945,7 @@ int main() {
     testUi();
     testCardDownload();
     testMapLanguage();
+    testKeys();
     testNoLinkNotice();
     testTextFits();
     testPhoneLink();
