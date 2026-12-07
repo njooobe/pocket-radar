@@ -15,8 +15,6 @@ namespace pr {
 namespace {
 constexpr int kMenuRows = 6;   // rows of the menu on screen at once
 constexpr uint32_t kFormatConfirmMs = 5000;  // how long "format" waits for the second OK
-constexpr uint16_t kSleepSteps[] = {0, 30, 60, 300};  // seconds; 0 = never
-constexpr uint8_t kDimSteps[] = {0, 15, 30, 60};      // seconds; 0 = never
 constexpr uint8_t kRefreshSteps[] = {5, 8, 15, 30};
 constexpr uint8_t kVolumeSteps[] = {0, 30, 60, 100};
 
@@ -311,12 +309,15 @@ void Ui::menuAction() {
             changed(false);
             break;
         case MenuItem::DimAfter:
+            // Only the times before the display rests, then "never": a longer
+            // one would be shortened at once, and the row would never go round.
             s_.dimAfterSec = nextStep(kDimSteps, s_.dimAfterSec);
+            if (s_.screenTimeoutSec && s_.dimAfterSec >= s_.screenTimeoutSec) s_.dimAfterSec = 0;
             changed(false);
             break;
         case MenuItem::SleepAfter:
             s_.screenTimeoutSec = nextStep(kSleepSteps, s_.screenTimeoutSec);
-            changed(false);
+            changed(false);  // which shortens the time of the light, if it would no longer come first
             break;
         case MenuItem::Units:
             s_.units = Units((uint8_t(s_.units) + 1) % uint8_t(Units::Count));

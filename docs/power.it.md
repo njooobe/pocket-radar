@@ -109,13 +109,17 @@ le ripetizioni costano qualcosa in più.
 - **Lo zoom**: nelle viste strette gli aerei si muovono di più sullo schermo e
   il display viene ridisegnato fino a cinque volte al secondo; nelle viste
   larghe, o con il cielo vuoto, una volta al secondo.
-- **Il riposo del display** (*Riposo* nel menu): a display spento gli aerei
-  non vengono più chiesti.
-- **La luce abbassata** (*Attenua* nel menu, 30 secondi se non si cambia):
-  dopo un po' senza toccare i tasti la retroilluminazione scende a metà
-  luminosità, che per l'occhio è la metà ma per la batteria è un quarto della
-  corrente. Qualsiasi tasto la riporta su (e fa comunque il suo lavoro); un
-  codice di abbinamento o un aereo in emergenza anche.
+- **Il riposo del display** (*Riposo* nel menu: dopo 1, 2, 5, 10 o 20 minuti
+  senza tasti, oppure mai, che è come parte): a display spento gli aerei non
+  vengono più chiesti.
+- **La luce abbassata** (*Attenua* nel menu: dopo 30 secondi, come parte, 1, 2
+  o 5 minuti, oppure mai): dopo un po' senza toccare i tasti la
+  retroilluminazione scende a metà luminosità, che per l'occhio è la metà ma
+  per la batteria è un quarto della corrente. Qualsiasi tasto la riporta su (e
+  fa comunque il suo lavoro); un codice di abbinamento o un aereo in emergenza
+  anche. Viene sempre prima del riposo del display: *Attenua* si può mettere
+  solo sui tempi più brevi (l'app mostra gli altri in grigio), e un *Riposo*
+  più breve accorcia anche lei.
 
 ## Il resto (ipotesi)
 

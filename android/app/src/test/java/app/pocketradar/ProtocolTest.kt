@@ -26,6 +26,8 @@ import app.pocketradar.ble.nearestAircraft
 import app.pocketradar.ble.plainFileName
 import app.pocketradar.ble.textField
 import app.pocketradar.data.AdsbApi
+import app.pocketradar.ui.dimBefore
+import app.pocketradar.ui.dimChoices
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -306,5 +308,21 @@ class ProtocolTest {
         val places = listOf(Place("UNA CASA IN RIVA AL MARE", 1.0, 2.0), Place("A".repeat(21) + "É", 3.0, 4.0))
         val config = decodeConfig(ConfigWriter().places(places, 0).build(), 1)
         assertEquals(listOf("UNA CASA IN RIVA AL MA", "A".repeat(21)), config.places.map { it.name })
+    }
+
+    @Test
+    fun theLightIsLoweredBeforeTheDisplayRests() {
+        // The app's times for the light, by index: 30 seconds, 1, 2 and 5 minutes, never.
+        assertEquals(listOf(0, 1, 2, 3, 4), dimChoices(0))  // a display that never rests leaves them all
+        assertEquals(listOf(0, 4), dimChoices(60))
+        assertEquals(listOf(0, 1, 2, 4), dimChoices(300))
+        assertEquals(listOf(0, 1, 2, 3, 4), dimChoices(600))
+        // A shorter rest shortens the light with it, as the device does (core tests: applySettings).
+        assertEquals(30, dimBefore(60, 300))
+        assertEquals(120, dimBefore(300, 300))
+        assertEquals(300, dimBefore(600, 300))
+        assertEquals(300, dimBefore(0, 300))
+        assertEquals(0, dimBefore(60, 0))
+        assertEquals(0, dimBefore(20, 30))
     }
 }

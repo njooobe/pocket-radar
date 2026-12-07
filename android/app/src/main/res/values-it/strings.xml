@@ -174,18 +174,19 @@
     <string name="card_delete_title">Eliminare %1$s dalla scheda?</string>
     <string name="card_delete_map">Senza questo file il dispositivo usa la mappa interna, meno dettagliata. L\'app la può ricopiare.</string>
     <string-array name="dim_options">
-        <item>Mai</item>
-        <item>15 secondi</item>
-        <item>30 secondi</item>
-        <item>1 minuto</item>
-    </string-array>
-    <string-array name="timeout_options">
-        <item>Mai</item>
         <item>30 secondi</item>
         <item>1 minuto</item>
         <item>2 minuti</item>
         <item>5 minuti</item>
+        <item>Mai</item>
+    </string-array>
+    <string-array name="timeout_options">
+        <item>1 minuto</item>
+        <item>2 minuti</item>
+        <item>5 minuti</item>
         <item>10 minuti</item>
+        <item>20 minuti</item>
+        <item>Mai</item>
     </string-array>
     <string-array name="filter_options">
         <item>Tutti</item>

@@ -434,7 +434,7 @@ void cmdSet(int argc, char** argv) {
     std::lock_guard<std::mutex> lock(st.mutex);
     const int v = atoi(argv[2]);
     if (!strcmp(argv[1], "brightness")) st.settings.brightness = uint8_t(v);
-    else if (!strcmp(argv[1], "dim")) st.settings.dimAfterSec = uint8_t(v);  // seconds without keys; 0 = never
+    else if (!strcmp(argv[1], "dim")) st.settings.dimAfterSec = uint16_t(v);  // seconds without keys; 0 = never
     else if (!strcmp(argv[1], "timeout")) st.settings.screenTimeoutSec = uint16_t(v);
     else if (!strcmp(argv[1], "refresh")) st.settings.refreshSec = uint8_t(v);
     else if (!strcmp(argv[1], "units")) st.settings.units = pr::Units(v);

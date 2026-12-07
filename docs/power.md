@@ -106,13 +106,17 @@ the repeats cost a little more.
 - **The zoom**: in narrow views the aircraft move more on the screen and the
   display is redrawn up to five times a second; in wide views, or with an
   empty sky, once a second.
-- **The display resting** (*Sleep* in the menu): with the display off, no
-  aircraft are asked for.
-- **The dimmed light** (*Dim* in the menu, 30 seconds unless changed): after a
-  while without touching the keys the backlight drops to half brightness,
-  which to the eye is half but for the battery is a quarter of the current.
-  Any key brings it back up (and still does its job); so does a pairing code or
-  an aircraft in an emergency.
+- **The display resting** (*Sleep* in the menu: after 1, 2, 5, 10 or 20
+  minutes without keys, or never, which is how it starts): with the display
+  off, no aircraft are asked for.
+- **The dimmed light** (*Dim* in the menu: after 30 seconds, as it starts, 1,
+  2 or 5 minutes, or never): after a while without touching the keys the
+  backlight drops to half brightness, which to the eye is half but for the
+  battery is a quarter of the current. Any key brings it back up (and still
+  does its job); so does a pairing code or an aircraft in an emergency. It
+  always comes before the display rests: *Dim* can be set only to the shorter
+  times (the app shows the others greyed out), and a shorter *Sleep* shortens
+  it too.
 
 ## The rest (assumptions)
 

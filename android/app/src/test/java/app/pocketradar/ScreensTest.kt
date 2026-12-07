@@ -11,9 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -131,6 +133,22 @@ class ScreensTest(private val language: String) {
         }
         compose.onNodeWithText(text(R.string.display_brightness)).assertExists()
         compose.onNodeWithText(text(R.string.display_language)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp-xhdpi")
+    fun dimTimesAfterTheDisplayRestsAreGreyedOut() {
+        Radar.startDemo()
+        // The display rests after two minutes: the light can drop after 30 seconds or a minute, or never.
+        val config = Radar.state.value.config!!.copy(screenTimeoutSec = 120, dimAfterSec = 30)
+        show { Column(Modifier.padding(16.dp)) { DisplayCard(config) } }
+        val times = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.dim_options)
+        compose.onNodeWithText(times[0]).performClick()  // the row shows the time chosen; the list opens
+        compose.onAllNodesWithText(times[0]).assertCountEquals(2)
+        compose.onNodeWithText(times[1]).assertIsEnabled()
+        compose.onNode(hasText(times[2]) and isNotEnabled()).assertExists()  // (the other one is the row of the display's rest)
+        compose.onNodeWithText(times[3]).assertIsNotEnabled()
+        compose.onNodeWithText(times[4]).assertIsEnabled()
     }
 
     @Test

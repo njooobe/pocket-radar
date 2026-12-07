@@ -30,6 +30,11 @@ constexpr double kMaxLat = 85.0;  // how far north or south a place, or the view
 float zoomWidthKm(int zoom);  // 0 = widest
 int zoomScaleBarKm(int zoom);
 
+// The times one can choose for the light to be lowered and for the display to
+// rest, in seconds without a key. 0 = never: it comes after the longest.
+constexpr uint16_t kDimSteps[] = {0, 30, 60, 120, 300};
+constexpr uint16_t kSleepSteps[] = {0, 60, 120, 300, 600, 1200};
+
 struct Settings {
     static constexpr int kMaxPlaces = 6;
     static constexpr uint8_t kFollowPhone = 0xFF;
@@ -41,10 +46,11 @@ struct Settings {
     uint8_t brightness = 70;       // percent
     Filter filter = Filter::All;
     Units units = Units::Aviation;
-    uint16_t screenTimeoutSec = 0; // 0 = never
+    uint16_t screenTimeoutSec = 0; // without a key pressed for this long the display rests; 0 = never
     // Without a key pressed for this long the light drops to half the
     // brightness (a quarter of its current): it is what draws most. 0 = never.
-    uint8_t dimAfterSec = 30;
+    // Always sooner than the display rests: sanitize() shortens it if not.
+    uint16_t dimAfterSec = 30;
     uint8_t refreshSec = 8;
     uint8_t volume = 60;           // percent; 0 = silent
     bool alertOverhead = true;     // a sound when an aircraft passes close overhead
@@ -76,7 +82,7 @@ constexpr uint8_t kTimezone = 10;      // POSIX TZ string, 1..39 bytes
 constexpr uint8_t kVolume = 11;        // u8 percent, 0 = silent
 constexpr uint8_t kAlerts = 12;        // u8 bits: 1 overhead, 2 emergency
 constexpr uint8_t kPhoneLink = 13;     // u8: 0 = Bluetooth only when needed, 1 = always on
-constexpr uint8_t kDimAfter = 14;      // u8 seconds without keys before the light is lowered; 0 = never
+constexpr uint8_t kDimAfter = 14;      // u16 seconds without keys before the light is lowered; 0 = never
 constexpr uint8_t kLanguage = 15;      // u8: 0 English, 1 Italian
 constexpr uint8_t kWifiClear = 16;     // empty
 constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password

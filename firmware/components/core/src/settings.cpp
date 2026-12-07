@@ -70,6 +70,15 @@ void Settings::sanitize() {
     if (refreshSec < 3) refreshSec = 3;
     if (refreshSec > 60) refreshSec = 60;
     if (volume > 100) volume = 100;
+    // The light is lowered before the display rests, or not at all: a time
+    // for it that is not the shorter gives way to the longest one that is.
+    if (dimAfterSec && screenTimeoutSec && dimAfterSec >= screenTimeoutSec) {
+        uint16_t sooner = 0;
+        for (uint16_t step : kDimSteps) {
+            if (step < screenTimeoutSec) sooner = step;
+        }
+        dimAfterSec = sooner;
+    }
 }
 
 size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
@@ -81,17 +90,21 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
         out[n++] = v;
         return true;
     };
+    auto tlv16 = [&](uint8_t tag, uint16_t v) {
+        if (n + 4 > cap) return false;
+        out[n++] = tag;
+        out[n++] = 2;
+        put16(out + n, v);
+        n += 2;
+        return true;
+    };
     if (!tlv8(tlv::kBrightness, s.brightness)) return 0;
-    if (n + 4 > cap) return 0;
-    out[n++] = tlv::kScreenTimeout;
-    out[n++] = 2;
-    put16(out + n, s.screenTimeoutSec);
-    n += 2;
+    if (!tlv16(tlv::kScreenTimeout, s.screenTimeoutSec)) return 0;
     if (!tlv8(tlv::kRefresh, s.refreshSec)) return 0;
     if (!tlv8(tlv::kVolume, s.volume)) return 0;
     if (!tlv8(tlv::kAlerts, uint8_t((s.alertOverhead ? 1 : 0) | (s.alertEmergency ? 2 : 0)))) return 0;
     if (!tlv8(tlv::kPhoneLink, s.phoneAlways ? 1 : 0)) return 0;
-    if (!tlv8(tlv::kDimAfter, s.dimAfterSec)) return 0;
+    if (!tlv16(tlv::kDimAfter, s.dimAfterSec)) return 0;
     if (!tlv8(tlv::kLanguage, uint8_t(s.language))) return 0;
     if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
     if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
@@ -139,7 +152,10 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
             case tlv::kRefresh: if (l >= 1) s.refreshSec = v[0]; break;
             case tlv::kVolume: if (l >= 1) s.volume = v[0]; break;
             case tlv::kPhoneLink: if (l >= 1) s.phoneAlways = v[0] != 0; break;
-            case tlv::kDimAfter: if (l >= 1) s.dimAfterSec = v[0]; break;
+            case tlv::kDimAfter:  // one byte until it could be longer than four minutes: settings saved then still load
+                if (l >= 2) s.dimAfterSec = get16(v);
+                else if (l == 1) s.dimAfterSec = v[0];
+                break;
             case tlv::kLanguage: if (l >= 1) s.language = Language(v[0]); break;
             case tlv::kAlerts:
                 if (l >= 1) {

@@ -178,7 +178,7 @@ std::string build() {
     Settings s;
     s.setDefaults();
     s.brightness = 30;
-    s.screenTimeoutSec = 300;
+    s.screenTimeoutSec = 1200;
     s.refreshSec = 10;
     s.units = Units::Metric;
     s.filter = Filter::Airborne;
@@ -194,11 +194,11 @@ std::string build() {
     s.alertOverhead = false;
     s.alertEmergency = true;
     s.phoneAlways = true;
-    s.dimAfterSec = 15;
+    s.dimAfterSec = 300;
     s.language = Language::Italian;
     const size_t n = encodeSettings(s, buf, sizeof buf);
-    o << "  \"settings\": {\"brightness\": 30, \"screenTimeoutSec\": 300, \"refreshSec\": 10, \"volume\": 30, "
-         "\"alertOverhead\": false, \"alertEmergency\": true, \"phoneAlways\": true, \"dimAfterSec\": 15, \"language\": 1, "
+    o << "  \"settings\": {\"brightness\": 30, \"screenTimeoutSec\": 1200, \"refreshSec\": 10, \"volume\": 30, "
+         "\"alertOverhead\": false, \"alertEmergency\": true, \"phoneAlways\": true, \"dimAfterSec\": 300, \"language\": 1, "
          "\"units\": 1, "
          "\"filter\": 1, \"zoom\": 4, \"timezone\": \"GMT0BST,M3.5.0/1,M10.5.0\", \"activePlace\": 1, "
          "\"places\": [{\"name\": \"MILANO\", \"lat\": 45.4642, \"lon\": 9.19}, "

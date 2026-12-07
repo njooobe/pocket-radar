@@ -51,7 +51,7 @@ CARD_STATES = ["none", "unreadable (not FAT32)", "ready", "ejected"]
 PLACE_NAME_BYTES = 22  # as long as a name on the device's map
 
 TLV = {"brightness": (1, "B"), "timeout": (2, "<H"), "refresh": (3, "B"), "units": (4, "B"),
-       "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B"), "phone": (13, "B"), "dim": (14, "B"),
+       "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B"), "phone": (13, "B"), "dim": (14, "<H"),
        "lang": (15, "B")}
 TLV_NAMES = {1: "brightness", 2: "sleep after", 3: "refresh", 4: "units", 5: "filter", 6: "zoom",
              7: "active place", 8: "(clear places)", 9: "place", 10: "time zone", 11: "volume", 12: "alerts",
@@ -274,7 +274,7 @@ def decode_config(body: bytes) -> list[str]:
             out.append(f"{name}: {v[8:].decode('utf-8', 'replace')} {lat / 1e5:.4f} {lon / 1e5:.4f}")
         elif tag in (10, 18):
             out.append(f"{name}: {v.decode('utf-8', 'replace')}")
-        elif tag == 2:
+        elif tag in (2, 14) and n == 2:
             out.append(f"{name}: {struct.unpack('<H', v)[0]}")
         elif n == 1:
             out.append(f"{name}: {v[0]}")

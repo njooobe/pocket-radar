@@ -437,8 +437,21 @@ private fun WifiCard(config: DeviceConfig, wifiUp: Boolean) {
 
 // ---------------------------------------------------------------- display ----
 
-private val timeoutSeconds = listOf(0, 30, 60, 120, 300, 600)
-private val dimSeconds = listOf(0, 15, 30, 60)
+// As the device's own menu offers them, and in the order of R.array.timeout_options and dim_options.
+private val timeoutSeconds = listOf(60, 120, 300, 600, 1200, 0)
+private val dimSeconds = listOf(30, 60, 120, 300, 0)
+
+/**
+ * The light is lowered before the display rests, or never: the times for it that [timeoutSec]
+ * leaves to choose, as indices into [dimSeconds]. The device holds to the same rule.
+ */
+internal fun dimChoices(timeoutSec: Int): List<Int> =
+    dimSeconds.indices.filter { dimSeconds[it] == 0 || timeoutSec == 0 || dimSeconds[it] < timeoutSec }
+
+/** What a time for the light becomes when the display rests after [timeoutSec]: the longest that still comes first. */
+internal fun dimBefore(timeoutSec: Int, dimSec: Int): Int =
+    if (dimSec == 0 || timeoutSec == 0 || dimSec < timeoutSec) dimSec
+    else dimSeconds.filter { it in 1 until timeoutSec }.maxOrNull() ?: 0
 
 @Composable
 internal fun DisplayCard(config: DeviceConfig) {
@@ -450,17 +463,28 @@ internal fun DisplayCard(config: DeviceConfig) {
             valueText = { "$it%" },
             onChange = { Radar.configure { brightness(it) } },
         )
+        // Every time is listed; the ones that would not come before the display rests are greyed out.
+        val dims = dimChoices(config.screenTimeoutSec)
         MenuRow(
             label = stringResource(R.string.display_dim),
             options = stringArrayResource(R.array.dim_options).toList(),
             selected = dimSeconds.indexOf(config.dimAfterSec).coerceAtLeast(0),
             onSelect = { Radar.configure { dimAfter(dimSeconds[it]) } },
+            enabled = { it in dims },
         )
         MenuRow(
             label = stringResource(R.string.display_timeout),
             options = stringArrayResource(R.array.timeout_options).toList(),
             selected = timeoutSeconds.indexOf(config.screenTimeoutSec).coerceAtLeast(0),
-            onSelect = { Radar.configure { screenTimeout(timeoutSeconds[it]) } },
+            onSelect = {
+                // The light gives way at once, as it will on the device.
+                val timeout = timeoutSeconds[it]
+                val dim = dimBefore(timeout, config.dimAfterSec)
+                Radar.configure {
+                    screenTimeout(timeout)
+                    if (dim != config.dimAfterSec) dimAfter(dim)
+                }
+            },
         )
         MenuRow(
             label = stringResource(R.string.display_zoom),
@@ -798,7 +822,13 @@ private fun SliderRow(label: String, value: Int, range: IntRange, valueText: @Co
 }
 
 @Composable
-private fun MenuRow(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+private fun MenuRow(
+    label: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    enabled: (Int) -> Boolean = { true },  // an option that cannot be chosen now is shown greyed out
+) {
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -808,6 +838,7 @@ private fun MenuRow(label: String, options: List<String>, selected: Int, onSelec
                 options.forEachIndexed { index, text ->
                     DropdownMenuItem(
                         text = { Text(text) },
+                        enabled = enabled(index),
                         onClick = {
                             open = false
                             if (index != selected) onSelect(index)

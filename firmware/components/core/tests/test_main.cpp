@@ -353,8 +353,8 @@ static void testSettings() {
     s.brightness = 30;
     s.filter = Filter::High;
     s.units = Units::Metric;
-    s.screenTimeoutSec = 90;
-    s.dimAfterSec = 60;
+    s.screenTimeoutSec = 1200;
+    s.dimAfterSec = 300;
     s.refreshSec = 12;
     s.language = Language::Italian;
     std::strcpy(s.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
@@ -367,7 +367,22 @@ static void testSettings() {
     CHECK(applySettings(t, buf, n));
     CHECK(t.placeCount == 2 && t.activePlace == 1 && t.zoom == 4 && t.brightness == 30);
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
-    CHECK(t.screenTimeoutSec == 90 && t.refreshSec == 12 && t.dimAfterSec == 60);
+    CHECK(t.screenTimeoutSec == 1200 && t.refreshSec == 12 && t.dimAfterSec == 300);
+    {
+        // The light is lowered before the display rests: whoever sets the two
+        // times (the phone, saved settings), one that is not the shorter gives
+        // way to the longest that is, or to none.
+        const uint8_t sleepSoon[] = {tlv::kScreenTimeout, 2, 120, 0};
+        CHECK(applySettings(t, sleepSoon, sizeof sleepSoon) && t.screenTimeoutSec == 120 && t.dimAfterSec == 60);
+        const uint8_t dimLate[] = {tlv::kDimAfter, 2, 0x2C, 0x01};  // five minutes
+        CHECK(applySettings(t, dimLate, sizeof dimLate) && t.screenTimeoutSec == 120 && t.dimAfterSec == 60);
+        const uint8_t sleepAtOnce[] = {tlv::kScreenTimeout, 2, 20, 0};
+        CHECK(applySettings(t, sleepAtOnce, sizeof sleepAtOnce) && t.dimAfterSec == 0);
+        const uint8_t neverSleep[] = {tlv::kScreenTimeout, 2, 0, 0, tlv::kDimAfter, 2, 0x2C, 0x01};
+        CHECK(applySettings(t, neverSleep, sizeof neverSleep) && t.screenTimeoutSec == 0 && t.dimAfterSec == 300);
+        const uint8_t oneByte[] = {tlv::kDimAfter, 1, 30};  // as it was saved when it was a byte
+        CHECK(applySettings(t, oneByte, sizeof oneByte) && t.dimAfterSec == 30);
+    }
     CHECK(t.language == Language::Italian);
     CHECK(!std::strcmp(t.timezone, "GMT0BST,M3.5.0/1,M10.5.0"));
     CHECK(!std::strcmp(t.places[1].name, "LAVORO"));
@@ -1803,17 +1818,25 @@ static void testUi() {
     CHECK(s.filter == Filter::Airborne);
     ui.key(Key::Right, now += 100);  // lower the light after a while
     s.dimAfterSec = 30;
-    ui.key(Key::Ok, now += 100);
-    CHECK(s.dimAfterSec == 60);
-    ui.key(Key::Ok, now += 100);
-    CHECK(s.dimAfterSec == 0);       // round to "never"
+    s.screenTimeoutSec = 0;
+    for (uint16_t next : {60, 120, 300, 0, 30}) {  // round, with "never" after the longest
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.dimAfterSec == next);
+    }
+    s.screenTimeoutSec = 120;        // with a display that rests, only the times before it does
+    for (uint16_t next : {60, 0, 30}) {
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.dimAfterSec == next && s.screenTimeoutSec == 120);
+    }
     ui.key(Key::Right, now += 100);  // display sleep
     s.screenTimeoutSec = 0;
-    ui.key(Key::Ok, now += 100);
-    CHECK(s.screenTimeoutSec == 30);
-    s.screenTimeoutSec = 300;
-    ui.key(Key::Ok, now += 100);
-    CHECK(s.screenTimeoutSec == 0);  // round to "never"
+    s.dimAfterSec = 300;
+    ui.key(Key::Ok, now += 100);     // a minute: the light, which was to wait five, now drops after half of one
+    CHECK(s.screenTimeoutSec == 60 && s.dimAfterSec == 30);
+    for (uint16_t next : {120, 300, 600, 1200, 0}) {  // longer ones leave it alone
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.screenTimeoutSec == next && s.dimAfterSec == 30);
+    }
     ui.key(Key::Right, now += 100);  // units
     s.units = Units::Nautical;
     ui.key(Key::Ok, now += 100);
@@ -2745,8 +2768,8 @@ static void testTextFits() {
         CHECK(ui.screen() == Ui::Screen::Menu);
         struct Variant {
             Filter filter;
-            uint8_t volume, dimAfterSec;
-            uint16_t sleepSec;
+            uint8_t volume;
+            uint16_t dimAfterSec, sleepSec;
             bool phoneAlways;
             int32_t cardMb;
             const char* update;
@@ -2754,9 +2777,9 @@ static void testTextFits() {
         };
         const Variant variants[] = {
             {Filter::All, 0, 30, 0, false, -1, "", 0},
-            {Filter::Airborne, 30, 240, 600, true, 31000, "0.10.12-WWWW", Settings::kFollowPhone},
-            {Filter::High, 60, 0, 90, false, -2, "", 0},
-            {Filter::Low, 100, 45, 3600, true, -3, "", 0},
+            {Filter::Airborne, 30, 300, 1200, true, 31000, "0.10.12-WWWW", Settings::kFollowPhone},
+            {Filter::High, 60, 0, 600, false, -2, "", 0},
+            {Filter::Low, 100, 120, 0, true, -3, "", 0},
         };
         for (const Variant& v : variants) {
             s.filter = v.filter;

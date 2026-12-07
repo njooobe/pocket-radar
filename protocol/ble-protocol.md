@@ -232,7 +232,7 @@ The same form is used to save the settings in the device's memory.
 | 11 | u8 | volume of the sound alerts in percent; 0 = silent |
 | 12 | u8 | alerts on, as bits: 1 = an aircraft passing close by, 2 = an aircraft in an emergency |
 | 13 | u8 | Bluetooth: 0 = on only when the phone is needed, 1 = always on |
-| 14 | u8 | after how many seconds without keys the display light drops to half; 0 = never |
+| 14 | u16 | after how many seconds without keys the display light drops to half; 0 = never. Always sooner than the display goes off (tag 2): a time that is not is shortened by the device to the longest of its own choices that is (30, 60, 120, 300), or to never |
 | 15 | u8 | the device's language: 0 English, 1 Italian |
 | 16 | — | empties the list of Wi-Fi networks |
 | 17 | u8, text, text | adds a network: length of the name, name, password |
