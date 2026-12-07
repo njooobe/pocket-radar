@@ -51,7 +51,7 @@ codice del dispositivo.
 | Bluetooth acceso solo quando serve | sul dispositivo provato, anche con il telefono vero; nell'app l'avviso «fa da solo» e *Collega adesso* sono **da provare** sul telefono |
 | Luce del display che si abbassa da sola | provata sulla scheda, con il transistor sul GPIO 7 ([hardware/wiring.it.md](hardware/wiring.it.md)) |
 | Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
-| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display. La sezione dell'app è **da provare** sul telefono |
+| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display, anche scaricando la mappa dettagliata via Wi-Fi (21 MB in 80 s) e togliendo il Wi-Fi a metà, che lascia la mappa che c'era. La sezione dell'app è **da provare** sul telefono |
 | Inglese e italiano | dispositivo, app e nomi sulla mappa. Sulla scheda: il menu cambia lingua e la scelta resta dopo un riavvio; i nomi sulla mappa sono controllati nel simulatore e dai test. L'app in italiano è **da provare** sul telefono |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria, contenitore | da fare: [docs/power.it.md](docs/power.it.md) dice quale batteria e come collegarla |
@@ -74,8 +74,9 @@ il display va a riposo (*Riposo*), le unità di misura, ogni quanto chiedere gli
 aerei, il volume, quando tenere acceso il Bluetooth (*Telefono*: sempre, o
 solo se serve) e la lingua; *Info* mostra il collegamento, se il telefono è
 collegato, la mappa in uso e la scheda SD; *Scheda SD* mostra lo spazio e
-permette di smontarla, montarla (anche una inserita a dispositivo acceso) e
-formattarla. Se sulla scheda c'è un firmware nuovo compare anche *Aggiorna*.
+permette di smontarla, montarla (anche una inserita a dispositivo acceso),
+formattarla e, con il Wi-Fi, scaricarci la mappa dettagliata. Se sulla scheda
+c'è un firmware nuovo compare anche *Aggiorna*.
 
 *Sposta mappa* sposta la vista con i tasti, un quarto di schermo a pressione, e
 una croce ne segna il centro: la mappa resta lì, con gli aerei intorno, finché

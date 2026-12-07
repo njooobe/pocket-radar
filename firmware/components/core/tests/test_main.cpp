@@ -1472,12 +1472,13 @@ static void testMapFile() {
 struct RecordingHost : Host {
     int viewChanges = 0, saves = 0, powerOffs = 0, updates = 0, soundPreviews = 0;
     int overheads = 0, emergencies = 0;
-    int ejects = 0, mounts = 0, formats = 0;
+    int ejects = 0, mounts = 0, formats = 0, getMaps = 0;
     void alert(Alert kind) override { ++(kind == Alert::Emergency ? emergencies : overheads); }
     void installUpdate() override { ++updates; }
     void cardEject() override { ++ejects; }
     void cardMount() override { ++mounts; }
     void cardFormat() override { ++formats; }
+    void cardGetMap() override { ++getMaps; }
     void soundPreview() override { ++soundPreviews; }
     int backlight = -1;
     std::string route;
@@ -2077,6 +2078,117 @@ static void testUi() {
     CHECK(ui.queryRadiusKm() > 0);
 }
 
+// The detailed map from the releases, asked for on the card's screen: offered
+// with Wi-Fi and a card ready, not while a file is coming to the card. How the
+// download ended is said once.
+static void testCardDownload() {
+    Settings s;
+    s.setDefaults();
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, nullptr, host);
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas fb(px.data(), kScreenW, kScreenH);
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+    st.cardMb = 3780;
+    uint32_t now = 1000;
+    ui.render(fb, st, now);
+    ui.key(Key::OkLong, now += 100);  // the menu...
+    for (int i = 0; i < 12; ++i) ui.key(Key::Right, now += 100);
+    ui.key(Key::Ok, now += 100);      // ...and its card row
+    CHECK(ui.screen() == Ui::Screen::Card);
+    ui.render(fb, st, now += 100);
+    ui.key(Key::Left, now += 100);    // round from the first row to the last
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.getMaps == 1 && std::strcmp(ui.toastText(), tr(Str::CardGetting)) == 0);
+
+    // While it comes the row gives way: the last one is "format" again (which asks first).
+    st.cardIncomingPct = 0;
+    st.cardIncomingFromWifi = true;
+    ui.render(fb, st, now += 2000);
+    ui.key(Key::Left, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.getMaps == 1 && host.formats == 0);
+    ui.key(Key::Right, now += 100);   // moving away is a "no"
+
+    // It arrived: a note says so once, then the screen keeps saying it.
+    std::vector<TextBox> texts;
+    fb.traceText(&texts);
+    auto shows = [&](Str what) {  // a frame now: is that text in it?
+        texts.clear();
+        ui.render(fb, st, now += 100);
+        for (const TextBox& b : texts) {
+            if (b.text == tr(what)) return true;
+        }
+        return false;
+    };
+    st.cardIncomingPct = -1;
+    st.cardIncomingFromWifi = false;
+    st.mapDownloadsEnded = 1;
+    st.mapDownloadOk = true;
+    ui.render(fb, st, now += 2000);
+    CHECK(std::strcmp(ui.toastText(), tr(Str::MapUpdated)) == 0);
+    now += 2000;  // the note goes...
+    CHECK(shows(Str::MapUpdated) && ui.toastText()[0] == 0);  // ...what it said stays
+    ui.render(fb, st, now += 2000);
+    CHECK(ui.toastText()[0] == 0);  // said once
+
+    // Asked again: the progress takes the place of the line, and this one fails.
+    ui.key(Key::Left, now += 100);    // round from the first row to the download
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.getMaps == 2 && host.ejects == 0);
+    CHECK(!shows(Str::MapUpdated));
+    st.mapDownloadsEnded = 2;
+    st.mapDownloadOk = false;
+    ui.render(fb, st, now += 100);
+    CHECK(std::strcmp(ui.toastText(), tr(Str::DownloadFailed)) == 0);
+    now += 2000;
+    CHECK(shows(Str::DownloadFailed));
+
+    // Asked again and failed at once, between two frames: the result is the
+    // same as before, the count is not, and it is said again.
+    ui.key(Key::Left, now += 100);    // (after an action the first row is chosen again)
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.getMaps == 3 && host.ejects == 0);
+    st.mapDownloadsEnded = 3;
+    ui.render(fb, st, now += 100);
+    CHECK(std::strcmp(ui.toastText(), tr(Str::DownloadFailed)) == 0);
+    now += 2000;
+
+    // Leaving the screen ends it: back on it, nothing more to say.
+    ui.key(Key::OkLong, now += 100);  // the menu, still on its card row
+    CHECK(ui.screen() == Ui::Screen::Menu);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Card && !shows(Str::DownloadFailed));
+
+    // An ending that comes while elsewhere: said there, written here at the next visit.
+    ui.key(Key::OkLong, now += 100);  // the menu
+    ui.key(Key::OkLong, now += 100);  // the map
+    CHECK(ui.screen() == Ui::Screen::Map);
+    st.mapDownloadsEnded = 4;
+    st.mapDownloadOk = true;
+    ui.render(fb, st, now += 100);
+    CHECK(std::strcmp(ui.toastText(), tr(Str::MapUpdated)) == 0);
+    now += 2000;
+    ui.key(Key::OkLong, now += 100);  // the menu...
+    for (int i = 0; i < 12; ++i) ui.key(Key::Right, now += 100);
+    ui.key(Key::Ok, now += 100);      // ...and its card row
+    CHECK(ui.screen() == Ui::Screen::Card && shows(Str::MapUpdated));
+
+    // Without Wi-Fi there is nothing to download with: two rows, the last is "format".
+    st.link = LinkKind::Phone;
+    ui.render(fb, st, now += 2000);
+    ui.key(Key::Left, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(host.getMaps == 3 && host.formats == 0);
+    ui.key(Key::Ok, now += 100);      // the second OK formats
+    CHECK(host.formats == 1);
+    fb.traceText(nullptr);
+}
+
 // The map's place names follow the language at once, wherever the change comes
 // from: the frame after a change is the frame of a device started in it.
 static void testMapLanguage() {
@@ -2533,6 +2645,29 @@ static void testTextFits() {
         look("card, formatting");
         now += 2000;
         st.cardIncomingPct = -1;
+        // The map from the releases: its row, the note when asked, its progress, how it ended.
+        look("card, ready with Wi-Fi");
+        ui.key(Key::Left, now += 100);  // round to the last row
+        look("card, the download row");
+        ui.key(Key::Ok, now += 100);
+        CHECK(host.getMaps == 1);
+        look("card, download asked");
+        now += 2000;
+        st.cardIncomingPct = 100;
+        st.cardIncomingFromWifi = true;
+        look("card, the map coming over Wi-Fi");
+        st.cardIncomingPct = -1;
+        st.cardIncomingFromWifi = false;
+        st.mapDownloadsEnded = 1;
+        st.mapDownloadOk = true;
+        look("card, map updated");
+        now += 2000;
+        look("card, map updated, after the note");
+        st.mapDownloadsEnded = 2;
+        st.mapDownloadOk = false;
+        look("card, download failed");
+        now += 2000;
+        look("card, download failed, after the note");
         for (int32_t mb : {-2, -3, -1}) {
             st.cardMb = mb;
             look("card, not ready");
@@ -2616,6 +2751,7 @@ int main() {
     testDetailedMap();
     testMapFile();
     testUi();
+    testCardDownload();
     testMapLanguage();
     testTextFits();
     testPhoneLink();

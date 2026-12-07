@@ -57,6 +57,12 @@ actions, chosen with ◀ ▶ and done with OK:
 - **Format**: the first OK asks *Erase all?*, the second (within five seconds)
   erases the card and makes it FAT32 again. It is also the way out for a card
   the device cannot read: those above 32 GB leave the factory in exFAT.
+- **Download map**, with Wi-Fi: the device downloads the detailed map (below)
+  onto the card, in about ninety seconds, and starts using it. A line shows
+  how far it got, then how it ended (*Map updated* or *Download failed*),
+  until you leave the screen. Meanwhile the device can be used: a note tells
+  the end wherever you are. If the file does not arrive whole, or its
+  checksum does not match, the map already on the card stays.
 
 The *Info* item tells whether the card is seen and which map is in use.
 
@@ -68,8 +74,10 @@ the 75 km view down, **main roads, railways, 227 000 towns and 6 300 minor
 airfields**.
 
 A ready-made copy is attached to the project's releases, as
-[the map of 6 December 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). The device can download
-it by itself over its Wi-Fi, in about ninety seconds:
+[the map of 6 December 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). The device downloads
+it by itself over its Wi-Fi, in about ninety seconds: from its menu (*Download
+map*, above; the address and the checksum are in menuconfig, *Pocket Radar:
+application*) or from the computer:
 
 ```sh
 tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-06/basemap.prmap basemap.prmap aa76d01e

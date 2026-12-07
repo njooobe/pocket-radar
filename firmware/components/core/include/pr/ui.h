@@ -37,7 +37,10 @@ struct Status {
     bool mapOnCard = false;          // the map in use comes from the SD card
     int32_t cardMb = -1;             // size of the SD card in MiB; -1 no card, -2 a card that cannot be read, -3 ejected
     int32_t cardFreeMb = -1;         // free space on it, -1 not known
-    int8_t cardIncomingPct = -1;     // a file coming from the phone: how much of it is on the card (-1: none)
+    int8_t cardIncomingPct = -1;     // a file coming to the card: how much of it is there (-1: none)
+    bool cardIncomingFromWifi = false;  // ... and the device downloads it over Wi-Fi (otherwise the phone sends it)
+    uint8_t mapDownloadsEnded = 0;   // downloads of the map asked from the menu that ended: one more says the latest did...
+    bool mapDownloadOk = false;      // ... and how it went
     const char* ssid = "";
     const char* ip = "";
     const char* version = "";
@@ -58,6 +61,7 @@ public:
     virtual void cardEject() {}                                     // stop using the card: it can be taken out
     virtual void cardMount() {}                                     // use it again
     virtual void cardFormat() {}                                    // erase it and give it a FAT32 file system
+    virtual void cardGetMap() {}                                    // download the detailed map onto it, over Wi-Fi
     virtual void soundPreview() {}                                  // the volume changed: let it be heard
     virtual void alert(Alert kind) { (void)kind; }                  // something worth a sound just appeared
 };
@@ -152,12 +156,16 @@ private:
     static constexpr int kMenuMax = int(MenuItem::PowerOff) + 1;  // each item at most once
     int menuItems(MenuItem* out) const;
     // The card screen: what can be done with the card as it is.
-    enum class CardDo : uint8_t { Eject, Mount, Format };
+    enum class CardDo : uint8_t { Eject, Mount, Format, GetMap };
+    static constexpr int kCardDoMax = 3;  // choices shown at once
     int cardActions(CardDo* out) const;
     void cardAction();
     bool formatArmed() const;
     int cardRow_ = 0;
     int32_t cardMb_ = -1;          // as the platform said at the latest frame
+    bool canDownload_ = false;     // ... and Wi-Fi is there, with nothing else coming to the card
+    uint8_t mapDownloadsSeen_ = 0;  // the downloads of the map whose ending was already said
+    int8_t mapOutcome_ = 0;        // how the latest one went, 1 or -1: written on the card screen until it is left
     uint32_t formatArmedMs_ = 0;   // the first OK on "format": a second one soon after erases the card
     int menuIndex_ = 0;
     int menuTop_ = 0;              // first row shown

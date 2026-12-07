@@ -113,6 +113,17 @@ void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
 // all of it arrived (and, if given, its CRC-32 in hexadecimal matches). Prints
 // progress: for the console.
 bool cardFetch(const char* url, const char* name, const char* expectedCrcHex);
+// The detailed map of the project's releases (CONFIG_PR_MAP_URL), asked for from
+// the menu: downloaded in the background into the card's folder, the same way.
+// False when a download is already running: that counts as one that failed.
+bool mapDownloadStart();
+struct MapDownload {
+    bool active = false;           // a file is coming to the card over Wi-Fi (this map, or one the console asked for)
+    uint32_t done = 0, total = 0;  // bytes; total 0 until the server has said
+    uint8_t ended = 0;             // downloads of the map asked from the menu that ended since the start...
+    bool ok = false;               // ... and how the latest one went
+};
+MapDownload mapDownloadState();
 bool cardRemove(const char* name);
 void cardLogNow();                         // writes the waiting warnings to the card now (before a restart)
 void cardList();                           // for the console

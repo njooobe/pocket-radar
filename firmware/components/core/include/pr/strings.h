@@ -99,12 +99,17 @@ enum class Str : uint8_t {
     CardTotal,
     CardFree,
     FromPhone,      // a file the phone is copying to the card
+    FromWifi,       // the map the device is downloading from the project's releases
     CardEject,
     CardMount,
     CardFormat,
     CardFormatSure, // the format row after the first OK: a second one erases everything
     CardFormatting,
     CardLooking,
+    CardGetMap,     // download the detailed map from the releases, over Wi-Fi
+    CardGetting,    // the note while the download starts
+    MapUpdated,
+    DownloadFailed,
     HintDo,
     HintConfirm,
     // pairing

@@ -5,7 +5,9 @@
 //   pocket-radar/firmware.bin    a new firmware to install (update.cpp)
 //
 // The device works the same without a card: everything here is optional.
+#include <atomic>
 #include <cerrno>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -20,6 +22,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "net/net.h"
+#include "sdkconfig.h"
 
 namespace app {
 
@@ -185,7 +188,44 @@ struct FetchJob {
     uint32_t done = 0, total = 0, crc = 0;
     uint32_t lastPrintMs = 0;
     bool writeFailed = false;
+    bool console = false;  // asked from the console: progress lines for the computer, messages there
 };
+
+// One download at a time, from the console or from the menu (the map). How far
+// it got, for the screen.
+std::atomic<bool> s_fetching{false};
+std::atomic<uint32_t> s_fetchDone{0}, s_fetchTotal{0};
+std::atomic<uint8_t> s_mapEnded{0};  // downloads of the map asked from the menu that ended...
+std::atomic<bool> s_mapOk{false};    // ... and how the latest one went
+
+// Takes the one place for a download: false when another one has it.
+bool fetchClaim() {
+    bool idle = false;
+    if (!s_fetching.compare_exchange_strong(idle, true)) return false;
+    s_fetchDone = 0;  // the screen must not show the previous one's progress
+    s_fetchTotal = 0;
+    return true;
+}
+
+// The end of a download of the map asked from the menu: the result first, so
+// that whoever sees the new count sees how it went.
+void mapEnded(bool ok) {
+    s_mapOk = ok;
+    ++s_mapEnded;
+}
+
+// Messages for whoever asked: the console, or the log when it was the menu.
+void say(bool console, bool problem, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
+void say(bool console, bool problem, const char* fmt, ...) {
+    char line[160];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    if (console) printf("%s\n", line);
+    else if (problem) ESP_LOGW(TAG, "%s", line);
+    else ESP_LOGI(TAG, "%s", line);
+}
 
 bool fetchSink(void* ctx, const uint8_t* data, size_t len) {
     auto* job = static_cast<FetchJob*>(ctx);
@@ -201,7 +241,9 @@ bool fetchSink(void* ctx, const uint8_t* data, size_t len) {
     }
     job->crc = esp_rom_crc32_le(job->crc, data, len);
     job->done += uint32_t(len);
-    if (nowMs() - job->lastPrintMs >= 1000) {  // a line a second: the computer shows the progress
+    s_fetchDone = job->done;
+    s_fetchTotal = job->total;
+    if (job->console && nowMs() - job->lastPrintMs >= 1000) {  // a line a second: the computer shows the progress
         job->lastPrintMs = nowMs();
         printf("#PROGRESS %u\n", unsigned(job->done));
         fflush(stdout);
@@ -220,15 +262,14 @@ bool plainName(const char* name) {
     return true;
 }
 
-}  // namespace
-
-bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
+// The download itself, for the console and for the menu.
+bool fetchToCard(const char* url, const char* name, const char* expectedCrcHex, bool console) {
     if (!plainName(name)) {
-        printf("bad name: only letters, digits, dot and dash\n");
+        say(console, true, "bad name: only letters, digits, dot and dash");
         return false;
     }
     if (!net::wifiState().connected) {
-        printf("Wi-Fi is not connected: the file comes that way\n");
+        say(console, true, "Wi-Fi is not connected: the file comes that way");
         return false;
     }
     char file[80], part[88];
@@ -238,7 +279,7 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     // The download goes to a file of its own; the real one is replaced only
     // when everything arrived and the checksum matches.
     if (!board::sdUse()) {
-        printf("no card mounted\n");
+        say(console, true, "no card mounted");
         return false;
     }
     char dir[64];
@@ -249,10 +290,11 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     const bool opened = s_fetchFile != nullptr;
     board::sdDone();
     if (!opened) {
-        printf("cannot write to the card (locked? full?)\n");
+        say(console, true, "cannot write to the card (locked? full?)");
         return false;
     }
     FetchJob job;
+    job.console = console;
     const uint32_t t0 = nowMs();
     bool ok = net::download(url, fetchSink, &job, job.total);
     // Closing writes what is left in the buffer. If the card went away
@@ -265,15 +307,16 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
         job.writeFailed = true;
     }
     if (job.writeFailed) {
-        printf("writing to the card failed after %u bytes (full, or ejected?)\n", unsigned(job.done));
+        say(console, true, "writing to the card failed after %u bytes (full, or ejected?)", unsigned(job.done));
         ok = false;
     } else if (!ok) {
-        printf("download stopped at %u of %u bytes\n", unsigned(job.done), unsigned(job.total));
+        say(console, true, "download stopped at %u of %u bytes", unsigned(job.done), unsigned(job.total));
     }
     if (ok && expectedCrcHex && expectedCrcHex[0]) {
         const uint32_t expected = uint32_t(strtoul(expectedCrcHex, nullptr, 16));
         if (expected != job.crc) {
-            printf("the file that came is not the one sent (checksum %08x, expected %08x)\n", unsigned(job.crc), unsigned(expected));
+            say(console, true, "the file that came is not the one sent (checksum %08x, expected %08x)", unsigned(job.crc),
+                unsigned(expected));
             ok = false;
         }
     }
@@ -287,12 +330,62 @@ bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
     ok = cardSwapIn(part, file);
     const uint32_t ms = nowMs() - t0;
     if (ok) {
-        printf("%s: %u bytes in %u.%u s (%u KB/s)\n", name, unsigned(job.done), unsigned(ms / 1000), unsigned(ms % 1000 / 100),
-               unsigned(job.done / (ms ? ms : 1)));
+        say(console, false, "%s: %u bytes in %u.%u s (%u KB/s)", name, unsigned(job.done), unsigned(ms / 1000),
+            unsigned(ms % 1000 / 100), unsigned(job.done / (ms ? ms : 1)));
     } else {
-        printf("cannot give the file its name\n");
+        say(console, true, "cannot give the file its name");
     }
     return ok;
+}
+
+// The map from the menu: in a task of its own, the screen follows it.
+void mapTask(void*) {
+    mapEnded(fetchToCard(CONFIG_PR_MAP_URL, "basemap.prmap", CONFIG_PR_MAP_CRC32, false));
+    s_fetching = false;  // after: the screen goes from the progress straight to how it went
+    vTaskDelete(nullptr);
+}
+
+}  // namespace
+
+bool cardFetch(const char* url, const char* name, const char* expectedCrcHex) {
+    if (!fetchClaim()) {
+        printf("a download is already running\n");
+        return false;
+    }
+    const bool ok = fetchToCard(url, name, expectedCrcHex, true);
+    s_fetching = false;
+    return ok;
+}
+
+bool mapDownloadStart() {
+    // (The menu offers it only when nothing is coming to the card: another
+    // download can be there only if the computer asked for it that same moment.)
+    if (!fetchClaim()) {
+        ESP_LOGW(TAG, "the map: another download is running");
+        mapEnded(false);
+        return false;
+    }
+    // TLS needs room: as much as the task that fetches the aircraft.
+    if (xTaskCreate(mapTask, "mapget", 8192, nullptr, 2, nullptr) != pdPASS) {
+        ESP_LOGW(TAG, "the map: no memory to download it");
+        mapEnded(false);
+        s_fetching = false;
+        return false;
+    }
+    return true;
+}
+
+MapDownload mapDownloadState() {
+    // Read in the reverse of the order they are written (the result, the count,
+    // then the end of the download): one seen over is also seen counted, with
+    // its result, and the screen never shows it neither going nor gone.
+    MapDownload d;
+    d.active = s_fetching;
+    d.ended = s_mapEnded;
+    d.ok = s_mapOk;
+    d.done = s_fetchDone;
+    d.total = s_fetchTotal;
+    return d;
 }
 
 bool cardRemove(const char* name) {

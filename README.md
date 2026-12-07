@@ -50,7 +50,7 @@ same code as the device.
 | Bluetooth on only when needed | tested on the device, also with the real phone; in the app the "on its own" notice and *Connect now* are **still to try** on the phone |
 | Display light that dims by itself | tested on the board, with the transistor on GPIO 7 ([hardware/wiring.md](hardware/wiring.md)) |
 | Firmware update from the SD card | tested on the board, including the automatic return to the previous firmware when the new one does not start |
-| SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display. The app's section is **still to try** on the phone |
+| SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display, also downloading the detailed map over Wi-Fi (21 MB in 80 s) and cutting Wi-Fi halfway, which leaves the map that was there. The app's section is **still to try** on the phone |
 | English and Italian | device, app and map names. On the board: the menu switches language and the choice survives a restart; the map names are checked in the simulator and by the tests. The Italian app is **still to try** on the phone |
 | Speaker | firmware ready, **still to try** when the amplifier arrives |
 | Battery, case | to do: [docs/power.md](docs/power.md) says which battery and how to wire it |
@@ -73,8 +73,8 @@ display rests (*Sleep*), the units, how often to ask for aircraft, the volume,
 when to keep Bluetooth on (*Phone*: always, or when needed) and the language;
 *Info* shows the link, whether the phone is connected, the map in use and the
 SD card; *SD card* shows the space and lets you eject the card, mount it (also
-one put in while the device is on) and format it. When the card holds a new
-firmware, *Update* appears too.
+one put in while the device is on), format it and, with Wi-Fi, download the
+detailed map onto it. When the card holds a new firmware, *Update* appears too.
 
 *Move map* moves the view with the keys, a quarter of the screen a press, and
 a cross marks its middle: the map stays there, with the aircraft around it,

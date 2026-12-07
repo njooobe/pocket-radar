@@ -21,6 +21,22 @@ menu "Pocket Radar: application"
             settings: hearing it less often lets the radio sleep more. When the
             phone brings the aircraft the pace is always 75-100 ms.
 
+    config PR_MAP_URL
+        string "Where the detailed map for the SD card comes from"
+        default "https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-06/basemap.prmap"
+        help
+            With Wi-Fi, the SD card's menu offers "Download map": the device
+            downloads this file into pocket-radar/basemap.prmap and starts
+            using it. A map attached to one of the project's releases
+            (docs/sd-card.md); its format must be one this firmware reads.
+
+    config PR_MAP_CRC32
+        string "Its CRC-32, in hexadecimal"
+        default "aa76d01e"
+        help
+            A download that does not match it is thrown away, and the map
+            already on the card stays. Empty: not checked.
+
     config PR_TEST_BAD_FIRMWARE
         bool "Test firmware that never confirms itself"
         default n

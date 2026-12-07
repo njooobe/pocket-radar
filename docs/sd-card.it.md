@@ -58,6 +58,13 @@ le azioni, scelte con ◀ ▶ e fatte con OK:
 - **Formatta**: il primo OK chiede *Cancella tutto?*, il secondo (entro cinque
   secondi) cancella la scheda e la rifà FAT32. Serve anche per una scheda
   che il dispositivo non legge: quelle oltre 32 GB escono di fabbrica in exFAT.
+- **Scarica mappa**, con il Wi-Fi: il dispositivo scarica sulla scheda la mappa
+  dettagliata (più sotto), in circa novanta secondi, e comincia a usarla. Una
+  riga mostra a che punto è, poi come è finita (*Mappa aggiornata* o
+  *Download fallito*), finché non si lascia la schermata. Intanto il
+  dispositivo si può usare: una nota avvisa della fine ovunque ci si trovi. Se
+  il file non arriva intero, o il suo codice di controllo non corrisponde,
+  resta la mappa che c'era sulla scheda.
 
 Alla voce *Info* si legge se la scheda è vista e quale mappa è in uso.
 
@@ -69,8 +76,10 @@ da 75 km in giù, **strade principali, ferrovie, 227 000 centri abitati e 6 300
 campi di volo minori**.
 
 Una copia pronta è allegata alle release del progetto, come
-[la mappa del 6 dicembre 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). Il dispositivo può
-scaricarla da solo con il suo Wi-Fi, in circa novanta secondi:
+[la mappa del 6 dicembre 2026](https://github.com/njooobe/pocket-radar/releases/tag/map-2026-12-06). Il dispositivo la
+scarica da solo con il suo Wi-Fi, in circa novanta secondi: dal suo menu
+(*Scarica mappa*, qui sopra; indirizzo e codice di controllo sono in
+menuconfig, *Pocket Radar: application*) o dal computer:
 
 ```sh
 tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-06/basemap.prmap basemap.prmap aa76d01e

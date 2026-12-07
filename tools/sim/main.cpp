@@ -199,7 +199,8 @@ struct Scene {
     const char* id;
     const char* keys;
     int zoom;
-    const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency", "incoming"
+    const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency",
+                       // "incoming", "download", "failed"
 };
 const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
@@ -211,6 +212,8 @@ const Scene kScenes[] = {
     {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
     {"card", "HRRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRRORO", 2, ""},
     {"card-incoming", "HRRRRRRRRRRRRO", 2, "incoming"},
+    {"card-download", "HRRRRRRRRRRRRO", 2, "download"},
+    {"card-failed", "HRRRRRRRRRRRRO", 2, "failed"},
     {"move", "HROR", 2, ""},      {"menu-moved", "HRORHH", 2, ""},
 };
 const int kSceneCount = int(sizeof(kScenes) / sizeof(kScenes[0]));
@@ -243,6 +246,14 @@ Frame sceneFrame(const Options& o, const Scene& scene) {
     if (mode == "stale") w.status.dataAgeSec = 75;
     if (mode == "update") w.status.updatePercent = 40;
     if (mode == "incoming") w.status.cardIncomingPct = 45;
+    if (mode == "download") {  // the map from the releases, over Wi-Fi
+        w.status.cardIncomingPct = 45;
+        w.status.cardIncomingFromWifi = true;
+    }
+    if (mode == "failed") {  // ... and how it went: badly, seen in the frame before the keys
+        w.status.mapDownloadsEnded = 1;
+        w.status.mapDownloadOk = false;
+    }
     if (mode == "emergency" && w.traffic.count() > 0) {
         // One of the aircraft in the sample declares an emergency.
         std::vector<Aircraft> all;

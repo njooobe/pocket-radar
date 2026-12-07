@@ -295,7 +295,7 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
     }
 
     drawBanner(fb, st);
-    if (st.cardIncomingPct >= 0) {  // a file coming from the phone: how far it got, under the bar
+    if (st.cardIncomingPct >= 0) {  // a file coming to the card: how far it got, under the bar
         fb.fillRect(0, kBarH, W, 2, kRule);
         fb.fillRect(0, kBarH, W * st.cardIncomingPct / 100, 2, kAmber);
     }
@@ -564,27 +564,33 @@ void Ui::drawCard(Canvas& fb, const Status& st) {
         row(fb, y += 10, tr(Str::CardFree), v);
     }
     row(fb, y += 10, tr(Str::MapData), tr(!st.mapOk ? Str::Missing : st.mapOnCard ? Str::MapOnCard : Str::Present));
+    const bool note = toastUntil_ && int32_t(nowMs_ - toastUntil_) <= 0;
     if (st.cardIncomingPct >= 0) {
         std::snprintf(v, sizeof v, "%d%%", st.cardIncomingPct);
-        row(fb, y += 10, tr(Str::FromPhone), v);
+        row(fb, y += 10, tr(st.cardIncomingFromWifi ? Str::FromWifi : Str::FromPhone), v);
         fb.fillRect(6, y + 4, W - 12, 2, kRule);
         fb.fillRect(6, y + 4, (W - 12) * st.cardIncomingPct / 100, 2, kAmber);
+    } else if (mapOutcome_ && !note) {
+        // How the download asked from here went, after its note: whoever looks
+        // away for the minute and a half it takes still finds it said.
+        fb.text(6, y += 10, tr(mapOutcome_ > 0 ? Str::MapUpdated : Str::DownloadFailed), mapOutcome_ > 0 ? kText : kWarn);
     }
 
     // What can be done, at the bottom, chosen like the rows of the menu. While
     // a note is up (formatting, looking for the card) the rows give way to it.
-    CardDo actions[3];
+    CardDo actions[kCardDoMax];
     const int count = cardActions(actions);
     if (cardRow_ >= count) cardRow_ = 0;
     constexpr int kPitch = 15;
     const int top = H - 13 - 4 - count * kPitch;
-    const bool note = toastUntil_ && int32_t(nowMs_ - toastUntil_) <= 0;
     for (int i = 0; i < count && !note; ++i) {
         const bool on = i == cardRow_;
         const bool sure = on && actions[i] == CardDo::Format && formatArmed();
-        const Str label = actions[i] == CardDo::Eject ? Str::CardEject
-                          : actions[i] == CardDo::Mount ? Str::CardMount
-                          : sure ? Str::CardFormatSure : Str::CardFormat;
+        const Str label = actions[i] == CardDo::Eject    ? Str::CardEject
+                          : actions[i] == CardDo::Mount  ? Str::CardMount
+                          : actions[i] == CardDo::GetMap ? Str::CardGetMap
+                          : sure                         ? Str::CardFormatSure
+                                                         : Str::CardFormat;
         const int ry = top + i * kPitch;
         if (on) fb.fillRect(3, ry, W - 6, 14, sure ? kWarn : kAmber);
         fb.text(7, ry + 10, tr(label), on ? kAmberInk : kText, on ? kFontBold : kFontRegular);

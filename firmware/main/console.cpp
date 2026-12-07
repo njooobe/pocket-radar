@@ -149,6 +149,13 @@ void printCard(bool onCard, bool mapOk) {
                unsigned(t.size ? uint64_t(t.written) * 100 / t.size : 100), unsigned(t.written / 1024),
                unsigned(t.size / 1024), unsigned(t.bytesPerSec / 1024), t.quiet ? " (stalled: the phone sends nothing)" : "");
     }
+    const MapDownload d = mapDownloadState();
+    if (d.active) {
+        printf("from Wi-Fi    %u%%, %u KB of %u\n", unsigned(d.total ? uint64_t(d.done) * 100 / d.total : 0),
+               unsigned(d.done / 1024), unsigned(d.total / 1024));
+    } else if (d.ended) {
+        printf("from Wi-Fi    the map asked from the menu: %s\n", d.ok ? "downloaded, in use" : "failed (see the warnings)");
+    }
 }
 
 void printCard() {

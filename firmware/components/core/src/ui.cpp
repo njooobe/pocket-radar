@@ -363,6 +363,7 @@ int Ui::cardActions(CardDo* out) const {
     if (cardMb_ >= 0) {
         out[n++] = CardDo::Eject;
         out[n++] = CardDo::Format;
+        if (canDownload_) out[n++] = CardDo::GetMap;
     } else if (cardMb_ == -3 || cardMb_ == -1) {
         // Ejected on purpose (formatting waits until it is back), or none seen:
         // one may have been put in since, and the slot has no switch to say so.
@@ -378,7 +379,7 @@ bool Ui::formatArmed() const {
 }
 
 void Ui::cardAction() {
-    CardDo actions[3];
+    CardDo actions[kCardDoMax];
     const int count = cardActions(actions);
     if (count == 0) return;
     if (cardRow_ >= count) cardRow_ = 0;
@@ -396,6 +397,11 @@ void Ui::cardAction() {
             formatArmedMs_ = 0;
             toast(tr(Str::CardFormatting), nowMs_);  // the frame before the formatting, which holds the screen
             host_.cardFormat();
+            break;
+        case CardDo::GetMap:
+            mapOutcome_ = 0;                      // the progress takes the place of how the one before went
+            toast(tr(Str::CardGetting), nowMs_);  // until the first pieces arrive nothing else would change
+            host_.cardGetMap();
             break;
     }
     cardRow_ = 0;  // the choices change with the card
@@ -475,11 +481,12 @@ void Ui::key(Key k, uint32_t nowMs) {
             }
             break;
         case Screen::Card: {
-            CardDo actions[3];
+            CardDo actions[kCardDoMax];
             const int count = cardActions(actions);
             if (k == Key::OkLong) {
                 screen_ = Screen::Menu;
                 formatArmedMs_ = 0;
+                mapOutcome_ = 0;  // how the download went has been read
             } else if (k == Key::Left || k == Key::Right) {
                 if (count) cardRow_ = (cardRow_ + (k == Key::Left ? count - 1 : 1)) % count;
                 formatArmedMs_ = 0;  // moving away is a "no"
@@ -594,6 +601,15 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     updating_ = st.updatePercent != -1;
     updateWaiting_ = st.updateVersion[0] != 0;
     cardMb_ = st.cardMb;
+    canDownload_ = st.link == LinkKind::Wifi && st.cardIncomingPct < 0;
+    // A download of the map ended: a note says how it went, wherever one is, and
+    // the card screen keeps saying it. Counted, not compared: two failures in a
+    // row, the second at once, are two endings to tell.
+    if (st.mapDownloadsEnded != mapDownloadsSeen_) {
+        mapDownloadsSeen_ = st.mapDownloadsEnded;
+        mapOutcome_ = st.mapDownloadOk ? 1 : -1;
+        toast(tr(st.mapDownloadOk ? Str::MapUpdated : Str::DownloadFailed), nowMs);
+    }
     std::snprintf(updateVersion_, sizeof updateVersion_, "%s", st.updateVersion);
     if ((asleep_ || dimmed_) && (st.passkey || updating_)) {  // pairing must be visible, and so must an installation
         asleep_ = dimmed_ = false;
