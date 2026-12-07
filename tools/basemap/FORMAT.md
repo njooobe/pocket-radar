@@ -11,8 +11,8 @@ The script makes two maps in the same format:
 
 | Command | File | Where it goes | What it holds |
 |---|---|---|---|
-| `build_basemap.py` | `out/basemap.prmap` (6 MB) | in flash (`idf.py basemap-flash`) | land, lakes, rivers, borders, urban areas; 7 300 cities, 5 300 airports, 17 000 runways |
-| `build_basemap.py --card` | `out/basemap-card.prmap` (22 MB) | on the SD card, as `pocket-radar/basemap.prmap` | the same, plus a third level with roads, railways, 227 000 towns and 6 300 minor airfields |
+| `build_basemap.py` | `out/basemap.prmap` (7 MB) | in flash (`idf.py basemap-flash`) | land, lakes, rivers, borders, urban areas; 7 300 cities, 5 300 airports, 61 000 runways |
+| `build_basemap.py --card` | `out/basemap-card.prmap` (30 MB) | on the SD card, as `pocket-radar/basemap.prmap` | the same, plus a third level with roads, railways, 227 000 towns, 6 300 minor airfields, and the taxiways, aprons and terminals of the airports |
 
 The two maps are identical down to views 150 km wide; the card's changes from
 75 km down. A firmware that does not know the additions still reads the card's
@@ -47,7 +47,7 @@ In the flash map there are two levels: 10° tiles from the Natural Earth
 1:50 000 000 data (for views from 2 km per pixel up) and 2° tiles from the
 1:10 000 000 data. The card's map has a third one, with 1° tiles, used below
 800 m per pixel (views from 75 km down): it is the only one with roads,
-railways and names.
+railways, names and the airports' ground.
 
 ## Index and tiles
 
@@ -64,19 +64,20 @@ elements:
 
 | Type | Contents |
 |---|---|
-| u8 | type: 1 land, 2 urban area, 3 lake, 4 river, 5 border, 6 road, 7 railway, 8 town, 9 airfield, 10 runway |
+| u8 | type: 1 land, 2 urban area, 3 lake, 4 river, 5 border, 6 road, 7 railway, 8 town, 9 airfield, 10 runway, 11 taxiway, 12 apron, 13 terminal |
 | u8 | importance: the lower the number, the more important the element |
 | u16 | number of points *n* |
 | n × (u16, u16) | points: x from west to east, y from north to south |
 
 Coordinates are relative to the tile: 0 is the west (or north) edge, 65535 the
-east (or south) edge. Land, urban areas and lakes are closed rings, filled
-with the even-odd rule; rivers, borders, roads and railways are polylines.
+east (or south) edge. Land, urban areas, lakes, aprons and terminals are
+closed rings, filled with the even-odd rule; rivers, borders, roads, railways
+and taxiways are polylines.
 Elements are in the tile in the order they are to be drawn.
 
 Roads (type 6): importance is 0 for motorways and expressways, 1 for main
 roads, 2 for the others. The device adds them as it zooms in: only motorways
-at 75 km, all of them at 20 km.
+at 75 km, all of them from 20 km.
 
 Runways (type 10) are in the levels with tiles of 2° or less. Each is two
 points, one end and the other. Bits 0-1 of the importance give the size: 0
@@ -85,6 +86,18 @@ in both tiles, cut there: bit 6 says that the first point is an end of the
 runway itself, bit 7 says it of the second. The device draws the dotted lines
 of the approach only out of such ends, and only for size 0. It adds runways as
 it zooms in: size 0 at 150 km, size 1 at 75 km, all of them from 40 km.
+
+Bits 2-5 give the runway's width in steps of 5 m, from 1 (5 m) to 15 (75 m or
+more); 0 when the sources do not say it. In the two closest views (10 and
+5 km) the device draws a runway as wide as it is, and takes one of unknown
+width to be 45, 30 or 18 m wide by its size. A firmware older than these bits
+reads the size alone.
+
+Taxiways (type 11), aprons (type 12) and terminals (type 13) are only in the
+card's most detailed level, with points every 5 m or so. Their importance is
+0. The device draws the aprons from the 10 km view, the taxiways and the
+terminals in the 5 km one, and none of them when the runways are switched
+off. A firmware that does not know them skips them.
 
 ### Names inside the tiles
 
@@ -151,10 +164,19 @@ high-resolution region, a new element type) needs only a change to the script:
 
 - [Natural Earth](https://www.naturalearthdata.com), public domain: land,
   water, borders, urban areas, cities, roads, railways.
+- [OpenStreetMap](https://www.openstreetmap.org), © OpenStreetMap
+  contributors, [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/): the runways (59 000) and,
+  in the card's map, taxiways, aprons and terminals. `osm_airports.py` asks
+  [QLever](https://qlever.dev/osm-planet)'s copy of OpenStreetMap for them,
+  the whole world in one request, and keeps the answer in `cache/`. A runway
+  drawn in pieces is put together; disused ones and those on water are left
+  out. Whoever distributes a map made with these data must
+  [credit OpenStreetMap](https://www.openstreetmap.org/copyright), and the map's data stay under the same
+  license: both maps are offered under it.
 - [OurAirports](https://ourairports.com/data/), public domain: airports, and
-  the runways whose two ends it knows (about a third of its list: most small
-  airfields have none). Closed runways, water runways and those whose ends do
-  not agree with the length given are left out.
+  the runways OpenStreetMap does not have, among those whose two ends
+  OurAirports knows (1 500). Closed runways, water runways and those whose
+  ends do not agree with the length given are left out.
 - [GeoNames](https://www.geonames.org), licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): the towns of the
   card's map (`cities500`). Whoever distributes that map must credit GeoNames.

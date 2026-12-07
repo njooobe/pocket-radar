@@ -119,6 +119,7 @@
     <string name="display_timeout">Switch the screen off after</string>
     <string name="display_off">Switch the device off after</string>
     <string name="display_zoom">Map width</string>
+    <string name="credits">Map: Natural Earth, OurAirports, GeoNames (CC BY 4.0) and © OpenStreetMap contributors (ODbL). Names of aircraft and airlines: Mictronics aircraft database (ODC-By). Aircraft positions: adsb.fi and adsb.lol. Routes: adsbdb.com.</string>
     <string name="display_filter">Aircraft shown</string>
     <string name="display_trails">Paths on the map</string>
     <string name="display_runways">Runways</string>
@@ -235,6 +236,8 @@
         <item>75 km</item>
         <item>40 km</item>
         <item>20 km</item>
+        <item>10 km</item>
+        <item>5 km</item>
     </string-array>
     <!-- As the device names them: FL200 and FL100 are 20 000 and 10 000 feet. -->
     <string-array name="filter_options">

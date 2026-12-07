@@ -10,13 +10,16 @@ Usage:  uv run tools/basemap/build_basemap.py [--out out/basemap.prmap]
 
 With no options it makes the map that lives in the flash (under 8 MB). With
 --card it makes the one for the SD card (to copy to pocket-radar/basemap.prmap):
-the same, plus a third level of detail with roads, railways, towns and the
-smaller airfields.
+the same, plus a third level of detail with roads, railways, towns, the
+smaller airfields and the airports' taxiways, aprons and terminals.
 
 Source data, downloaded on the first run into tools/basemap/cache/:
   - Natural Earth (public domain): land, lakes, rivers, borders, urban areas,
     cities; for the card also roads and railways
-  - OurAirports (public domain): airports
+  - OurAirports (public domain): airports, and the runways OpenStreetMap lacks
+  - OpenStreetMap (ODbL, https://www.openstreetmap.org/copyright): runways; for
+    the card also taxiways, aprons and terminals (osm_airports.py asks QLever's
+    copy of it for them, once)
   - GeoNames (CC BY 4.0, https://www.geonames.org), for the card only: the
     places with 500 inhabitants or more (cities500)
 
@@ -41,6 +44,8 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
+import osm_airports
+
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "cache"
 NE_URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/"
@@ -52,13 +57,21 @@ GEONAMES_URL = "https://download.geonames.org/export/dump/cities500.zip"
 LAND, URBAN, LAKE, RIVER, BORDER = 1, 2, 3, 4, 5
 ROAD, RAIL, PLACE, AIRFIELD = 6, 7, 8, 9   # only in the map for the card
 RUNWAY = 10
-LINES = (RIVER, BORDER, ROAD, RAIL, RUNWAY)
+TAXIWAY, APRON, TERMINAL = 11, 12, 13      # the rest of an airport's ground: only in the map for the card
+LINES = (RIVER, BORDER, ROAD, RAIL, RUNWAY, TAXIWAY)
 # The order the device draws them in: the order they have in the tile.
-DRAW_ORDER = {LAND: 0, URBAN: 1, LAKE: 2, RIVER: 3, BORDER: 4, RAIL: 5, ROAD: 6, RUNWAY: 7, AIRFIELD: 8, PLACE: 9}
-# A runway's importance says its size, and which of its two points are ends of
-# the runway itself: a tile's edge cuts the few that cross it.
+DRAW_ORDER = {LAND: 0, URBAN: 1, LAKE: 2, RIVER: 3, BORDER: 4, RAIL: 5, ROAD: 6, APRON: 7, TERMINAL: 8, TAXIWAY: 9,
+              RUNWAY: 10, AIRFIELD: 11, PLACE: 12}
+# A runway's importance says its size, its width, and which of its two points
+# are ends of the runway itself: a tile's edge cuts the few that cross it.
 RUNWAY_LONG_M, RUNWAY_MEDIUM_M = 2400, 1200   # sizes 0, 1 and (shorter) 2
+RUNWAY_WIDTH_STEP_M, RUNWAY_WIDTH_SHIFT = 5, 2  # four bits: 5 to 75 m, 0 when not known
 RUNWAY_FIRST_IS_END, RUNWAY_LAST_IS_END = 0x40, 0x80
+# OpenStreetMap draws an airport's ground to the metre; the closest view has 39 m
+# to a pixel. Points nearer than this to the line through their neighbours go.
+GROUND_TOLERANCE = 0.00005  # degrees: about 5 m
+# An OurAirports runway this near to one of OpenStreetMap's is the same runway.
+SAME_RUNWAY_DEG = 0.004
 
 # Levels of detail, from the widest to the finest. The device uses the first
 # whose min_mpp (metres per pixel) is not above the scale of the view.
@@ -212,8 +225,10 @@ class Tiler:
                 elif tid == 7:  # GeometryCollection left by the cutting
                     self._emit(np.array([part], dtype=object), [rank], tx, ty, kind, polygons)
 
-    def add_runway(self, size: int, a: tuple[float, float], b: tuple[float, float]):
+    def add_runway(self, size: int, a: tuple[float, float], b: tuple[float, float], width_m: float = 0):
         """A runway from `a` to `b` (lon, lat), in every tile it touches."""
+        steps = min(15, max(1, round(width_m / RUNWAY_WIDTH_STEP_M))) if width_m else 0
+        size |= steps << RUNWAY_WIDTH_SHIFT
         line = shapely.LineString([a, b])
         tx0, tx1 = sorted(int((p[0] + 180.0) // self.tile) for p in (a, b))
         ty0, ty1 = sorted(int((90.0 - p[1]) // self.tile) for p in (a, b))
@@ -444,8 +459,17 @@ def build_airports() -> bytes:
     return bytes(out)
 
 
-def add_runways(tiler: Tiler) -> None:
-    """The runways whose two ends OurAirports knows, each a line from one to the other."""
+def runway_size(length: float) -> int:
+    return 0 if length >= RUNWAY_LONG_M else 1 if length >= RUNWAY_MEDIUM_M else 2
+
+
+def add_runways(tiler: Tiler, osm: list) -> None:
+    """Each runway as a line from one end to the other: OpenStreetMap's, and
+    those of OurAirports' list (the ones whose two ends it knows) that
+    OpenStreetMap does not have."""
+    for a, b, width in osm:
+        tiler.add_runway(runway_size(osm_airports.metres(a, b)), a, b, width)
+    known = shapely.STRtree([shapely.LineString([a, b]) for a, b, _ in osm])
     with open(fetch(AIRPORTS_URL, "airports.csv"), newline="", encoding="utf-8") as f:
         kinds = {r["ident"]: r.get("type") for r in csv.DictReader(f)}
     count = 0
@@ -467,9 +491,27 @@ def add_runways(tiler: Tiler) -> None:
             declared = float(r.get("length_ft") or 0) * 0.3048
             if not 100 <= length <= 6500 or (declared and not declared / 2 <= length <= declared * 2):
                 continue
-            tiler.add_runway(0 if length >= RUNWAY_LONG_M else 1 if length >= RUNWAY_MEDIUM_M else 2, a, b)
+            middle = shapely.Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            if len(known.query(middle, predicate="dwithin", distance=SAME_RUNWAY_DEG)):
+                continue
+            try:
+                width = float(r.get("width_ft") or 0) * 0.3048
+            except ValueError:
+                width = 0
+            tiler.add_runway(runway_size(length), a, b, width if 3 <= width <= 150 else 0)
             count += 1
-    log(f"runways: {count}")
+    log(f"runways: {len(osm)} from OpenStreetMap, {count} more from OurAirports")
+
+
+def add_ground(tiler: Tiler, osm: dict) -> None:
+    """Taxiways as lines, aprons and terminals as areas, from OpenStreetMap."""
+    def simple(geoms):
+        return shapely.make_valid(shapely.simplify(np.array(geoms, dtype=object), GROUND_TOLERANCE))
+    tiler.add_layer(simple(osm["taxiways"]), TAXIWAY, polygons=False)
+    tiler.add_layer(simple(osm["aprons"]), APRON)
+    tiler.add_layer(simple(osm["terminals"]), TERMINAL)
+    log(f"airports' ground: {len(osm['taxiways'])} taxiways, {len(osm['aprons'])} aprons, "
+        f"{len(osm['terminals'])} terminals")
 
 
 # The screen is 128 pixels wide: a name over 18 characters finds no room.
@@ -620,10 +662,12 @@ def main() -> None:
         args.out = str(HERE.parents[1] / "out" / ("basemap-card.prmap" if args.card else "basemap.prmap"))
 
     tilers = [build_lod(cfg) for cfg in lods]
+    osm = osm_airports.load()
     for cfg, t in zip(lods, tilers):
         if cfg["tile_deg"] <= 2:  # where the view is close enough to see one
-            add_runways(t)
+            add_runways(t, osm["runways"])
         if cfg.get("names"):
+            add_ground(t, osm)
             add_towns(t)
             add_airfields(t)
     places, airports = build_places(), build_airports()

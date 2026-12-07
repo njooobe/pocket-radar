@@ -39,6 +39,7 @@ DEVICE = [
     ("lcd-info", "info", False),
     ("lcd-sd-card", "card", True),
     ("lcd-map-card", "zoom4", True),
+    ("lcd-airport", "airport", True),
     ("lcd-emergency", "emergency", False),
     ("lcd-code", "pairing", False),
     ("lcd-no-link", "nolink", False),

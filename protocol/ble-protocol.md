@@ -228,7 +228,7 @@ The same form is used to save the settings in the device's memory.
 | 3 | u8 | refresh interval, 3–60 seconds |
 | 4 | u8 | units: 0 aviation (km, knots, feet), 1 metric, 2 nautical |
 | 5 | u8 | filter: 0 all, 1 airborne, 2 above 20 000 feet, 3 below 10 000 feet or on the ground |
-| 6 | u8 | zoom, 0 (600 km) – 5 (20 km) |
+| 6 | u8 | zoom, 0 (600 km) – 7 (5 km): 600, 300, 150, 75, 40, 20, 10, 5 km across. Firmware older than the two closest takes them as 5 |
 | 7 | u8 | active place: index in the list, 255 = follow the phone |
 | 8 | — | empties the list of places |
 | 9 | i32, i32, text | adds a place: latitude, longitude, name (1–22 bytes of UTF-8, as long as a name on the map). No two places keep one name: the device gives the later one a number ("ROME 2"), cutting the name to make room for it |

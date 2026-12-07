@@ -159,6 +159,8 @@ fun HomeScreen(state: RadarState) {
                     TextButton(onClick = { confirmForget = true }) { Text(stringResource(R.string.forget_device)) }
                 }
             }
+            // Whose data the device and this app show: their licenses ask that it be said.
+            item { Explain(stringResource(R.string.credits)) }
         }
     }
 

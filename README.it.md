@@ -14,11 +14,14 @@ codice del dispositivo.
 ## Cosa fa
 
 - Mappa del mondo già a bordo (coste, confini, fiumi, laghi, aree urbane,
-  città e aeroporti), sei livelli di zoom da 600 a 20 km di larghezza.
-- Le piste di 17 000 aeroporti e aviosuperfici, dai 150 km di larghezza in
+  città e aeroporti), otto livelli di zoom da 600 a 5 km di larghezza.
+- 61 000 piste, dai 150 km di larghezza in
   giù, con una linea a puntini di cinque miglia nautiche da ogni testata di
   quelle lunghe: è dove gli aerei si allineano per atterrare (*Piste*, sotto
   *Mappa* nel menu).
+  Nelle due viste più vicine una pista è larga quanto è davvero, e con la
+  mappa per la scheda SD gli aeroporti mostrano piazzali, vie di rullaggio e
+  terminal.
 - Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
   aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
   rotta, salita o discesa, distanza, modello e marche.
@@ -124,7 +127,7 @@ azzurro telefono, arancione nessun collegamento.
 
 Serve una volta sola. I comandi partono dalla cartella della repo.
 
-**1. La mappa** (scarica i dati pubblici e crea `out/basemap.prmap`, 6 MB):
+**1. La mappa** (scarica i dati pubblici e crea `out/basemap.prmap`, 7 MB):
 
 ```sh
 uv run tools/basemap/build_basemap.py
@@ -244,6 +247,9 @@ le loro licenze, qui sotto.
 ## Dati e licenze di terzi
 
 - Mappa: [Natural Earth](https://www.naturalearthdata.com/) e [OurAirports](https://ourairports.com/), pubblico dominio.
+  Piste, vie di rullaggio, piazzali e terminal: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors,
+  [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). I file di mappa che ne derivano (`basemap.prmap`, quella interna
+  e quella per la scheda SD) sono offerti con quella licenza; il dispositivo lo dice nella schermata *Info*.
   La mappa dettagliata della scheda SD contiene anche i nomi dei centri abitati di
   [GeoNames](https://www.geonames.org/), con licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Nomi dei tipi di aereo e delle compagnie (`aircraft.prair` della scheda SD): la

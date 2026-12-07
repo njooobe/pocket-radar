@@ -106,7 +106,7 @@ La flash da 16 MB è divisa così (`partitions.csv`):
 |---|---|---|
 | `nvs` | 24 KB | impostazioni, reti Wi-Fi, abbinamenti Bluetooth |
 | `ota_0`, `ota_1` | 3 MB ciascuna | il firmware (1,5 MB oggi); un firmware nuovo dalla scheda SD va in quella che non è in uso, e il bootloader torna al vecchio se il nuovo non parte |
-| `basemap` | 8 MB | la mappa (6 MB oggi), letta direttamente dalla flash |
+| `basemap` | 8 MB | la mappa (7 MB oggi), letta direttamente dalla flash |
 | `storage` | 1,9 MB | libera |
 
 Gli 8 MB di PSRAM ospitano i buffer grandi (la risposta dei servizi, le

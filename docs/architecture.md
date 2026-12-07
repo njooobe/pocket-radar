@@ -106,7 +106,7 @@ The 16 MB flash is split like this (`partitions.csv`):
 |---|---|---|
 | `nvs` | 24 KB | settings, Wi-Fi networks, Bluetooth pairings |
 | `ota_0`, `ota_1` | 3 MB each | the firmware (1.5 MB today); a new firmware from the SD card is written to the one not running, and the bootloader goes back to the old one if the new one does not start |
-| `basemap` | 8 MB | the map (6 MB today), read straight from the flash |
+| `basemap` | 8 MB | the map (7 MB today), read straight from the flash |
 | `storage` | 1.9 MB | free |
 
 The 8 MB of PSRAM hold the large buffers (the services' answer, the

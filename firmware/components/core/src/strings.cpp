@@ -116,6 +116,7 @@ const char* const kEnglish[] = {
     "BATTERY",
     "VERSION",
     "MAP",
+    "MAP \xC2\xA9 OPENSTREETMAP",
     "AIRCRAFT",
     "BUILT-IN",
     "MISSING",
@@ -273,6 +274,7 @@ const char* const kItalian[] = {
     "BATTERIA",
     "VERSIONE",
     "MAPPA",
+    "MAP \xC2\xA9 OPENSTREETMAP",  // as in English: with MAPPA the line would touch the edges
     "AEREI",
     "INTERNA",
     "ASSENTE",

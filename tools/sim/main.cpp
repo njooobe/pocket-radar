@@ -11,10 +11,10 @@
 //                    them the flight's page leads to the aircraft's
 //   --traffic FILE   JSON answer from adsb.lol / adsb.fi (optional)
 //   --lat N --lon N  centre of the view (default: first place in the settings)
-//   --zoom N         0 (widest) .. 5
+//   --zoom N         0 (widest) .. 7
 //   --keys L,R,O,H,B keys pressed before the shot (H = long press of OK, B = both side keys)
 //   --scene ID       one of the contact sheet's scenes (zoom, keys and state):
-//                    zoom0..zoom5, select, detail, aircraft, menu, info, card, pairing,
+//                    zoom0..zoom7, airport, select, detail, aircraft, menu, info, card, pairing,
 //                    nolink, emergency... (an unknown ID lists them all)
 //   --link wifi|phone|none
 //   --lang en|it     language of the interface (default en)
@@ -259,11 +259,12 @@ struct Scene {
     const char* keys;
     int zoom;
     const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency",
-                       // "incoming", "new", "uptodate", "download", "noanswer", "tails", "radar"
+                       // "incoming", "new", "uptodate", "download", "noanswer", "tails", "radar", "airport"
 };
 const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
     {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
+    {"zoom6", "", 6, ""},         {"zoom7", "", 7, ""},      {"airport", "", 7, "airport"},
     {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
     {"detail-noroute", "ORO", 2, ""}, {"aircraft", "OOO", 2, "route"}, {"menu", "H", 2, ""},  {"look", "HRRO", 4, ""},
     {"look-runways", "HRROL", 4, ""},
@@ -309,6 +310,10 @@ Frame sceneFrame(const Options& o, const Scene& scene) {
         w.status.wifiConnecting = true;
     }
     if (mode == "stale") w.status.dataAgeSec = 75;
+    if (mode == "airport") {
+        w.settings.places[0].pos = {41.8030, 12.2520};  // Rome Fiumicino, between its runways
+        w.settings.alertOverhead = false;               // the sample's flight is right there: its note would cover them
+    }
     if (mode == "update") w.status.updatePercent = 40;
     if (mode == "incoming") w.status.cardIncomingPct = 45;
     // What the project's list of files says of the card's, with Wi-Fi.

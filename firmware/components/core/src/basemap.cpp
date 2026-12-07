@@ -238,8 +238,8 @@ void Basemap::drawRunways(Canvas& canvas, const MapStyle& style) {
             }
         }
     }
-    for (const Runway& r : runways_) canvas.line(r.ax, r.ay, r.bx, r.by, style.halo, style.runwayWidth + 2);
-    for (const Runway& r : runways_) canvas.line(r.ax, r.ay, r.bx, r.by, style.runway, style.runwayWidth);
+    for (const Runway& r : runways_) canvas.line(r.ax, r.ay, r.bx, r.by, style.halo, r.width + 2);
+    for (const Runway& r : runways_) canvas.line(r.ax, r.ay, r.bx, r.by, style.runway, r.width);
 }
 
 bool Basemap::runwayNear(int x, int y, float px) const {
@@ -272,6 +272,8 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
         if (!pending) return;
         Color c = style.land;
         if (pending == uint8_t(MapFeature::UrbanRing)) c = style.urban;
+        else if (pending == uint8_t(MapFeature::ApronRing)) c = style.apron;
+        else if (pending == uint8_t(MapFeature::TerminalRing)) c = style.terminal;
         else if (pending == uint8_t(MapFeature::LakeRing)) c = style.water;
         fill_.fill(canvas, c);
         pending = 0;
@@ -282,11 +284,15 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
         const uint32_t n = rd16(p + 2);
         p += 4;
         if (p + n * 4 > end) break;
+        const bool apron = type == uint8_t(MapFeature::ApronRing);
+        const bool terminal = type == uint8_t(MapFeature::TerminalRing);
         const bool ring = type == uint8_t(MapFeature::LandRing) ||
                           type == uint8_t(MapFeature::UrbanRing) ||
-                          type == uint8_t(MapFeature::LakeRing);
+                          type == uint8_t(MapFeature::LakeRing) || apron || terminal;
         if (ring) {
-            if (type == uint8_t(MapFeature::UrbanRing) && !style.showUrban) {
+            // A terminal alone, at a scale that cannot show what is around it, is a speck: it comes with the taxiways.
+            if ((type == uint8_t(MapFeature::UrbanRing) && !style.showUrban) || (apron && !style.showAprons) ||
+                (terminal && !(style.showAprons && style.showTaxiways))) {
                 p += n * 4;
                 continue;
             }
@@ -304,8 +310,9 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
             const bool border = type == uint8_t(MapFeature::BorderLine);
             const bool road = type == uint8_t(MapFeature::RoadLine) && int(rank) <= style.maxRoadRank;
             const bool rail = type == uint8_t(MapFeature::RailLine) && style.showRail;
-            if ((river && style.showRivers) || border || road || rail) {
-                const Color c = river ? style.river
+            const bool taxiway = type == uint8_t(MapFeature::TaxiwayLine) && style.showTaxiways;
+            if ((river && style.showRivers) || border || road || rail || taxiway) {
+                const Color c = taxiway ? style.taxiway : river ? style.river
                                 : border ? style.border
                                 : rail ? style.rail
                                 : rank == 0 ? style.motorway : style.road;
@@ -324,6 +331,14 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
                 r.bx = px(rd16(p + 4)), r.by = py(rd16(p + 6));
                 r.aIsEnd = rank & 0x40, r.bIsEnd = rank & 0x80;
                 r.isLong = (rank & 3) == 0;
+                r.width = style.runwayWidth;
+                if (style.runwayMetersPerPx > 0) {
+                    // A runway whose width the map does not know is taken as wide as most of its size are.
+                    static const float kUsualMeters[] = {45, 30, 18, 18};
+                    const int known = ((rank >> 2) & 15) * 5;
+                    const float meters = known ? float(known) : kUsualMeters[rank & 3];
+                    r.width = std::max(1, int(std::lround(meters / style.runwayMetersPerPx)));
+                }
                 // Only those in the picture, or whose dotted lines reach it.
                 const float reach = style.approachPx + 4;
                 if (std::max(r.ax, r.bx) >= float(canvas.clipX0()) - reach && std::min(r.ax, r.bx) <= float(canvas.clipX1()) + reach &&

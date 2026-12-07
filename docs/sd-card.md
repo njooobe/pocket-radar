@@ -27,9 +27,9 @@ how much space is left and which files are on it, and lets you:
   it is among the project's releases, and the section says when the card
   lacks it or has an older one (*New: the detailed map*). One button,
   *Download onto the card*, brings it by the quicker way there is: a device
-  with Wi-Fi downloads it by itself in about a minute and a half; otherwise
-  the phone downloads it and sends it over Bluetooth, 7–8 minutes for its
-  22 MB. Either way the section and the app's notification say how far along
+  with Wi-Fi downloads it by itself in about two minutes; otherwise
+  the phone downloads it and sends it over Bluetooth, about eleven minutes
+  for its 30 MB. Either way the section and the app's notification say how far along
   it is, and so does the device's SD card screen; meanwhile the device keeps
   showing the aircraft. The names of aircraft and airlines come the same
   way, with the same button: a quarter of a megabyte;
@@ -69,7 +69,7 @@ device reads the project's list of files and says *Up to date*, or *New* with
 how much there is to download (*No answer* when the list did not come). Then:
 
 - **Download data**, there only when something is new: the device downloads
-  it onto the card, the 22 MB of the detailed map in about ninety seconds,
+  it onto the card, the 30 MB of the detailed map in about two minutes,
   and starts using it. The row shows how far it got; the device can be used
   meanwhile, and a note tells the end wherever you are (*Data updated* or
   *Download failed*). If a file does not arrive whole, or its checksum does
@@ -79,10 +79,11 @@ The *Info* item tells whether the card is seen and which map is in use.
 
 ## The detailed map
 
-The built-in map (6 MB) stops at coasts, borders, rivers, the main cities and
-the airports with scheduled flights. The one for the card (22 MB) adds, from
-the 75 km view down, **main roads, railways, 227 000 towns and 6 300 minor
-airfields**.
+The built-in map (7 MB) stops at coasts, borders, rivers, the main cities,
+the airports with scheduled flights and the runways. The one for the card
+(30 MB) adds, from the 75 km view down, **main roads, railways, 227 000 towns
+and 6 300 minor airfields**, and in the two closest views the airports'
+ground: **aprons** from 10 km, **taxiways and terminals** at 5 km.
 
 A ready-made copy is attached to the project's
 [releases](https://github.com/njooobe/pocket-radar/releases). The device takes
@@ -128,7 +129,11 @@ The list goes last: devices and phones start asking for the file as soon as
 they read it.
 
 The town names come from [GeoNames](https://www.geonames.org/) (CC BY 4.0
-license); the rest from Natural Earth and OurAirports, like the built-in map.
+license). Runways, taxiways, aprons and terminals are
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors: the map is offered under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), and the device's *Info* screen carries the
+credit. The rest comes from Natural Earth and OurAirports. The built-in map
+has the same sources, without GeoNames.
 
 ## The names of aircraft and airlines
 
@@ -174,7 +179,7 @@ tools/dev/radarctl.py sd put firmware/build/pocket_radar.bin firmware.bin
 
 The file arrives under another name and takes its real one only when it is
 complete and its checksum matches: if the network drops halfway everything
-stays as it was. The 22 MB map takes about seventy seconds, and the device
+stays as it was. The 30 MB map takes about a minute and a half, and the device
 adopts it at once; at power-on it opens it in half a second. Alternatively,
 copy the file into the `pocket-radar/` folder from the computer, with a card
 reader.

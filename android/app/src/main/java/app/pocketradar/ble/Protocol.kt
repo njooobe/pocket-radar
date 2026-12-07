@@ -106,6 +106,9 @@ data class ViewRequest(
     val followPhone: Boolean,
 )
 
+/** The closest of the map's widths: 0 is 600 km across, this is 5 km. */
+const val ZOOM_MAX = 7
+
 data class DeviceConfig(
     val brightness: Int = 70,
     val screenTimeoutSec: Int = 0,
@@ -513,7 +516,7 @@ fun applyConfig(base: DeviceConfig, data: ByteArray, start: Int = 0): DeviceConf
             Tlv.LANGUAGE -> if (len >= 1) config = config.copy(language = b.get().toInt() and 0xFF)
             Tlv.UNITS -> if (len >= 1) config = config.copy(units = b.get().toInt() and 0xFF)
             Tlv.FILTER -> if (len >= 1) config = config.copy(filter = b.get().toInt() and 0xFF)
-            Tlv.ZOOM -> if (len >= 1) config = config.copy(zoom = (b.get().toInt() and 0xFF).coerceIn(0, 5))
+            Tlv.ZOOM -> if (len >= 1) config = config.copy(zoom = (b.get().toInt() and 0xFF).coerceIn(0, ZOOM_MAX))
             Tlv.ACTIVE_PLACE -> if (len >= 1) config = config.copy(activePlace = b.get().toInt() and 0xFF)
             Tlv.TIMEZONE -> config = config.copy(timezone = String(data, at, len, Charsets.US_ASCII))
             Tlv.PLACES_CLEAR -> places.clear()

@@ -10,8 +10,8 @@ Lo script fa due mappe con lo stesso formato:
 
 | Comando | File | Dove va | Cosa contiene |
 |---|---|---|---|
-| `build_basemap.py` | `out/basemap.prmap` (6 MB) | nella flash (`idf.py basemap-flash`) | terre, laghi, fiumi, confini, aree urbane; 7 300 città, 5 300 aeroporti, 17 000 piste |
-| `build_basemap.py --card` | `out/basemap-card.prmap` (22 MB) | sulla scheda SD, come `pocket-radar/basemap.prmap` | lo stesso, più un terzo livello con strade, ferrovie, 227 000 centri abitati e 6 300 campi di volo minori |
+| `build_basemap.py` | `out/basemap.prmap` (7 MB) | nella flash (`idf.py basemap-flash`) | terre, laghi, fiumi, confini, aree urbane; 7 300 città, 5 300 aeroporti, 61 000 piste |
+| `build_basemap.py --card` | `out/basemap-card.prmap` (30 MB) | sulla scheda SD, come `pocket-radar/basemap.prmap` | lo stesso, più un terzo livello con strade, ferrovie, 227 000 centri abitati, 6 300 campi di volo minori, e le vie di rullaggio, i piazzali e i terminal degli aeroporti |
 
 Le due mappe sono identiche fino a 150 km di larghezza della vista; quella per
 la scheda cambia da 75 km in giù. Un firmware che non conosce le aggiunte legge
@@ -46,7 +46,7 @@ Nella mappa per la flash i livelli sono due: riquadri di 10° dai dati Natural
 Earth 1:50 000 000 (per le viste da 2 km per pixel in su) e riquadri di 2° dai
 dati 1:10 000 000. La mappa per la scheda ne ha un terzo, con riquadri di 1°,
 usato sotto gli 800 m per pixel (viste da 75 km in giù): è l'unico con strade,
-ferrovie e nomi.
+ferrovie, nomi e il sedime degli aeroporti.
 
 ## Indice e riquadri
 
@@ -63,19 +63,20 @@ di elementi:
 
 | Tipo | Contenuto |
 |---|---|
-| u8 | tipo: 1 terra, 2 area urbana, 3 lago, 4 fiume, 5 confine, 6 strada, 7 ferrovia, 8 centro abitato, 9 campo di volo, 10 pista |
+| u8 | tipo: 1 terra, 2 area urbana, 3 lago, 4 fiume, 5 confine, 6 strada, 7 ferrovia, 8 centro abitato, 9 campo di volo, 10 pista, 11 via di rullaggio, 12 piazzale, 13 terminal |
 | u8 | importanza: più basso il numero, più importante l'elemento |
 | u16 | numero di punti *n* |
 | n × (u16, u16) | punti: x da ovest a est, y da nord a sud |
 
 Le coordinate sono relative al riquadro: 0 è il bordo ovest (o nord), 65535 il
-bordo est (o sud). Terra, aree urbane e laghi sono anelli chiusi, riempiti con
-la regola pari-dispari; fiumi, confini, strade e ferrovie sono linee spezzate.
+bordo est (o sud). Terra, aree urbane, laghi, piazzali e terminal sono anelli
+chiusi, riempiti con la regola pari-dispari; fiumi, confini, strade, ferrovie
+e vie di rullaggio sono linee spezzate.
 Gli elementi stanno nel riquadro nell'ordine in cui vanno disegnati.
 
 Strade (tipo 6): l'importanza è 0 per autostrade e superstrade, 1 per le strade
 principali, 2 per le altre. Il dispositivo le aggiunge avvicinandosi: solo le
-autostrade a 75 km, tutte a 20 km.
+autostrade a 75 km, tutte da 20 km.
 
 Le piste (tipo 10) stanno nei livelli con riquadri di 2° o meno. Ognuna è due
 punti, una testata e l'altra. I bit 0-1 dell'importanza danno la misura: 0 da
@@ -85,6 +86,19 @@ una testata della pista stessa, il bit 7 lo dice del secondo. Il dispositivo
 disegna le linee a puntini dell'avvicinamento solo da queste testate, e solo
 per la misura 0. Aggiunge le piste avvicinandosi: misura 0 a 150 km, misura 1
 a 75 km, tutte da 40 km.
+
+I bit 2-5 danno la larghezza della pista a passi di 5 m, da 1 (5 m) a 15 (75 m
+o più); 0 quando le fonti non la dicono. Nelle due viste più vicine (10 e
+5 km) il dispositivo disegna la pista larga quanto è, e una di larghezza
+ignota la prende per larga 45, 30 o 18 m secondo la misura. Un firmware più
+vecchio di questi bit legge la sola misura.
+
+Vie di rullaggio (tipo 11), piazzali (tipo 12) e terminal (tipo 13) stanno
+solo nel livello più dettagliato della mappa per la scheda, con punti ogni
+5 m circa. La loro importanza è 0. Il dispositivo disegna i piazzali dalla
+vista da 10 km, le vie di rullaggio e i terminal in quella da 5 km, e niente
+di tutto questo quando le piste sono spente. Un firmware che non li conosce
+li salta.
 
 ### Nomi dentro i riquadri
 
@@ -153,10 +167,20 @@ per la scheda.
 
 - [Natural Earth](https://www.naturalearthdata.com), pubblico dominio: terre,
   acque, confini, aree urbane, città, strade, ferrovie.
+- [OpenStreetMap](https://www.openstreetmap.org), © OpenStreetMap
+  contributors, [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/): le piste (59 000) e, nella
+  mappa per la scheda, vie di rullaggio, piazzali e terminal.
+  `osm_airports.py` li chiede alla copia di OpenStreetMap di
+  [QLever](https://qlever.dev/osm-planet), tutto il mondo in una richiesta, e
+  tiene la risposta in `cache/`. Una pista disegnata a pezzi viene ricomposta;
+  restano fuori quelle in disuso e quelle sull'acqua. Chi distribuisce una
+  mappa fatta con questi dati deve [citare OpenStreetMap](https://www.openstreetmap.org/copyright), e i dati
+  della mappa restano sotto la stessa licenza: le due mappe sono offerte con
+  quella.
 - [OurAirports](https://ourairports.com/data/), pubblico dominio: aeroporti, e
-  le piste di cui conosce le due testate (circa un terzo del suo elenco: quasi
-  tutti i campi piccoli non le hanno). Restano fuori le piste chiuse, quelle
-  sull'acqua e quelle le cui testate non tornano con la lunghezza dichiarata.
+  le piste che OpenStreetMap non ha, tra quelle di cui OurAirports conosce le
+  due testate (1 500). Restano fuori le piste chiuse, quelle sull'acqua e
+  quelle le cui testate non tornano con la lunghezza dichiarata.
 - [GeoNames](https://www.geonames.org), licenza
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): i centri abitati
   della mappa per la scheda (`cities500`). Chi distribuisce quella mappa deve

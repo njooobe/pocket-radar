@@ -229,7 +229,7 @@ nella memoria del dispositivo.
 | 3 | u8 | intervallo di aggiornamento, 3–60 secondi |
 | 4 | u8 | unità: 0 aeronautiche (km, nodi, piedi), 1 metriche, 2 nautiche |
 | 5 | u8 | filtro: 0 tutti, 1 in volo, 2 sopra 20 000 piedi, 3 sotto 10 000 piedi o a terra |
-| 6 | u8 | zoom, 0 (600 km) – 5 (20 km) |
+| 6 | u8 | zoom, 0 (600 km) – 7 (5 km): 600, 300, 150, 75, 40, 20, 10, 5 km di larghezza. Un firmware più vecchio dei due più vicini li prende per 5 |
 | 7 | u8 | luogo attivo: indice nella lista, 255 = segui il telefono |
 | 8 | — | svuota la lista dei luoghi |
 | 9 | i32, i32, testo | aggiunge un luogo: latitudine, longitudine, nome (1–22 byte di UTF-8, lungo quanto un nome sulla mappa). Due luoghi non tengono lo stesso nome: il dispositivo dà un numero al secondo («ROME 2»), accorciando il nome per fargli posto |

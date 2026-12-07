@@ -14,10 +14,12 @@ same code as the device.
 ## What it does
 
 - A map of the world on board (coasts, borders, rivers, lakes, urban areas,
-  cities and airports), six zoom levels from 600 to 20 km across.
-- The runways of 17 000 airports and airfields, from 150 km across down, with
+  cities and airports), eight zoom levels from 600 to 5 km across.
+- 61 000 runways, from 150 km across down, with
   a dotted line five nautical miles out of each end of the long ones: where
   aircraft line up to land (*Runways*, under *Map* in the menu).
+  In the two closest views a runway is as wide as it really is, and with the
+  map for the SD card the airports show their aprons, taxiways and terminals.
 - Aircraft updated every few seconds and moved smoothly in between; a card for
   each flight with route, altitude, speed, track, climb or descent, distance,
   model and registration.
@@ -120,7 +122,7 @@ phone, orange no link.
 
 Once only. The commands run from the repo's folder.
 
-**1. The map** (downloads the public data and makes `out/basemap.prmap`, 6 MB):
+**1. The map** (downloads the public data and makes `out/basemap.prmap`, 7 MB):
 
 ```sh
 uv run tools/basemap/build_basemap.py
@@ -240,6 +242,9 @@ their own licenses, below.
 ## Third-party data and licenses
 
 - Map: [Natural Earth](https://www.naturalearthdata.com/) and [OurAirports](https://ourairports.com/), public domain.
+  Runways, taxiways, aprons and terminals: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors,
+  [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The map files made from them (`basemap.prmap`, the built-in
+  one and the one for the SD card) are offered under that license; the device says so on its *Info* screen.
   The SD card's detailed map also holds the names of towns from
   [GeoNames](https://www.geonames.org/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Names of aircraft types and airlines (the SD card's `aircraft.prair`): the

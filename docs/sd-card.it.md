@@ -27,9 +27,9 @@ scheda, quanto spazio resta e quali file ci sono, e permette di:
   l'app: è tra le release del progetto, e la sezione avvisa quando la scheda
   non ce l'ha o ne ha una più vecchia (*Novità: la mappa dettagliata*). Un
   solo pulsante, *Scarica sulla scheda*, la porta per la via più veloce che
-  c'è: un dispositivo con il Wi-Fi la scarica da solo in circa un minuto e
-  mezzo; altrimenti il telefono la scarica e la manda via Bluetooth, 7-8
-  minuti per i suoi 22 MB. In entrambi i casi la sezione e la notifica
+  c'è: un dispositivo con il Wi-Fi la scarica da solo in circa due
+  minuti; altrimenti il telefono la scarica e la manda via Bluetooth, circa
+  undici minuti per i suoi 30 MB. In entrambi i casi la sezione e la notifica
   dell'app segnano a che punto è, e così la schermata Scheda SD del
   dispositivo; intanto il dispositivo continua a mostrare gli aerei. I nomi di aerei e
   compagnie arrivano allo stesso modo, con lo stesso pulsante: un quarto di
@@ -73,8 +73,8 @@ oppure *Nuovi* con quanto c'è da scaricare (*Nessuna risposta* quando l'elenco
 non è arrivato). Poi:
 
 - **Scarica dati**, presente solo quando c'è qualcosa di nuovo: il dispositivo
-  lo scarica sulla scheda, i 22 MB della mappa dettagliata in circa novanta
-  secondi, e comincia a usarlo. La riga mostra a che punto è; intanto il
+  lo scarica sulla scheda, i 30 MB della mappa dettagliata in circa due
+  minuti, e comincia a usarlo. La riga mostra a che punto è; intanto il
   dispositivo si può usare, e una nota avvisa della fine ovunque ci si trovi
   (*Dati aggiornati* o *Download fallito*). Se un file non arriva intero, o il
   suo codice di controllo non corrisponde, resta quello che c'era sulla scheda.
@@ -83,10 +83,12 @@ Alla voce *Info* si legge se la scheda è vista e quale mappa è in uso.
 
 ## La mappa dettagliata
 
-La mappa interna (6 MB) si ferma a coste, confini, fiumi, città principali e
-aeroporti con voli di linea. Quella per la scheda (22 MB) aggiunge, dalla vista
-da 75 km in giù, **strade principali, ferrovie, 227 000 centri abitati e 6 300
-campi di volo minori**.
+La mappa interna (7 MB) si ferma a coste, confini, fiumi, città principali,
+aeroporti con voli di linea e piste. Quella per la scheda (30 MB) aggiunge,
+dalla vista da 75 km in giù, **strade principali, ferrovie, 227 000 centri
+abitati e 6 300 campi di volo minori**, e nelle due viste più vicine il
+sedime degli aeroporti: i **piazzali** da 10 km, **vie di rullaggio e
+terminal** a 5 km.
 
 Una copia pronta è allegata alle
 [release](https://github.com/njooobe/pocket-radar/releases) del progetto. Il
@@ -136,8 +138,11 @@ L'elenco va per ultimo: dispositivi e telefoni cominciano a chiedere il file
 appena lo leggono.
 
 I nomi dei centri abitati vengono da [GeoNames](https://www.geonames.org/)
-(licenza CC BY 4.0); il resto da Natural Earth e OurAirports, come la mappa
-interna.
+(licenza CC BY 4.0). Piste, vie di rullaggio, piazzali e terminal sono
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors: la mappa è offerta con la
+[Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), e la schermata *Info* del dispositivo lo
+riporta. Il resto viene da Natural Earth e OurAirports. La mappa interna ha
+le stesse fonti, senza GeoNames.
 
 ## I nomi di aerei e compagnie
 
@@ -185,7 +190,7 @@ tools/dev/radarctl.py sd put firmware/build/pocket_radar.bin firmware.bin
 
 Il file arriva con un altro nome e prende quello vero solo quando è completo e
 la somma di controllo coincide: se la rete cade a metà resta tutto com'era.
-La mappa da 22 MB passa in circa settanta secondi, e il dispositivo la adotta
+La mappa da 30 MB passa in circa un minuto e mezzo, e il dispositivo la adotta
 subito; all'accensione la apre in mezzo secondo. In alternativa si copia il
 file nella cartella `pocket-radar/` dal computer, con un lettore di schede.
 

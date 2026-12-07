@@ -30,7 +30,7 @@ const char kHelp[] =
     "  wifi list | add <network> <password> | del <network> | clear\n"
     "  place <lat> <lon> [name]    sets the first place\n"
     "  place del <n>               removes place n (counted from 1, as status does)\n"
-    "  zoom <0..5>\n"
+    "  zoom <0..7>\n"
     "  set <brightness|dim|timeout|off|refresh|units|filter|trails|runways|volume|alerts|phone|place|language> <value>\n"
     "  tz <POSIX string>           time zone, e.g. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"

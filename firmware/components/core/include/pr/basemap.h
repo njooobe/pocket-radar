@@ -119,6 +119,16 @@ struct MapStyle {
     Color approach = hex(0x6F8794);
     int maxRunwaySize = -1;  // 0 the long ones, 1 the medium ones too, 2 every runway; -1 none
     int runwayWidth = 1;     // pixels
+    // In the closest views instead: this many metres to a pixel, and each
+    // runway as wide as it is (never less than a pixel). 0 = runwayWidth.
+    float runwayMetersPerPx = 0;
+    // The rest of an airport's ground, a step back from the runways: the
+    // aprons as an area, the terminals on them, the taxiways as lines.
+    Color apron = hex(0x3A4F5A);
+    Color terminal = hex(0x8496A0);
+    Color taxiway = hex(0x5F7885);
+    bool showAprons = false;    // and the terminals with them, when the taxiways are shown too
+    bool showTaxiways = false;
     // A dotted line this long out of each end of the long runways, along the
     // runway: where aircraft line up to land. 0 = none.
     float approachPx = 0;
@@ -144,9 +154,14 @@ enum class MapFeature : uint8_t {
     TownName = 8,      // first point: the position; the following ones: the names, four bytes each
     AirfieldCode = 9,  // the same, with the code of a minor airfield
     // Two points. Importance: bits 0-1 the size (0 long, 1 medium, 2 short);
-    // bit 6, bit 7: the first, the last point is an end of the runway itself,
-    // not where the tile's edge cut it.
+    // bits 2-5 the width in steps of 5 m (0 not known); bit 6, bit 7: the
+    // first, the last point is an end of the runway itself, not where the
+    // tile's edge cut it.
     RunwayLine = 10,
+    // The rest of an airport's ground, in the detailed map:
+    TaxiwayLine = 11,
+    ApronRing = 12,     // where aircraft park
+    TerminalRing = 13,  // the buildings passengers go through
 };
 
 struct MapAirport {
@@ -205,9 +220,11 @@ private:
         float ax, ay, bx, by;
         bool aIsEnd, bIsEnd;
         bool isLong;
+        int width;  // pixels
     };
-    // In one picture. Four times the most that the world's list puts in one (37, counted when this was written).
-    static constexpr size_t kMaxRunways = 160;
+    // In one picture. Three times the most that the map puts in one (212, among
+    // New Zealand's farm airstrips, counted when OpenStreetMap's runways came).
+    static constexpr size_t kMaxRunways = 640;
     void drawRunways(Canvas& canvas, const MapStyle& style);
     bool runwayNear(int x, int y, float px) const;
     // A name found in a tile, waiting for its turn to be placed.

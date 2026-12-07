@@ -26,8 +26,8 @@ uint32_t get32(const uint8_t* p) {
 
 namespace {
 // Chosen so that the widest view still fits one 250 NM query to the data service.
-const float kZoomWidthKm[kZoomCount] = {600, 300, 150, 75, 40, 20};
-const int kZoomBarKm[kZoomCount] = {100, 50, 25, 10, 10, 5};
+const float kZoomWidthKm[kZoomCount] = {600, 300, 150, 75, 40, 20, 10, 5};
+const int kZoomBarKm[kZoomCount] = {100, 50, 25, 10, 10, 5, 2, 1};
 }  // namespace
 
 float zoomWidthKm(int zoom) {

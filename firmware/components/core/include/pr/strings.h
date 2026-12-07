@@ -116,6 +116,7 @@ enum class Str : uint8_t {
     Battery,
     Version,
     MapData,
+    MapCredit,       // whose data the map has: the license asks that it be said
     AircraftData,    // the tables that name the aircraft, as a file to download
     Present,
     Missing,

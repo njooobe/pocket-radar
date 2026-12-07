@@ -21,16 +21,20 @@ constexpr int W = kScreenW, H = kScreenH;
 // Cities and airports get denser as the view gets closer. Cities down to rank
 // 7 even from far away: the ranks are uneven (Turin is 6, Bologna 7), and at
 // most six names are written, the most important first.
-const int kPlaceRank[kZoomCount] = {7, 7, 7, 7, 8, 10};
-const int kAirportRank[kZoomCount] = {2, 3, 4, 6, 9, 10};
+const int kPlaceRank[kZoomCount] = {7, 7, 7, 7, 8, 10, 10, 10};
+const int kAirportRank[kZoomCount] = {2, 3, 4, 6, 9, 10, 10, 10};
 // Only the detailed map (the one on the SD card) has these, and only in its
 // closest level: 0 motorways, 1 main roads too, 2 every road, -1 none.
-const int kRoadRank[kZoomCount] = {-1, -1, -1, 0, 1, 2};
-const bool kRail[kZoomCount] = {false, false, false, false, true, true};
+const int kRoadRank[kZoomCount] = {-1, -1, -1, 0, 1, 2, 2, 2};
+const bool kRail[kZoomCount] = {false, false, false, false, true, true, true, true};
 // Runways, from the view in which a long one is a couple of pixels: the long
 // ones (0), the medium ones too (1), all of them (2); -1 none.
-const int kRunwaySize[kZoomCount] = {-1, -1, 0, 1, 2, 2};
-const int kRunwayWidth[kZoomCount] = {1, 1, 1, 1, 1, 2};
+const int kRunwaySize[kZoomCount] = {-1, -1, 0, 1, 2, 2, 2, 2};
+const int kRunwayWidth[kZoomCount] = {1, 1, 1, 1, 1, 2, 0, 0};  // 0: as wide as the runway is
+// The rest of an airport's ground, which only the detailed map has: the aprons
+// from the view in which they are more than a dot, the taxiways and the
+// terminals from the one in which they can be told apart.
+constexpr int kApronsFromZoom = 6, kTaxiwaysFromZoom = 7;
 // The dotted line out of a long runway's ends: five nautical miles, about
 // where an aircraft on its way down is lined up with it.
 constexpr float kApproachKm = 9.26f;
@@ -217,6 +221,9 @@ MapStyle Ui::mapStyle() const {
         const float pxPerKm = view().pxPerKm();
         style.maxRunwaySize = kRunwaySize[s_.zoom];
         style.runwayWidth = kRunwayWidth[s_.zoom];
+        if (!style.runwayWidth) style.runwayMetersPerPx = 1000.0f / pxPerKm;
+        style.showAprons = s_.zoom >= kApronsFromZoom;
+        style.showTaxiways = s_.zoom >= kTaxiwaysFromZoom;
         if (s_.zoom >= kRunwayMarksFromZoom) style.runwayMarksPx = kRunwayMarksKm * pxPerKm;
         if (s_.runways == Runways::Approach && s_.zoom >= kApproachFromZoom) style.approachPx = kApproachKm * pxPerKm;
     }
@@ -272,8 +279,8 @@ constexpr Color kTrailShade[4] = {hex(0xFFC233), hex(0xD9A630), hex(0xB0892E), h
 // How far ahead the selected aircraft's line reaches at each zoom, in minutes
 // of flight, so that it is a good piece of the screen at an airliner's speed;
 // and every how many minutes it has a mark across.
-constexpr float kAheadMin[kZoomCount] = {15, 8, 5, 3, 2, 1};
-constexpr int kMarkEveryMin[kZoomCount] = {5, 2, 1, 1, 1, 1};
+constexpr float kAheadMin[kZoomCount] = {15, 8, 5, 3, 2, 1, 1, 1};
+constexpr int kMarkEveryMin[kZoomCount] = {5, 2, 1, 1, 1, 1, 1, 1};
 // The paths go back in proportion: the selected aircraft's for one and a half
 // times as long as its line reaches ahead, a tail for a third of it; the dots
 // of the radar style are four, the line ahead of them a third as well.
@@ -836,6 +843,8 @@ void Ui::drawInfo(Canvas& fb, const Status& st) {
     std::snprintf(v, sizeof v, "%s", st.version);
     cut(v, roomBeside(tr(Str::Version)));
     row(fb, y += 10, tr(Str::Version), v);
+    // Under the rows, as a note: the runways and the airports' ground are OpenStreetMap's.
+    if (st.mapOk) fb.text(W / 2, y + 14, tr(Str::MapCredit), kDim, kFontRegular, Align::Center);
     hints(fb, nullptr, tr(Str::HintBack));
 }
 

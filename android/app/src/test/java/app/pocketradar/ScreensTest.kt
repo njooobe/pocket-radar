@@ -52,6 +52,7 @@ import app.pocketradar.ui.SoundCard
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -232,13 +233,16 @@ class ScreensTest(private val language: String) {
 
     /** The device said it does not need the phone and switched its Bluetooth off. */
     @Test
-    @Config(qualifiers = "w360dp-h460dp-xhdpi")
+    @Config(qualifiers = "w360dp-h540dp-xhdpi")
     fun resting() {
         Radar.startDemo()
         val state = Radar.state.value.copy(link = Link.Resting, status = null, config = null, view = null)
         draw("app-resting") { HomeScreen(state) }
         compose.onNodeWithText(text(R.string.link_resting)).assertExists()
         compose.onNodeWithText(text(R.string.connect_now)).assertExists()
+        // At the end of the page, whose data these are: the map's license asks for it.
+        compose.onNodeWithText(text(R.string.credits)).assertExists()
+        assertTrue(text(R.string.credits).contains("© OpenStreetMap"))
     }
 
     /**

@@ -1283,6 +1283,22 @@ static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false, bool
         point(210, 222);
         named(MapFeature::AirfieldCode, 6, 200, 206, "LIRW");
         named(MapFeature::AirfieldCode, 6, 215, 185, "LIFA");
+        // Another airport, far from those: its apron with a terminal on it, a
+        // taxiway, and a runway that says how wide it is (75 m).
+        element(uint8_t(MapFeature::ApronRing), 0, 4);
+        point(150, 160);
+        point(160, 160);
+        point(160, 166);
+        point(150, 166);
+        element(uint8_t(MapFeature::TerminalRing), 0, 4);
+        point(152, 161);
+        point(156, 161);
+        point(156, 163);
+        point(152, 163);
+        element(uint8_t(MapFeature::TaxiwayLine), 0, 2);
+        point(150, 168);
+        point(160, 168);
+        runway(1 | (15 << 2) | 0xC0, 150, 172, 160, 172);
     }
     if (broken) {
         element(uint8_t(MapFeature::TownName), 0, 60000);
@@ -2154,6 +2170,26 @@ static void testUi() {
         ui.render(fb, in, now += 100);
         CHECK(!std::equal(waiting.begin(), waiting.end(), fb.data()));
     }
+    {
+        // Under the rows, whose data the map has: there with a map, and only then.
+        auto below = [&](bool mapOk) {  // pixels drawn between the last row and the hints
+            Status with = st;
+            with.mapOk = mapOk;
+            ui.render(fb, with, now += 100);
+            int n = 0;
+            for (int y = 133; y < 147; ++y) {
+                for (int x = 0; x < kScreenW; ++x) n += fb.data()[y * kScreenW + x] != fb.data()[133 * kScreenW];
+            }
+            return n;
+        };
+        CHECK(below(true) > 40 && below(false) == 0);
+        CHECK(std::strstr(tr(Str::MapCredit), "\xC2\xA9 OPENSTREETMAP"));
+        setLanguage(Language::Italian);
+        CHECK(std::strstr(tr(Str::MapCredit), "\xC2\xA9 OPENSTREETMAP") && below(true) > 40);
+        setLanguage(Language::English);
+        // The sign is a glyph of its own, in both fonts: not the question mark of an unknown one.
+        CHECK(&kFontRegular.find(0xA9) != &kFontRegular.find('?') && &kFontBold.find(0xA9) != &kFontBold.find('?'));
+    }
     ui.key(Key::Ok, now += 100);
     CHECK(ui.screen() == Ui::Screen::Menu);
     ui.key(Key::Right, now += 100);  // the card
@@ -3010,7 +3046,7 @@ static void testRunways() {
     Settings s;
     s.setDefaults();
     s.places[0].pos = where(200, 184);  // to the north: the place's mark is not on the runway
-    s.zoom = kZoomCount - 1;
+    s.zoom = 5;  // 20 km across
     Traffic t;
     RouteCache routes;
     RecordingHost host;
@@ -3053,6 +3089,85 @@ static void testRunways() {
     v = ui.view();
     CHECK(s.zoom == 3 && is(205, 200, 0, 0, shown.runway) && !is(223, 212, 0, 0, shown.runway));
     CHECK(is(210, 200, 8, 0, shown.approach) && is(200, 206, 0, 0, shown.airport));  // and the square: the runway is a few pixels
+
+    // The rest of an airport's ground: not unless asked for, the terminal only
+    // with the taxiways, and nothing an older style would not draw.
+    {
+        MapStyle ground;
+        ground.maxRunwaySize = 2;
+        ground.runway = hex(0xFF00FF);
+        ground.apron = hex(0x00FFFF);
+        ground.terminal = hex(0xFFFF00);
+        ground.taxiway = hex(0xFF8000);
+        v = View();
+        v.center = where(155, 165);
+        v.widthKm = 5;
+        auto thick = [&](int du, int dv, Color col) {  // how many pixels of that colour, one above the other, around that point
+            int x, y, n = 0;
+            at(du, dv, x, y);
+            for (int dy = -8; dy <= 8; ++dy) n += px[(y + dy) * kScreenW + x] == col;
+            return n;
+        };
+        map.render(c, v, ground);
+        CHECK(count(ground.apron) == 0 && count(ground.terminal) == 0 && count(ground.taxiway) == 0);
+        CHECK(thick(155, 172, ground.runway) == 1);
+        ground.showAprons = true;
+        map.render(c, v, ground);
+        CHECK(is(158, 164, 0, 0, ground.apron) && is(154, 162, 0, 0, ground.apron) && !is(155, 167, 0, 0, ground.apron));
+        CHECK(count(ground.terminal) == 0 && count(ground.taxiway) == 0);
+        ground.showTaxiways = true;
+        map.render(c, v, ground);
+        CHECK(is(158, 164, 0, 0, ground.apron) && is(154, 162, 0, 0, ground.terminal) && is(155, 168, 0, 0, ground.taxiway));
+        CHECK(thick(155, 168, ground.taxiway) == 1);
+        ground.showAprons = false;  // the taxiways alone: no terminal without its apron
+        map.render(c, v, ground);
+        CHECK(count(ground.apron) == 0 && count(ground.terminal) == 0 && is(155, 168, 0, 0, ground.taxiway));
+
+        // A runway as wide as it is: 75 m at 39 m to a pixel, at 20, at 200 (never less than a pixel).
+        ground.runwayMetersPerPx = 5000.0f / kScreenW;
+        map.render(c, v, ground);
+        CHECK(thick(155, 172, ground.runway) == 2);
+        ground.runwayMetersPerPx = 20;
+        map.render(c, v, ground);
+        CHECK(thick(155, 172, ground.runway) == 4);
+        ground.runwayMetersPerPx = 200;
+        map.render(c, v, ground);
+        CHECK(thick(155, 172, ground.runway) == 1);
+        // One whose width the map does not know is taken as wide as most of its size: 45 m for a long one.
+        v.center = where(200, 200);
+        ground.runwayMetersPerPx = 10;
+        map.render(c, v, ground);
+        CHECK(thick(200, 200, ground.runway) == 5);
+    }
+
+    // On the device: the aprons from the 10 km view, the taxiways and the terminals from the 5 km one.
+    {
+        Settings near;
+        near.setDefaults();
+        near.places[0].pos = where(155, 170);  // the place's mark between the taxiway and the runway
+        Ui closer(near, t, routes, &map, host);
+        auto look = [&](int zoom) {
+            near.zoom = uint8_t(zoom);
+            closer.invalidate();
+            closer.render(c, st, now += 100);
+            v = closer.view();
+        };
+        look(5);
+        CHECK(count(shown.apron) == 0 && count(shown.taxiway) == 0 && count(shown.terminal) == 0);
+        look(6);
+        CHECK(std::lround(v.widthKm) == 10);
+        CHECK(is(158, 164, 0, 0, shown.apron) && count(shown.taxiway) == 0 && count(shown.terminal) == 0);
+        look(7);
+        CHECK(std::lround(v.widthKm) == 5);
+        CHECK(is(158, 164, 0, 0, shown.apron) && is(154, 162, 0, 0, shown.terminal) && is(152, 168, 0, 0, shown.taxiway));
+        CHECK(is(152, 172, 0, 0, shown.runway));
+        near.runways = Runways::Off;  // the setting takes the whole of the ground away
+        look(7);
+        CHECK(count(shown.apron) == 0 && count(shown.taxiway) == 0 && count(shown.terminal) == 0 && count(shown.runway) == 0);
+        near.zoom = 7;
+        closer.key(Key::Right, now += 100);  // the closest there is
+        CHECK(near.zoom == 7);
+    }
     setLanguage(Language::English);
 }
 

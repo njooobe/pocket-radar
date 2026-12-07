@@ -117,6 +117,7 @@
     <string name="display_timeout">Spegni lo schermo dopo</string>
     <string name="display_off">Spegni il dispositivo dopo</string>
     <string name="display_zoom">Larghezza della mappa</string>
+    <string name="credits">Mappa: Natural Earth, OurAirports, GeoNames (CC BY 4.0) e © OpenStreetMap contributors (ODbL). Nomi di aerei e compagnie: banca dati degli aerei di Mictronics (ODC-By). Posizioni degli aerei: adsb.fi e adsb.lol. Tratte: adsbdb.com.</string>
     <string name="display_filter">Aerei mostrati</string>
     <string name="display_trails">Tracce sulla mappa</string>
     <string name="display_runways">Piste</string>

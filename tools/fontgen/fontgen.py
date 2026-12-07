@@ -20,7 +20,7 @@ SIZE = 8
 ROWS = 10          # 3 rows for accents, 5 for capitals, 2 below the baseline
 TOP = 1            # the row of the image that is row 0 of the glyph
 ASCII = [chr(c) for c in range(32, 97)] + list("{|}~")   # 32..96 and 123..126
-EXTRA = "°ÀÈÉÌÒÙ"
+EXTRA = "°©ÀÈÉÌÒÙ"
 
 
 def glyph(font, ch):
