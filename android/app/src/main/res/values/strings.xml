@@ -126,7 +126,7 @@
     </plurals>
 
     <string name="saving_title">Battery</string>
-    <string name="saving_explain">Bluetooth is half of what the device draws. Unless you keep it always on, the device switches it on when it needs the phone (away from home, or to know where it is while it follows the phone) and for five minutes after switching on. To connect at another time, open the device\'s menu by holding ●.</string>
+    <string name="saving_explain">Bluetooth is half of what the device draws. With this off, the device switches Bluetooth on only when it needs the phone (away from home, or to know where it is while it follows the phone) and for five minutes after switching on: the battery lasts about a third longer. To connect at another time, open the device\'s menu by holding ●.</string>
     <string name="saving_phone_always">Bluetooth always on</string>
 
     <string name="sound_title">Sound</string>

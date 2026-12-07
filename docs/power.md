@@ -50,7 +50,11 @@ about 30 times a second instead of 10:
   internal 17.5 MHz oscillator divided by 256 the alarm comes 2 ms early: 8 ms
   for each call, 6 for each turn.
 
-This is why Bluetooth is on **only when the phone is needed**:
+As it starts, Bluetooth is **always on**: the app finds the device whenever
+it is opened, and nobody has to wonder why it does not. It costs about 10 mA,
+between a fifth and a third of the battery's hours (the tables below). Whoever
+wants those hours sets *Phone* to **When needed** in the menu (or switches off
+*Bluetooth always on* in the app), and then Bluetooth is on only:
 
 - when Wi-Fi brings no aircraft (away from home: the phone brings them);
 - when the map follows the phone and its position is not known for where the
@@ -70,10 +74,8 @@ is opened or *Connect now* is tapped, makes a direct attempt: on the real phone
 (Android 17, next to the device) the link was up a second and a half after
 opening the app.
 
-Whoever prefers a link that is always ready sets *Phone* to **Always** in the
-menu (or *Bluetooth always on* in the app): it costs about 10 mA more. Before
-switching Bluetooth off the device tells the app, which shows "The device is on
-its own" instead of looking for it.
+Before switching Bluetooth off the device tells the app, which shows "The
+device is on its own" instead of looking for it.
 
 ### Away from home
 
@@ -148,11 +150,22 @@ longer holds 3.3 V).
 
 | Use | Estimated total | 1100 mAh | 2000 mAh | 3000 mAh |
 |---|---|---|---|---|
+| At home on Wi-Fi, display always on at 100% | 56 mA | 17 hours | 30 hours | 45 hours |
+| The same at 70% | 41 mA | 23 hours | 42 hours | 62 hours |
+| At home, light dimmed most of the time | 34 mA | 27 hours | **50 hours** | 75 hours |
+| Away from home with the phone, display on at 100% | 50 mA | 19 hours | 34 hours | 51 hours |
+| Away from home, light dimmed most of the time | 28 mA | 33 hours | 61 hours | 91 hours |
+| Display resting, Wi-Fi | 23 mA | 40 hours | 73 hours | 110 hours |
+
+That is with Bluetooth always on, as the device starts, and the phone
+connected and waiting. With *Phone* on **When needed** the rows at home become
+these (away from home Bluetooth is on either way):
+
+| Use | Estimated total | 1100 mAh | 2000 mAh | 3000 mAh |
+|---|---|---|---|---|
 | At home on Wi-Fi, display always on at 100% | 46 mA | 20 hours | 37 hours | 56 hours |
 | The same at 70% | 30 mA | 31 hours | 56 hours | 84 hours |
 | At home, light dimmed most of the time | 24 mA | 39 hours | **72 hours** | 108 hours |
-| Away from home with the phone, display on at 100% | 50 mA | 19 hours | 34 hours | 51 hours |
-| Away from home, light dimmed most of the time | 28 mA | 33 hours | 61 hours | 91 hours |
 | Display resting, Wi-Fi | 13 mA | 71 hours | 129 hours | 193 hours |
 
 "Light dimmed most of the time" is the device set down and watched without

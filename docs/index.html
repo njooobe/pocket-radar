@@ -158,7 +158,7 @@ ol.steps b{font-weight:600}
       </tbody>
     </table>
   </div>
-  <p>There is one rule: <strong>◀ ▶ change</strong>, <strong>● goes in</strong>, <strong>● held comes out</strong>. Holding ● for three seconds switches the device off; pressing ● switches it on again. Opening the menu is also how the app gets in: while it is open, Bluetooth is on. The map is centered on one of the saved places, or on the phone's position; ◀ and ▶ pressed together, or <em>Move map</em> in the menu, take it elsewhere with the keys, and <em>Save place</em> keeps the new spot among the places, named after the nearest city or town on the map.</p>
+  <p>There is one rule: <strong>◀ ▶ change</strong>, <strong>● goes in</strong>, <strong>● held comes out</strong>. Holding ● for three seconds switches the device off; pressing ● switches it on again. With Bluetooth set to <em>when needed</em>, opening the menu is also how the app gets in: while it is open, Bluetooth is on. The map is centered on one of the saved places, or on the phone's position; ◀ and ▶ pressed together, or <em>Move map</em> in the menu, take it elsewhere with the keys, and <em>Save place</em> keeps the new spot among the places, named after the nearest city or town on the map.</p>
 </section>
 
 <section>
@@ -204,7 +204,7 @@ ol.steps b{font-weight:600}
   <div class="cols">
     <div>
       <h3>Why Wi-Fi first</h3>
-      <p>At home or in the office the device stays on the desk without using the phone's battery and data. And while Wi-Fi is enough, Bluetooth stays off: an open link, even an idle one, doubles what the chip draws. The phone already paired waits in the background and comes back by itself when the device calls it.</p>
+      <p>At home or in the office the device stays on the desk without using the phone's battery and data. Bluetooth is always on as the device starts, so that the app finds it at once. An open link, even an idle one, doubles what the chip draws: set to <em>when needed</em>, Bluetooth stays off while Wi-Fi is enough, and the phone already paired waits in the background and comes back by itself when the device calls it.</p>
     </div>
     <div>
       <h3>Security</h3>
@@ -222,7 +222,7 @@ ol.steps b{font-weight:600}
       <h3>Display</h3>
       <p>1.8" 128×160 SPI TFT (ST7735S). Panels that look "the same" differ in color order and margins: the <code>lcd test</code> command shows a test picture, and <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correct it without rebuilding.</p>
       <h3>Battery</h3>
-      <p>The suggestion is a 3.7 V 2000 mAh LiPo cell (103450 size) with a TP4056 charger and a low-dropout 3.3 V regulator. <strong>An estimate, not a measurement:</strong> about 37 hours on Wi-Fi with the display always on at full brightness, 34 away from home with the phone, about 130 with the display resting. The chip went from 49 down to 8 mA (10 on a busier network, where Wi-Fi wakes more often); the rest is the backlight (assumed 30 mA) and the board. The light, switched by a transistor on GPIO 7, dims by itself after half a minute without keys, and the 37 hours become about 72.</p>
+      <p>The suggestion is a 3.7 V 2000 mAh LiPo cell (103450 size) with a TP4056 charger and a low-dropout 3.3 V regulator. <strong>An estimate, not a measurement:</strong> with Bluetooth always on, as the device starts, about 30 hours on Wi-Fi with the display always on at full brightness, 34 away from home with the phone, about 73 with the display resting. The light, switched by a transistor on GPIO 7, dims by itself after half a minute without keys, and the 30 hours become about 50. With Bluetooth set to <em>when needed</em> the chip, which drew 49 mA before it learned to sleep, goes from 18 down to 8 mA (10 on a busier network, where Wi-Fi wakes more often), and the hours become 37, 72 with the light dimmed and about 130 with the display resting. The rest is the backlight (assumed 30 mA) and the board.</p>
       <h3>Speaker</h3>
       <p>Planned: a MAX98357A digital amplifier with a 4–8 Ω speaker. The firmware already plays at power-on and for the alerts; never tried, the part is not there yet.</p>
     </div>
@@ -257,8 +257,8 @@ ol.steps b{font-weight:600}
     <figure><img src="img/app-home.png" width="360" height="780" alt="Main screen: connected, battery 78%, SD card with the detailed map in use; the list of places with Rome and Milan; the device's Wi-Fi networks"><figcaption>Status, places and Wi-Fi networks</figcaption></figure>
     <figure><img src="img/app-card.png" width="360" height="836" alt="The app's SD card section in three cases: the card with its files and the Copy firmware button; the detailed map being copied, at 45% with about five minutes to go; a card the device cannot read, with the Format button"><figcaption>SD card: the files, a copy under way, a card to format</figcaption></figure>
     <figure><img src="img/app-display.png" width="360" height="584" alt="Screen settings: brightness, light that dims, screen off, map width, aircraft shown, units, device language, refresh"><figcaption>Screen and data</figcaption></figure>
-    <figure><img src="img/app-sound.png" width="360" height="588" alt="Sound settings: volume, alert when an aircraft passes close by, alert when an aircraft is in an emergency. Below, the battery: Bluetooth always on, off"><figcaption>Sound and battery</figcaption></figure>
-    <figure><img src="img/app-resting.png" width="360" height="460" alt="The app when the device has switched Bluetooth off: The device is on its own, it is using Wi-Fi; to connect, open its menu"><figcaption>At home: the device has switched Bluetooth off</figcaption></figure>
+    <figure><img src="img/app-sound.png" width="360" height="604" alt="Sound settings: volume, alert when an aircraft passes close by, alert when an aircraft is in an emergency. Below, the battery: Bluetooth always on, on"><figcaption>Sound and battery</figcaption></figure>
+    <figure><img src="img/app-resting.png" width="360" height="460" alt="The app when the device has switched Bluetooth off: The device is on its own, it is using Wi-Fi; to connect, open its menu"><figcaption>At home, with Bluetooth <em>when needed</em>: the device has switched it off</figcaption></figure>
     <div class="appnotes">
       <p>The app does two things: it <strong>sets up</strong> the device and, when needed, acts as its <strong>bridge</strong> to the Internet.</p>
       <ul>

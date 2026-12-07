@@ -125,7 +125,7 @@
     </plurals>
 
     <string name="saving_title">Batteria</string>
-    <string name="saving_explain">Il Bluetooth è metà del consumo del dispositivo. Se non lo tieni sempre acceso, il dispositivo lo accende quando gli serve il telefono (fuori casa, o per sapere dove si trova quando segue il telefono) e per cinque minuti dopo l\'accensione. Per collegarti in un altro momento apri il menu del dispositivo tenendo premuto ●.</string>
+    <string name="saving_explain">Il Bluetooth è metà del consumo del dispositivo. Se lo togli da qui, il dispositivo lo accende solo quando gli serve il telefono (fuori casa, o per sapere dove si trova quando segue il telefono) e per cinque minuti dopo l\'accensione: la batteria dura circa un terzo in più. Per collegarti in un altro momento apri il menu del dispositivo tenendo premuto ●.</string>
     <string name="saving_phone_always">Bluetooth sempre acceso</string>
 
     <string name="sound_title">Suono</string>

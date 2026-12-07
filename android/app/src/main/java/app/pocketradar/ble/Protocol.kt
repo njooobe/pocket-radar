@@ -110,7 +110,7 @@ data class DeviceConfig(
     val volume: Int = 60,
     val alertOverhead: Boolean = true,
     val alertEmergency: Boolean = true,
-    val phoneAlways: Boolean = false,
+    val phoneAlways: Boolean = true,
     val dimAfterSec: Int = 30,
     val offAfterSec: Int = 0,
     val language: Int = 0,

@@ -232,7 +232,7 @@ nella memoria del dispositivo.
 | 10 | testo | fuso orario come stringa POSIX, es. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | 11 | u8 | volume degli avvisi sonori in percento; 0 = muto |
 | 12 | u8 | avvisi attivi, a bit: 1 = aereo che passa vicino, 2 = aereo in emergenza |
-| 13 | u8 | Bluetooth: 0 = acceso solo quando il telefono serve, 1 = sempre acceso |
+| 13 | u8 | Bluetooth: 0 = acceso solo quando il telefono serve, 1 = sempre acceso (come parte il dispositivo) |
 | 14 | u16 | dopo quanti secondi senza tasti la luce del display scende a metà; 0 = mai. Sempre prima che il display si spenga (tag 2) o, con un display che non si spegne mai, che si spenga il dispositivo (tag 20): un tempo che non lo è viene accorciato dal dispositivo al più lungo tra le sue scelte che lo sia (30, 60, 120, 300), o a mai |
 | 15 | u8 | lingua del dispositivo: 0 inglese, 1 italiano |
 | 16 | — | svuota la lista delle reti Wi-Fi |

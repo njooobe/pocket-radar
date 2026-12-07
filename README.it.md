@@ -33,10 +33,12 @@ codice del dispositivo.
 - Parla inglese o italiano, scelto dal menu o dall'app; i nomi sulla mappa
   seguono (MUNICH, MONACO DI BAVIERA).
 - Pensato per la batteria: tra un disegno e l'altro il processore dorme, le
-  radio si svegliano solo quando serve, il Bluetooth resta spento finché il
+  radio si svegliano solo quando serve e la luce del display si abbassa
+  quando nessuno tocca i tasti. Il Bluetooth parte sempre acceso, così l'app
+  trova subito il dispositivo; messo su *se serve* resta spento finché il
   telefono non serve (per collegare l'app a casa si apre il menu del
-  dispositivo) e la luce del display si abbassa quando nessuno tocca i
-  tasti. Conti e scelta della batteria in
+  dispositivo) e la batteria dura circa un terzo in più. Conti e scelta della
+  batteria in
   [docs/power.it.md](docs/power.it.md).
 
 ## Stato

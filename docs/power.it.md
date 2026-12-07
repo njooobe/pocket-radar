@@ -51,7 +51,11 @@ circa 30 risvegli al secondo invece di 10:
   più stabile, la sveglia arriva 2 ms prima: 8 ms per ogni chiamata, 6 per
   ogni turno.
 
-Per questo il Bluetooth è acceso **solo quando serve il telefono**:
+Il Bluetooth parte **sempre acceso**: l'app trova il dispositivo ogni volta
+che la si apre, e nessuno deve chiedersi perché non lo trova. Costa circa
+10 mA, tra un quinto e un terzo delle ore di batteria (le tabelle più sotto).
+Chi vuole quelle ore mette *Telefono* su **Se serve** nel menu (o toglie
+*Bluetooth sempre acceso* nell'app), e allora il Bluetooth è acceso solo:
 
 - quando il Wi-Fi non porta gli aerei (fuori casa: li porta il telefono);
 - quando la mappa segue il telefono e la sua posizione non è nota per il posto
@@ -71,9 +75,7 @@ viene aperta o si tocca *Collega adesso*, fa un tentativo diretto: con il
 telefono vero (Android 17, vicino al dispositivo) il collegamento era pronto un
 secondo e mezzo dopo l'apertura dell'app.
 
-Chi preferisce il collegamento sempre pronto mette *Telefono* su **Sempre**
-nel menu (o *Bluetooth sempre acceso* nell'app): costa circa 10 mA in più. Prima
-di spegnere il Bluetooth il dispositivo lo dice all'app, che scrive «Il
+Prima di spegnere il Bluetooth il dispositivo lo dice all'app, che scrive «Il
 dispositivo fa da solo» invece di cercarlo.
 
 ### Fuori casa
@@ -154,11 +156,22 @@ regolatore non tiene più i 3,3 V).
 
 | Uso | Totale stimato | 1100 mAh | 2000 mAh | 3000 mAh |
 |---|---|---|---|---|
+| A casa con il Wi-Fi, display sempre acceso al 100% | 56 mA | 17 ore | 30 ore | 45 ore |
+| Lo stesso al 70% | 41 mA | 23 ore | 42 ore | 62 ore |
+| A casa, luce abbassata quasi sempre | 34 mA | 27 ore | **50 ore** | 75 ore |
+| Fuori casa con il telefono, display acceso al 100% | 50 mA | 19 ore | 34 ore | 51 ore |
+| Fuori casa, luce abbassata quasi sempre | 28 mA | 33 ore | 61 ore | 91 ore |
+| Display a riposo, Wi-Fi | 23 mA | 40 ore | 73 ore | 110 ore |
+
+Questo con il Bluetooth sempre acceso, come parte il dispositivo, e il
+telefono collegato in attesa. Con *Telefono* su **Se serve** le righe di casa
+diventano queste (fuori casa il Bluetooth è acceso comunque):
+
+| Uso | Totale stimato | 1100 mAh | 2000 mAh | 3000 mAh |
+|---|---|---|---|---|
 | A casa con il Wi-Fi, display sempre acceso al 100% | 46 mA | 20 ore | 37 ore | 56 ore |
 | Lo stesso al 70% | 30 mA | 31 ore | 56 ore | 84 ore |
 | A casa, luce abbassata quasi sempre | 24 mA | 39 ore | **72 ore** | 108 ore |
-| Fuori casa con il telefono, display acceso al 100% | 50 mA | 19 ore | 34 ore | 51 ore |
-| Fuori casa, luce abbassata quasi sempre | 28 mA | 33 ore | 61 ore | 91 ore |
 | Display a riposo, Wi-Fi | 13 mA | 71 ore | 129 ore | 193 ore |
 
 «Luce abbassata quasi sempre» è il dispositivo appoggiato che si guarda senza

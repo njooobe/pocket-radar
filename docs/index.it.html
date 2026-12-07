@@ -158,7 +158,7 @@ ol.steps b{font-weight:600}
       </tbody>
     </table>
   </div>
-  <p>La regola è una sola: <strong>◀ ▶ cambiano</strong>, <strong>● entra</strong>, <strong>● tenuto esce</strong>. Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●. Aprire il menu serve anche a far entrare l'app: finché è aperto il Bluetooth è acceso. La mappa è centrata su uno dei luoghi salvati, oppure sulla posizione del telefono; ◀ e ▶ premuti insieme, oppure <em>Sposta mappa</em> nel menu, la portano altrove con i tasti, e <em>Salva luogo</em> tiene il nuovo punto tra i luoghi, con il nome della città o del paese più vicino sulla mappa.</p>
+  <p>La regola è una sola: <strong>◀ ▶ cambiano</strong>, <strong>● entra</strong>, <strong>● tenuto esce</strong>. Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●. Con il Bluetooth su <em>se serve</em>, aprire il menu serve anche a far entrare l'app: finché è aperto il Bluetooth è acceso. La mappa è centrata su uno dei luoghi salvati, oppure sulla posizione del telefono; ◀ e ▶ premuti insieme, oppure <em>Sposta mappa</em> nel menu, la portano altrove con i tasti, e <em>Salva luogo</em> tiene il nuovo punto tra i luoghi, con il nome della città o del paese più vicino sulla mappa.</p>
 </section>
 
 <section>
@@ -204,7 +204,7 @@ ol.steps b{font-weight:600}
   <div class="cols">
     <div>
       <h3>Perché il Wi-Fi per primo</h3>
-      <p>A casa o in ufficio il dispositivo resta acceso sulla scrivania senza consumare batteria e dati del telefono. E finché il Wi-Fi basta il Bluetooth resta spento: un collegamento aperto, anche fermo, raddoppia il consumo del chip. Il telefono già abbinato aspetta in sottofondo e torna da solo quando il dispositivo lo chiama.</p>
+      <p>A casa o in ufficio il dispositivo resta acceso sulla scrivania senza consumare batteria e dati del telefono. Il Bluetooth parte sempre acceso, così l'app trova subito il dispositivo. Un collegamento aperto, anche fermo, raddoppia il consumo del chip: messo su <em>se serve</em>, il Bluetooth resta spento finché il Wi-Fi basta, e il telefono già abbinato aspetta in sottofondo e torna da solo quando il dispositivo lo chiama.</p>
     </div>
     <div>
       <h3>Sicurezza</h3>
@@ -222,7 +222,7 @@ ol.steps b{font-weight:600}
       <h3>Display</h3>
       <p>TFT SPI 1,8" 128×160 (ST7735S). I pannelli «uguali» differiscono per ordine dei colori e margini: il comando <code>lcd test</code> mostra un'immagine di prova e <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correggono senza ricompilare.</p>
       <h3>Batteria</h3>
-      <p>Consigliata una cella LiPo 3,7 V da 2000 mAh (formato 103450) con caricatore TP4056 e un regolatore a 3,3 V a bassa caduta. <strong>Stima, non misura:</strong> circa 37 ore con il Wi-Fi e il display sempre acceso al massimo, 34 fuori casa con il telefono, circa 130 con il display a riposo. Il chip è sceso da 49 a 8 mA (10 su una rete più trafficata, dove il Wi-Fi si sveglia più spesso); il resto è retroilluminazione (ipotizzati 30 mA) e scheda. La luce, comandata da un transistor sul GPIO 7, si abbassa da sola dopo mezzo minuto senza tasti, e le 37 ore diventano circa 72.</p>
+      <p>Consigliata una cella LiPo 3,7 V da 2000 mAh (formato 103450) con caricatore TP4056 e un regolatore a 3,3 V a bassa caduta. <strong>Stima, non misura:</strong> con il Bluetooth sempre acceso, come parte il dispositivo, circa 30 ore con il Wi-Fi e il display sempre acceso al massimo, 34 fuori casa con il telefono, circa 73 con il display a riposo. La luce, comandata da un transistor sul GPIO 7, si abbassa da sola dopo mezzo minuto senza tasti, e le 30 ore diventano circa 50. Con il Bluetooth su <em>se serve</em> il chip, che consumava 49 mA prima di imparare a dormire, scende da 18 a 8 mA (10 su una rete più trafficata, dove il Wi-Fi si sveglia più spesso), e le ore diventano 37, 72 con la luce abbassata e circa 130 con il display a riposo. Il resto è retroilluminazione (ipotizzati 30 mA) e scheda.</p>
       <h3>Altoparlante</h3>
       <p>Previsto un amplificatore digitale MAX98357A con un altoparlante da 4–8 Ω. Il firmware suona già all'accensione e per gli avvisi; mai provato, il pezzo non c'è ancora.</p>
     </div>
@@ -257,8 +257,8 @@ ol.steps b{font-weight:600}
     <figure><img src="img/app-home.it.png" width="360" height="780" alt="Schermata principale: collegato, batteria 78%, scheda SD con mappa dettagliata in uso; elenco dei luoghi con Roma e Milano; reti Wi-Fi del dispositivo"><figcaption>Stato, luoghi e reti Wi-Fi</figcaption></figure>
     <figure><img src="img/app-card.it.png" width="360" height="836" alt="La sezione Scheda SD dell'app in tre casi: la scheda con i suoi file e il tasto Copia il firmware; la mappa dettagliata in copia, al 45% con circa cinque minuti alla fine; una scheda che il dispositivo non sa leggere, con il tasto Formatta"><figcaption>Scheda SD: i file, una copia in corso, una scheda da formattare</figcaption></figure>
     <figure><img src="img/app-display.it.png" width="360" height="584" alt="Impostazioni dello schermo: luminosità, luce che si abbassa, spegnimento, larghezza della mappa, aerei mostrati, unità di misura, lingua del dispositivo, aggiornamento"><figcaption>Schermo e dati</figcaption></figure>
-    <figure><img src="img/app-sound.it.png" width="360" height="604" alt="Impostazioni del suono: volume, avviso quando un aereo passa vicino, avviso quando un aereo è in emergenza. Sotto, la batteria: Bluetooth sempre acceso, spento"><figcaption>Suono e batteria</figcaption></figure>
-    <figure><img src="img/app-resting.it.png" width="360" height="460" alt="L'app quando il dispositivo ha spento il Bluetooth: Il dispositivo fa da solo, sta usando il Wi-Fi; per collegarti apri il suo menu"><figcaption>A casa: il dispositivo ha spento il Bluetooth</figcaption></figure>
+    <figure><img src="img/app-sound.it.png" width="360" height="620" alt="Impostazioni del suono: volume, avviso quando un aereo passa vicino, avviso quando un aereo è in emergenza. Sotto, la batteria: Bluetooth sempre acceso, acceso"><figcaption>Suono e batteria</figcaption></figure>
+    <figure><img src="img/app-resting.it.png" width="360" height="460" alt="L'app quando il dispositivo ha spento il Bluetooth: Il dispositivo fa da solo, sta usando il Wi-Fi; per collegarti apri il suo menu"><figcaption>A casa, con il Bluetooth su <em>se serve</em>: il dispositivo lo ha spento</figcaption></figure>
     <div class="appnotes">
       <p>L'app fa due cose: <strong>imposta</strong> il dispositivo e, quando serve, gli fa da <strong>ponte</strong> verso Internet.</p>
       <ul>

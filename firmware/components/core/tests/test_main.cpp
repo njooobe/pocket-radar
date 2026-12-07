@@ -345,6 +345,9 @@ struct WifiLog : WifiSink {
 static void testSettings() {
     Settings s;
     s.setDefaults();
+    // As a new device starts: the app finds it at any time, and it never
+    // rests or switches off by itself until someone chooses so.
+    CHECK(s.phoneAlways && s.dimAfterSec == 30 && s.screenTimeoutSec == 0 && s.offAfterSec == 0);
     s.placeCount = 2;
     std::strcpy(s.places[1].name, "LAVORO");
     s.places[1].pos = {45.4642, 9.19};

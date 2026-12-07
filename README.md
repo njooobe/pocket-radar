@@ -33,9 +33,11 @@ same code as the device.
 - Speaks English or Italian, chosen from the menu or the app; the names on the
   map follow (MUNICH, MONACO DI BAVIERA).
 - Made for a battery: between one drawing and the next the processor sleeps,
-  the radios wake only when needed, Bluetooth stays off until the phone is
-  needed (to connect the app at home, open the device's menu) and the display
-  light dims when nobody touches the keys. The numbers and the choice of
+  the radios wake only when needed and the display light dims when nobody
+  touches the keys. Bluetooth is always on as it starts, so that the app
+  finds the device at once; set to *when needed* it stays off until the phone
+  is needed (to connect the app at home, open the device's menu) and the
+  battery lasts about a third longer. The numbers and the choice of
   battery are in [docs/power.md](docs/power.md).
 
 ## Status

@@ -70,8 +70,10 @@ struct Settings {
     bool alertEmergency = true;    // a sound when an aircraft in view declares an emergency
     // Bluetooth costs the chip half of what it draws. false: it is on only when
     // the phone is needed (no working Wi-Fi, following the phone) or let in
-    // (the menu is open, the device has just been switched on).
-    bool phoneAlways = false;
+    // (the menu is open, the device has just been switched on). Always on as
+    // it starts: an app that does not find the device looks broken, and the
+    // hours it costs are there for whoever asks for them.
+    bool phoneAlways = true;
     Language language = Language::English;
     char timezone[40] = "CET-1CEST,M3.5.0,M10.5.0/3";  // POSIX TZ string
 
