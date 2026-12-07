@@ -89,7 +89,7 @@ secondo.
 | sorgenti | `sources.cpp` | scarica gli aerei e le tratte via Wi-Fi, decide quando chiedere al telefono |
 | Bluetooth | `ble.cpp` | abbinamento, ricezione dei messaggi; un'attività separata spedisce le risposte |
 | console | `console.cpp` | comandi di servizio sulla porta USB (`tools/dev/radarctl.py`) |
-| scheda SD | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi o dal telefono (un'attività li scrive sulla scheda), firmware nuovo da installare. Montare, smontare e formattare tocca all'attività dell'interfaccia, perché il display usa gli stessi fili |
+| scheda SD | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi o dal telefono (un'attività li scrive sulla scheda), la mappa dettagliata scaricata dalle release del progetto (in un'attività sua), firmware nuovo da installare. Montare, smontare e formattare tocca all'attività dell'interfaccia, perché il display usa gli stessi fili; appena montata una scheda, toglie quello che i trasferimenti interrotti hanno lasciato a metà |
 | energia | `power.cpp` | lascia dormire il chip quando nessun computer ascolta sulla USB, misura quanto dorme |
 | suono | `sound.cpp` | i pochi suoni del dispositivo, calcolati mentre suonano |
 

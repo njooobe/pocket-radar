@@ -89,7 +89,7 @@ second.
 | sources | `sources.cpp` | downloads aircraft and routes over Wi-Fi, decides when to ask the phone |
 | Bluetooth | `ble.cpp` | pairing, receiving messages; a separate task sends the answers |
 | console | `console.cpp` | service commands on the USB port (`tools/dev/radarctl.py`) |
-| SD card | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | the detailed map, the log of warnings, files received over Wi-Fi or from the phone (a task writes them to the card), a new firmware to install. Mounting, ejecting and formatting belong to the interface task, because the display uses the same wires |
+| SD card | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | the detailed map, the log of warnings, files received over Wi-Fi or from the phone (a task writes them to the card), the detailed map downloaded from the project's releases (in a task of its own), a new firmware to install. Mounting, ejecting and formatting belong to the interface task, because the display uses the same wires; right after mounting a card it removes what transfers cut short left half written |
 | power | `power.cpp` | lets the chip sleep when no computer listens on USB, measures how much it sleeps |
 | sound | `sound.cpp` | the device's few sounds, computed while they play |
 
