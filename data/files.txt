@@ -4,3 +4,4 @@ pocket-radar-data 1
 # name format size crc32 url
 basemap.prmap 2 30401104 c36f5884 https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07b/basemap.prmap
 aircraft.prair 1 259104 37248719 https://github.com/njooobe/pocket-radar/releases/download/aircraft-2026-12-07/aircraft.prair
+relief.prrel 1 105019674 31411b68 https://github.com/njooobe/pocket-radar/releases/download/relief-2026-12-07/relief.prrel
