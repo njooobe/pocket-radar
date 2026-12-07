@@ -28,7 +28,10 @@ import app.pocketradar.ble.textField
 import app.pocketradar.data.AdsbApi
 import app.pocketradar.ui.dimBefore
 import app.pocketradar.ui.dimChoices
+import app.pocketradar.ui.dimLimit
 import app.pocketradar.ui.placeNameTaken
+import app.pocketradar.ui.sleepBefore
+import app.pocketradar.ui.sleepChoices
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -184,6 +187,7 @@ class ProtocolTest {
         assertEquals(v.getBoolean("alertEmergency"), config.alertEmergency)
         assertEquals(v.getBoolean("phoneAlways"), config.phoneAlways)
         assertEquals(v.getInt("dimAfterSec"), config.dimAfterSec)
+        assertEquals(v.getInt("offAfterSec"), config.offAfterSec)
         assertEquals(v.getInt("language"), config.language)
         assertEquals(v.getInt("units"), config.units)
         assertEquals(v.getInt("filter"), config.filter)
@@ -199,7 +203,7 @@ class ProtocolTest {
         val written = ConfigWriter()
             .brightness(config.brightness).screenTimeout(config.screenTimeoutSec).refresh(config.refreshSec)
             .volume(config.volume).alerts(config.alertOverhead, config.alertEmergency).phoneAlways(config.phoneAlways)
-            .dimAfter(config.dimAfterSec).language(config.language)
+            .dimAfter(config.dimAfterSec).offAfter(config.offAfterSec).language(config.language)
             .units(config.units).filter(config.filter).zoom(config.zoom).timezone(config.timezone)
             .places(config.places, config.activePlace).build()
         assertEquals(Proto.CONFIG_SET, written[0].toInt())
@@ -321,18 +325,31 @@ class ProtocolTest {
     }
 
     @Test
-    fun theLightIsLoweredBeforeTheDisplayRests() {
-        // The app's times for the light, by index: 30 seconds, 1, 2 and 5 minutes, never.
-        assertEquals(listOf(0, 1, 2, 3, 4), dimChoices(0))  // a display that never rests leaves them all
+    fun oneThingAfterAnother() {
+        // The light is lowered, then the display rests, then the device switches off. By index
+        // into the app's lists: the light after 30 seconds, 1, 2 or 5 minutes, or never...
+        assertEquals(listOf(0, 1, 2, 3, 4), dimChoices(0))  // nothing follows: all of them
         assertEquals(listOf(0, 4), dimChoices(60))
         assertEquals(listOf(0, 1, 2, 4), dimChoices(300))
         assertEquals(listOf(0, 1, 2, 3, 4), dimChoices(600))
-        // A shorter rest shortens the light with it, as the device does (core tests: applySettings).
+        // ... and the display after 1, 2, 5, 10 or 20 minutes, or never.
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), sleepChoices(0))
+        assertEquals(listOf(0, 1, 5), sleepChoices(300))
+        assertEquals(listOf(0, 1, 2, 3, 5), sleepChoices(1200))
+        // A later thing chosen sooner shortens the earlier ones, as the device does (core tests: applySettings).
         assertEquals(30, dimBefore(60, 300))
         assertEquals(120, dimBefore(300, 300))
         assertEquals(300, dimBefore(600, 300))
         assertEquals(300, dimBefore(0, 300))
         assertEquals(0, dimBefore(60, 0))
         assertEquals(0, dimBefore(20, 30))
+        assertEquals(120, sleepBefore(300, 1200))
+        assertEquals(600, sleepBefore(900, 600))
+        assertEquals(0, sleepBefore(300, 0))
+        assertEquals(1200, sleepBefore(0, 1200))
+        // What the light must come before: the display's rest, or without one the switching off.
+        assertEquals(120, dimLimit(120, 600))
+        assertEquals(600, dimLimit(0, 600))
+        assertEquals(0, dimLimit(0, 0))
     }
 }

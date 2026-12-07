@@ -110,15 +110,20 @@ void Settings::sanitize() {
     if (refreshSec < 3) refreshSec = 3;
     if (refreshSec > 60) refreshSec = 60;
     if (volume > 100) volume = 100;
-    // The light is lowered before the display rests, or not at all: a time
-    // for it that is not the shorter gives way to the longest one that is.
-    if (dimAfterSec && screenTimeoutSec && dimAfterSec >= screenTimeoutSec) {
+    // One thing after another, or there is no point in the earlier: the light
+    // is lowered, then the display rests, then the device switches off. The
+    // later one is as chosen; an earlier one that would not come first gives
+    // way to the longest of its times that does, or to never.
+    auto before = [](uint16_t time, uint16_t limit, const uint16_t* steps, size_t count) {
+        if (!time || !limit || time < limit) return time;
         uint16_t sooner = 0;
-        for (uint16_t step : kDimSteps) {
-            if (step < screenTimeoutSec) sooner = step;
+        for (size_t i = 0; i < count; ++i) {
+            if (steps[i] < limit) sooner = steps[i];
         }
-        dimAfterSec = sooner;
-    }
+        return sooner;
+    };
+    screenTimeoutSec = before(screenTimeoutSec, offAfterSec, kSleepSteps, sizeof kSleepSteps / sizeof kSleepSteps[0]);
+    dimAfterSec = before(dimAfterSec, dimLimitSec(), kDimSteps, sizeof kDimSteps / sizeof kDimSteps[0]);
 }
 
 size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
@@ -145,6 +150,7 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
     if (!tlv8(tlv::kAlerts, uint8_t((s.alertOverhead ? 1 : 0) | (s.alertEmergency ? 2 : 0)))) return 0;
     if (!tlv8(tlv::kPhoneLink, s.phoneAlways ? 1 : 0)) return 0;
     if (!tlv16(tlv::kDimAfter, s.dimAfterSec)) return 0;
+    if (!tlv16(tlv::kOffAfter, s.offAfterSec)) return 0;
     if (!tlv8(tlv::kLanguage, uint8_t(s.language))) return 0;
     if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
     if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
@@ -196,6 +202,7 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
                 if (l >= 2) s.dimAfterSec = get16(v);
                 else if (l == 1) s.dimAfterSec = v[0];
                 break;
+            case tlv::kOffAfter: if (l >= 2) s.offAfterSec = get16(v); break;
             case tlv::kLanguage: if (l >= 1) s.language = Language(v[0]); break;
             case tlv::kAlerts:
                 if (l >= 1) {

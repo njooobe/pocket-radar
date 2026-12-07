@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -140,7 +141,8 @@ class ScreensTest(private val language: String) {
     fun dimTimesAfterTheDisplayRestsAreGreyedOut() {
         Radar.startDemo()
         // The display rests after two minutes: the light can drop after 30 seconds or a minute, or never.
-        val config = Radar.state.value.config!!.copy(screenTimeoutSec = 120, dimAfterSec = 30)
+        // (The device switches off after half an hour, so that only one row says "never".)
+        val config = Radar.state.value.config!!.copy(screenTimeoutSec = 120, dimAfterSec = 30, offAfterSec = 1800)
         show { Column(Modifier.padding(16.dp)) { DisplayCard(config) } }
         val times = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.dim_options)
         compose.onNodeWithText(times[0]).performClick()  // the row shows the time chosen; the list opens
@@ -149,6 +151,39 @@ class ScreensTest(private val language: String) {
         compose.onNode(hasText(times[2]) and isNotEnabled()).assertExists()  // (the other one is the row of the display's rest)
         compose.onNodeWithText(times[3]).assertIsNotEnabled()
         compose.onNodeWithText(times[4]).assertIsEnabled()
+    }
+
+    /** The device set to switch itself off sooner than the display rests: the rest and the light give way. */
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp-xhdpi")
+    fun switchingOffSoonerShortensTheOtherTimes() {
+        Radar.startDemo()
+        Radar.configure { screenTimeout(1200); dimAfter(300) }
+        val config = Radar.state.value.config!!
+        show { Column(Modifier.padding(16.dp)) { DisplayCard(config) } }
+        val times = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.off_options)
+        compose.onNodeWithText(times[5]).performClick()  // "never", the only row that says so: its list opens
+        compose.onNodeWithText(times[1]).performClick()  // ten minutes
+        val after = Radar.state.value.config!!
+        assertEquals(listOf(600, 300, 120), listOf(after.offAfterSec, after.screenTimeoutSec, after.dimAfterSec))
+    }
+
+    /** The row shows the time the device has, and the display's rest can only come before it. */
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp-xhdpi")
+    fun restTimesAfterTheDeviceSwitchesOffAreGreyedOut() {
+        Radar.startDemo()
+        val config = Radar.state.value.config!!.copy(offAfterSec = 600, screenTimeoutSec = 60, dimAfterSec = 30)
+        show { Column(Modifier.padding(16.dp)) { DisplayCard(config) } }
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        val off = resources.getStringArray(R.array.off_options)
+        val rest = resources.getStringArray(R.array.timeout_options)
+        compose.onNodeWithText(off[1]).assertExists()   // ten minutes, on its row
+        compose.onNodeWithText(rest[0]).performClick()  // one minute: the list of the display's rest opens
+        compose.onNode(hasText(rest[2]) and isEnabled()).assertExists()      // five minutes
+        compose.onNode(hasText(rest[3]) and isNotEnabled()).assertExists()   // ten: not before the device goes off
+        compose.onNodeWithText(rest[4]).assertIsNotEnabled()                 // twenty
+        compose.onNodeWithText(rest[5]).assertIsEnabled()                    // never
     }
 
     @Test

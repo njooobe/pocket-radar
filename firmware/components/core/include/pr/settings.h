@@ -36,10 +36,12 @@ constexpr double kMaxLat = 85.0;  // how far north or south a place, or the view
 float zoomWidthKm(int zoom);  // 0 = widest
 int zoomScaleBarKm(int zoom);
 
-// The times one can choose for the light to be lowered and for the display to
-// rest, in seconds without a key. 0 = never: it comes after the longest.
+// The times one can choose for the light to be lowered, for the display to
+// rest and for the device to switch itself off, in seconds without a key.
+// 0 = never: it comes after the longest.
 constexpr uint16_t kDimSteps[] = {0, 30, 60, 120, 300};
 constexpr uint16_t kSleepSteps[] = {0, 60, 120, 300, 600, 1200};
+constexpr uint16_t kOffSteps[] = {0, 300, 600, 900, 1200, 1800};
 
 struct Settings {
     static constexpr int kMaxPlaces = 6;
@@ -52,10 +54,15 @@ struct Settings {
     uint8_t brightness = 70;       // percent
     Filter filter = Filter::All;
     Units units = Units::Aviation;
-    uint16_t screenTimeoutSec = 0; // without a key pressed for this long the display rests; 0 = never
+    // Without a key pressed for this long the device switches itself off, as
+    // with its key: for a battery left on. 0 = never.
+    uint16_t offAfterSec = 0;
+    // Without a key pressed for this long the display rests; 0 = never. Always
+    // sooner than the device switches off: sanitize() shortens it if not.
+    uint16_t screenTimeoutSec = 0;
     // Without a key pressed for this long the light drops to half the
     // brightness (a quarter of its current): it is what draws most. 0 = never.
-    // Always sooner than the display rests: sanitize() shortens it if not.
+    // Always sooner than the display rests, or than the device switches off.
     uint16_t dimAfterSec = 30;
     uint8_t refreshSec = 8;
     uint8_t volume = 60;           // percent; 0 = silent
@@ -67,6 +74,10 @@ struct Settings {
     bool phoneAlways = false;
     Language language = Language::English;
     char timezone[40] = "CET-1CEST,M3.5.0,M10.5.0/3";  // POSIX TZ string
+
+    // What the lowered light must come before: the display resting, or with a
+    // display that never rests the device switching off. 0 = nothing.
+    uint16_t dimLimitSec() const { return screenTimeoutSec ? screenTimeoutSec : offAfterSec; }
 
     void setDefaults();
     // Makes every field legal (used after loading or receiving a configuration).
@@ -94,6 +105,7 @@ constexpr uint8_t kWifiClear = 16;     // empty
 constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password
 constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)
 constexpr uint8_t kWifiRemove = 19;    // ssid of the network to forget
+constexpr uint8_t kOffAfter = 20;      // u16 seconds without keys before the device switches itself off; 0 = never
 }  // namespace tlv
 
 // Receives the Wi-Fi entries found in a configuration. Passwords never go back out.

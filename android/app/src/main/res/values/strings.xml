@@ -114,6 +114,7 @@
     <string name="display_brightness">Brightness</string>
     <string name="display_dim">Dim the light after</string>
     <string name="display_timeout">Switch the screen off after</string>
+    <string name="display_off">Switch the device off after</string>
     <string name="display_zoom">Map width</string>
     <string name="display_filter">Aircraft shown</string>
     <string name="display_units">Units</string>
@@ -192,6 +193,14 @@
         <item>5 minutes</item>
         <item>10 minutes</item>
         <item>20 minutes</item>
+        <item>Never</item>
+    </string-array>
+    <string-array name="off_options">
+        <item>5 minutes</item>
+        <item>10 minutes</item>
+        <item>15 minutes</item>
+        <item>20 minutes</item>
+        <item>30 minutes</item>
         <item>Never</item>
     </string-array>
     <string-array name="zoom_options" translatable="false">

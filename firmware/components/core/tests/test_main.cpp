@@ -355,6 +355,7 @@ static void testSettings() {
     s.units = Units::Metric;
     s.screenTimeoutSec = 1200;
     s.dimAfterSec = 300;
+    s.offAfterSec = 1800;
     s.refreshSec = 12;
     s.language = Language::Italian;
     std::strcpy(s.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
@@ -367,7 +368,8 @@ static void testSettings() {
     CHECK(applySettings(t, buf, n));
     CHECK(t.placeCount == 2 && t.activePlace == 1 && t.zoom == 4 && t.brightness == 30);
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
-    CHECK(t.screenTimeoutSec == 1200 && t.refreshSec == 12 && t.dimAfterSec == 300);
+    CHECK(t.screenTimeoutSec == 1200 && t.refreshSec == 12 && t.dimAfterSec == 300 && t.offAfterSec == 1800);
+    t.offAfterSec = 0;
     {
         // No two places with one name: the later takes the first free number,
         // and a name too long for it is cut by whole letters. The display has
@@ -419,6 +421,16 @@ static void testSettings() {
         CHECK(applySettings(t, neverSleep, sizeof neverSleep) && t.screenTimeoutSec == 0 && t.dimAfterSec == 300);
         const uint8_t oneByte[] = {tlv::kDimAfter, 1, 30};  // as it was saved when it was a byte
         CHECK(applySettings(t, oneByte, sizeof oneByte) && t.dimAfterSec == 30);
+        // The device switching itself off comes last: the display's rest gives way to it, and the light to both.
+        const uint8_t late[] = {tlv::kScreenTimeout, 2, 0xB0, 0x04, tlv::kDimAfter, 2, 0x2C, 0x01};  // 20 and 5 minutes
+        CHECK(applySettings(t, late, sizeof late) && t.screenTimeoutSec == 1200 && t.dimAfterSec == 300);
+        const uint8_t offSoon[] = {tlv::kOffAfter, 2, 0x2C, 0x01};  // five minutes
+        CHECK(applySettings(t, offSoon, sizeof offSoon));
+        CHECK(t.offAfterSec == 300 && t.screenTimeoutSec == 120 && t.dimAfterSec == 60);
+        const uint8_t noRest[] = {tlv::kScreenTimeout, 2, 0, 0, tlv::kDimAfter, 2, 0x2C, 0x01};
+        CHECK(applySettings(t, noRest, sizeof noRest) && t.screenTimeoutSec == 0 && t.dimAfterSec == 120);
+        const uint8_t offNever[] = {tlv::kOffAfter, 2, 0, 0, tlv::kDimAfter, 2, 0x2C, 0x01};
+        CHECK(applySettings(t, offNever, sizeof offNever) && t.offAfterSec == 0 && t.dimAfterSec == 300);
     }
     CHECK(t.language == Language::Italian);
     CHECK(!std::strcmp(t.timezone, "GMT0BST,M3.5.0/1,M10.5.0"));
@@ -1892,6 +1904,31 @@ static void testUi() {
         ui.key(Key::Ok, now += 100);
         CHECK(s.screenTimeoutSec == next && s.dimAfterSec == 30);
     }
+    ui.key(Key::Right, now += 100);  // the device off by itself
+    s.screenTimeoutSec = 1200;
+    s.dimAfterSec = 300;
+    ui.key(Key::Ok, now += 100);     // after five minutes: the display rests before that, and the light drops before it does
+    CHECK(s.offAfterSec == 300 && s.screenTimeoutSec == 120 && s.dimAfterSec == 60);
+    for (uint16_t next : {600, 900, 1200, 1800, 0, 300, 600}) {  // round; longer ones leave the others alone
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.offAfterSec == next && s.screenTimeoutSec == 120 && s.dimAfterSec == 60);
+    }
+    ui.key(Key::Left, now += 100);   // the display's rest: only the times before the device goes off (ten minutes)
+    for (uint16_t next : {300, 0, 60}) {
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.screenTimeoutSec == next && s.offAfterSec == 600);
+    }
+    ui.key(Key::Left, now += 100);   // the light: with a display that never rests, before the device goes off
+    s.screenTimeoutSec = 0;
+    s.offAfterSec = 300;
+    s.dimAfterSec = 60;
+    for (uint16_t next : {120, 0, 30}) {
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.dimAfterSec == next);
+    }
+    s.offAfterSec = 0;
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Right, now += 100);
     ui.key(Key::Right, now += 100);  // units
     s.units = Units::Nautical;
     ui.key(Key::Ok, now += 100);
@@ -2167,6 +2204,35 @@ static void testUi() {
     CHECK(host.backlight == 100 && ui.displayOn());
     s.screenTimeoutSec = 0;
     {
+        // Left on with nobody at the keys, the device switches itself off:
+        // once, after the time chosen. A key starts the wait again, and a
+        // file coming to the card holds it back until it has arrived.
+        s.offAfterSec = 300;
+        const int offs = host.powerOffs;
+        ui.key(Key::OkLong, now += 100);  // into the menu and out: the last key
+        ui.key(Key::OkLong, now += 100);
+        ui.render(fb, st, now += 299000);
+        CHECK(host.powerOffs == offs);
+        const int lightBefore = host.backlight;  // lowered by now, and left so: no flash before the dark
+        ui.render(fb, st, now += 2000);
+        CHECK(host.powerOffs == offs + 1 && host.backlight == lightBefore && lightBefore < s.brightness);
+        ui.render(fb, st, now += 1000);
+        CHECK(host.powerOffs == offs + 1);
+        ui.key(Key::OkLong, now += 100);
+        ui.key(Key::OkLong, now += 100);
+        st.cardIncomingPct = 50;
+        ui.render(fb, st, now += 400000);
+        CHECK(host.powerOffs == offs + 1);
+        st.cardIncomingPct = -1;
+        ui.render(fb, st, now += 100);
+        CHECK(host.powerOffs == offs + 2);
+        s.offAfterSec = 0;  // never
+        ui.render(fb, st, now += 4000000);
+        CHECK(host.powerOffs == offs + 2);
+        ui.key(Key::OkLong, now += 100);
+        ui.key(Key::OkLong, now += 100);
+    }
+    {
         // An emergency is worth the full light.
         ui.render(fb, st, now += 20000);
         CHECK(host.backlight == 50);
@@ -2210,7 +2276,7 @@ static void testCardDownload() {
     uint32_t now = 1000;
     ui.render(fb, st, now);
     ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 12; ++i) ui.key(Key::Right, now += 100);
+    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
     ui.key(Key::Ok, now += 100);      // ...and its card row
     CHECK(ui.screen() == Ui::Screen::Card);
     ui.render(fb, st, now += 100);
@@ -2287,7 +2353,7 @@ static void testCardDownload() {
     CHECK(std::strcmp(ui.toastText(), tr(Str::MapUpdated)) == 0);
     now += 2000;
     ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 12; ++i) ui.key(Key::Right, now += 100);
+    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
     ui.key(Key::Ok, now += 100);      // ...and its card row
     CHECK(ui.screen() == Ui::Screen::Card && shows(Str::MapUpdated));
 
@@ -2824,23 +2890,24 @@ static void testTextFits() {
         struct Variant {
             Filter filter;
             uint8_t volume;
-            uint16_t dimAfterSec, sleepSec;
+            uint16_t dimAfterSec, sleepSec, offSec;
             bool phoneAlways;
             int32_t cardMb;
             const char* update;
             uint8_t place;
         };
         const Variant variants[] = {
-            {Filter::All, 0, 30, 0, false, -1, "", 0},
-            {Filter::Airborne, 30, 300, 1200, true, 31000, "0.10.12-WWWW", Settings::kFollowPhone},
-            {Filter::High, 60, 0, 600, false, -2, "", 0},
-            {Filter::Low, 100, 120, 0, true, -3, "", 0},
+            {Filter::All, 0, 30, 0, 0, false, -1, "", 0},
+            {Filter::Airborne, 30, 300, 1200, 1800, true, 31000, "0.10.12-WWWW", Settings::kFollowPhone},
+            {Filter::High, 60, 0, 600, 900, false, -2, "", 0},
+            {Filter::Low, 100, 120, 0, 300, true, -3, "", 0},
         };
         for (const Variant& v : variants) {
             s.filter = v.filter;
             s.volume = v.volume;
             s.dimAfterSec = v.dimAfterSec;
             s.screenTimeoutSec = v.sleepSec;
+            s.offAfterSec = v.offSec;
             s.phoneAlways = v.phoneAlways;
             s.activePlace = v.place;
             st.cardMb = v.cardMb;
@@ -2853,6 +2920,7 @@ static void testTextFits() {
                 }
             }
         }
+        s.offAfterSec = 0;
         s.activePlace = 0;
         st.updateVersion = "";
 
@@ -2883,7 +2951,7 @@ static void testTextFits() {
         // Info, in each state of what it shows.
         ui.key(Key::OkLong, now += 100);  // back to the map...
         ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
-        for (int i = 0; i < 11; ++i) ui.key(Key::Right, now += 100);
+        for (int i = 0; i < 12; ++i) ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Info);
         for (LinkKind link : {LinkKind::Wifi, LinkKind::Phone, LinkKind::None}) {

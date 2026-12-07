@@ -441,6 +441,11 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
         const int i = menuTop_ + row;
         char value[24] = "";
         const char* label = "";
+        auto after = [&](unsigned seconds) {  // a time without keys: "30 S", "5 MIN", or never
+            if (seconds == 0) std::snprintf(value, sizeof value, "%s", tr(Str::Never));
+            else if (seconds % 60 == 0) std::snprintf(value, sizeof value, "%u MIN", seconds / 60);
+            else std::snprintf(value, sizeof value, "%u S", seconds);
+        };
         switch (items[i]) {
             case MenuItem::Place:
                 label = tr(Str::Place);
@@ -459,15 +464,15 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
                 break;
             case MenuItem::DimAfter:
                 label = tr(Str::DimAfter);
-                if (s_.dimAfterSec == 0) std::snprintf(value, sizeof value, "%s", tr(Str::Never));
-                else if (s_.dimAfterSec % 60 == 0) std::snprintf(value, sizeof value, "%d MIN", s_.dimAfterSec / 60);
-                else std::snprintf(value, sizeof value, "%d S", s_.dimAfterSec);
+                after(s_.dimAfterSec);
                 break;
             case MenuItem::SleepAfter:
                 label = tr(Str::SleepAfter);
-                if (s_.screenTimeoutSec == 0) std::snprintf(value, sizeof value, "%s", tr(Str::Never));
-                else if (s_.screenTimeoutSec % 60 == 0) std::snprintf(value, sizeof value, "%d MIN", s_.screenTimeoutSec / 60);
-                else std::snprintf(value, sizeof value, "%d S", s_.screenTimeoutSec);
+                after(s_.screenTimeoutSec);
+                break;
+            case MenuItem::OffAfter:
+                label = tr(Str::OffAfter);
+                after(s_.offAfterSec);
                 break;
             case MenuItem::Units:
                 label = tr(Str::UnitsLabel);

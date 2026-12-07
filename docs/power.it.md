@@ -31,7 +31,7 @@ secondi:
 | Wi-Fi e telefono collegato in attesa, display acceso | 77% | 18,1 mA |
 | Wi-Fi e telefono collegato in attesa, display a riposo | 82% | 15,2 mA |
 | Fuori casa: il telefono porta gli aerei, il Wi-Fi cerca le reti conosciute | 76–84% | 20 mA nei primi minuti, **12** poi |
-| Spento dal menu | — | microampere |
+| Spento, dal menu o da solo | — | microampere |
 
 ### Perché il Bluetooth pesa così tanto
 
@@ -117,9 +117,19 @@ le ripetizioni costano qualcosa in più.
   retroilluminazione scende a metà luminosità, che per l'occhio è la metà ma
   per la batteria è un quarto della corrente. Qualsiasi tasto la riporta su (e
   fa comunque il suo lavoro); un codice di abbinamento o un aereo in emergenza
-  anche. Viene sempre prima del riposo del display: *Attenua* si può mettere
-  solo sui tempi più brevi (l'app mostra gli altri in grigio), e un *Riposo*
-  più breve accorcia anche lei.
+  anche.
+- **Lo spegnimento da solo** (*Spegni dopo* nel menu: dopo 5, 10, 15, 20 o 30
+  minuti senza tasti, oppure mai, che è come parte): un dispositivo
+  dimenticato acceso in una borsa si spegne come con il tasto tenuto per tre
+  secondi, e ● lo riaccende. Aspetta un firmware in installazione, un file in
+  arrivo sulla scheda e un codice di abbinamento sul display. Il tempo si
+  conta dall'ultimo tasto: quello che fa l'app non è un tasto.
+- **Una cosa dopo l'altra**: la luce si abbassa, poi il display va a riposo,
+  poi il dispositivo si spegne. L'ultima resta com'è stata scelta; una che
+  viene prima si può mettere solo sui tempi più brevi (l'app mostra gli altri
+  in grigio), e scegliere più breve una che viene dopo accorcia quelle prima:
+  con *Spegni dopo* a 5 minuti, un *Riposo* di 10 diventa 2 e un *Attenua* di
+  5 diventa 1.
 
 ## Il resto (ipotesi)
 

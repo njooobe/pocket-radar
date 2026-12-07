@@ -112,6 +112,7 @@
     <string name="display_brightness">Luminosità</string>
     <string name="display_dim">Abbassa la luce dopo</string>
     <string name="display_timeout">Spegni lo schermo dopo</string>
+    <string name="display_off">Spegni il dispositivo dopo</string>
     <string name="display_zoom">Larghezza della mappa</string>
     <string name="display_filter">Aerei mostrati</string>
     <string name="display_units">Unità</string>
@@ -187,6 +188,14 @@
         <item>5 minuti</item>
         <item>10 minuti</item>
         <item>20 minuti</item>
+        <item>Mai</item>
+    </string-array>
+    <string-array name="off_options">
+        <item>5 minuti</item>
+        <item>10 minuti</item>
+        <item>15 minuti</item>
+        <item>20 minuti</item>
+        <item>30 minuti</item>
         <item>Mai</item>
     </string-array>
     <string-array name="filter_options">

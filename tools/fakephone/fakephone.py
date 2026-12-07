@@ -52,10 +52,10 @@ PLACE_NAME_BYTES = 22  # as long as a name on the device's map
 
 TLV = {"brightness": (1, "B"), "timeout": (2, "<H"), "refresh": (3, "B"), "units": (4, "B"),
        "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B"), "phone": (13, "B"), "dim": (14, "<H"),
-       "lang": (15, "B")}
+       "lang": (15, "B"), "off": (20, "<H")}
 TLV_NAMES = {1: "brightness", 2: "sleep after", 3: "refresh", 4: "units", 5: "filter", 6: "zoom",
              7: "active place", 8: "(clear places)", 9: "place", 10: "time zone", 11: "volume", 12: "alerts",
-             13: "bluetooth always", 14: "dim after", 15: "language", 18: "network"}
+             13: "bluetooth always", 14: "dim after", 15: "language", 18: "network", 20: "off after"}
 
 
 def log(*a):
@@ -274,7 +274,7 @@ def decode_config(body: bytes) -> list[str]:
             out.append(f"{name}: {v[8:].decode('utf-8', 'replace')} {lat / 1e5:.4f} {lon / 1e5:.4f}")
         elif tag in (10, 18):
             out.append(f"{name}: {v.decode('utf-8', 'replace')}")
-        elif tag in (2, 14) and n == 2:
+        elif tag in (2, 14, 20) and n == 2:
             out.append(f"{name}: {struct.unpack('<H', v)[0]}")
         elif n == 1:
             out.append(f"{name}: {v[0]}")
@@ -664,7 +664,7 @@ def self_test(path: str) -> int:
     lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", bytes.fromhex(v["view"]["bytes"]), 1)
     if (lat, lon, radius, refresh, flags) != (e5(v["view"]["lat"]), e5(v["view"]["lon"]), 66, 8, 3):
         failed.append("view")
-    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 16:
+    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 17:
         failed.append("settings")
     print("protocol vectors:", "all equal" if not failed else f"DIFFERENT: {failed}")
     return 1 if failed else 0
@@ -683,7 +683,7 @@ async def main() -> int:
     ap.add_argument("--wifi-remove", action="append", metavar="NETWORK")
     ap.add_argument("--follow", nargs=2, metavar=("LAT", "LON"))
     ap.add_argument("--set", action="append", metavar="KEY=VALUE",
-                    help="brightness, timeout, refresh, units, filter, zoom, active, volume, alerts, phone, dim, "
+                    help="brightness, timeout, refresh, units, filter, zoom, active, volume, alerts, phone, dim, off, "
                          "lang (0 English, 1 Italian), tz")
     ap.add_argument("--no-traffic", action="store_true", help="send no aircraft, even when asked")
     ap.add_argument("--card", action="store_true", help="what is on the SD card")

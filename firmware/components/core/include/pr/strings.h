@@ -38,6 +38,7 @@ enum class Str : uint8_t {
     PowerOff,
     DimAfter,       // menu: lower the light after a while without keys
     SleepAfter,     // menu: the display goes dark after...
+    OffAfter,       // menu: the device switches itself off after...
     Never,
     UnitsLabel,
     UnitsAviation,

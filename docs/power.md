@@ -31,7 +31,7 @@ Shares of time measured on the board with runs of 90 seconds
 | Wi-Fi and a phone connected and waiting, display on | 77% | 18.1 mA |
 | Wi-Fi and a phone connected and waiting, display resting | 82% | 15.2 mA |
 | Away from home: the phone brings the aircraft, Wi-Fi looks for known networks | 76–84% | 20 mA in the first minutes, **12** after |
-| Switched off from the menu | — | microamps |
+| Switched off, from the menu or by itself | — | microamps |
 
 ### Why Bluetooth weighs so much
 
@@ -113,10 +113,18 @@ the repeats cost a little more.
   2 or 5 minutes, or never): after a while without touching the keys the
   backlight drops to half brightness, which to the eye is half but for the
   battery is a quarter of the current. Any key brings it back up (and still
-  does its job); so does a pairing code or an aircraft in an emergency. It
-  always comes before the display rests: *Dim* can be set only to the shorter
-  times (the app shows the others greyed out), and a shorter *Sleep* shortens
-  it too.
+  does its job); so does a pairing code or an aircraft in an emergency.
+- **Switching itself off** (*Auto off* in the menu: after 5, 10, 15, 20 or 30
+  minutes without keys, or never, which is how it starts): a device left on
+  in a bag switches off as with the key held for three seconds, and ● switches
+  it on again. It waits for a firmware being installed, a file coming to the
+  card and a pairing code on the display. The time counts from the last key:
+  what the app does is not a key.
+- **One after another**: the light is lowered, then the display rests, then
+  the device switches off. The later one is as chosen; an earlier one can be
+  set only to the times that come first (the app shows the others greyed
+  out), and choosing a later one sooner shortens the earlier ones: with *Auto
+  off* at 5 minutes, a *Sleep* of 10 becomes 2 and a *Dim* of 5 becomes 1.
 
 ## The rest (assumptions)
 

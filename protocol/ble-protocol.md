@@ -220,7 +220,7 @@ The same form is used to save the settings in the device's memory.
 | Tag | Value | Meaning |
 |---|---|---|
 | 1 | u8 | brightness, 5–100 % |
-| 2 | u16 | display off after n seconds without keys, 0 = never |
+| 2 | u16 | display off after n seconds without keys, 0 = never. Always sooner than the device switches off (tag 20): a time that is not is shortened by the device to the longest of its own choices that is (60, 120, 300, 600, 1200), or to never |
 | 3 | u8 | refresh interval, 3–60 seconds |
 | 4 | u8 | units: 0 aviation (km, knots, feet), 1 metric, 2 nautical |
 | 5 | u8 | filter: 0 all, 1 airborne, 2 above 20 000 feet, 3 below 10 000 feet or on the ground |
@@ -232,12 +232,13 @@ The same form is used to save the settings in the device's memory.
 | 11 | u8 | volume of the sound alerts in percent; 0 = silent |
 | 12 | u8 | alerts on, as bits: 1 = an aircraft passing close by, 2 = an aircraft in an emergency |
 | 13 | u8 | Bluetooth: 0 = on only when the phone is needed, 1 = always on |
-| 14 | u16 | after how many seconds without keys the display light drops to half; 0 = never. Always sooner than the display goes off (tag 2): a time that is not is shortened by the device to the longest of its own choices that is (30, 60, 120, 300), or to never |
+| 14 | u16 | after how many seconds without keys the display light drops to half; 0 = never. Always sooner than the display goes off (tag 2) or, with a display that never does, than the device switches off (tag 20): a time that is not is shortened by the device to the longest of its own choices that is (30, 60, 120, 300), or to never |
 | 15 | u8 | the device's language: 0 English, 1 Italian |
 | 16 | — | empties the list of Wi-Fi networks |
 | 17 | u8, text, text | adds a network: length of the name, name, password |
 | 18 | text | name of a saved network (only in Config) |
 | 19 | text | forgets the network with this name |
+| 20 | u16 | the device switches itself off after n seconds without keys (the menu offers 300, 600, 900, 1200, 1800), 0 = never. |
 
 Order matters: to replace the places, send 8, then a 9 for each place, then 7.
 At most 6 places and 5 networks can be saved.

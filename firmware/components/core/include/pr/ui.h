@@ -156,7 +156,7 @@ private:
     uint32_t sel_ = 0;
     // The menu is a list that depends on what is there (a firmware to install).
     enum class MenuItem : uint8_t {
-        Place, Move, SavePlace, Brightness, Filter, DimAfter, SleepAfter, Units, DataEvery, Sound, Phone, Language,
+        Place, Move, SavePlace, Brightness, Filter, DimAfter, SleepAfter, OffAfter, Units, DataEvery, Sound, Phone, Language,
         Info, Card, Update, PowerOff
     };
     static constexpr int kMenuMax = int(MenuItem::PowerOff) + 1;  // each item at most once
@@ -203,6 +203,7 @@ private:
     LatLon movedFromPos_;         // and where that place was
     uint32_t settleAtMs_ = 0;     // the view stopped moving: ask for its aircraft then (0: nothing waits)
     uint32_t lastKeyMs_ = 0;
+    uint32_t offAskedForMs_ = 0;  // the lastKeyMs_ for which the host was asked to switch off: once for each
     uint32_t nowMs_ = 0;           // time of the latest key or frame
     uint32_t lastRouteAskMs_ = 0;  // limits how often a missing route is asked again
     uint32_t toastUntil_ = 0;

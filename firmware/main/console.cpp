@@ -31,7 +31,7 @@ const char kHelp[] =
     "  place <lat> <lon> [name]    sets the first place\n"
     "  place del <n>               removes place n (counted from 1, as status does)\n"
     "  zoom <0..5>\n"
-    "  set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <value>\n"
+    "  set <brightness|dim|timeout|off|refresh|units|filter|volume|alerts|phone|place|language> <value>\n"
     "  tz <POSIX string>           time zone, e.g. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget | off | on       forgets the paired phones; switches Bluetooth off, or on again\n"
@@ -219,9 +219,10 @@ void printStatus() {
            double(pr::zoomWidthKm(st.settings.zoom)), double(st.ui->queryRadiusKm()));
     printf("screen        %s, selected %06X, display %s\n", kScreen[int(st.ui->screen())],
            unsigned(st.ui->selected()), st.ui->displayOn() ? "on" : "off");
-    printf("settings      brightness %d%% (now %d%%), dim after %d s, sleep after %d s, refresh %d s, filter %d, "
-           "units %d, volume %d%%, language %s\n",
+    printf("settings      brightness %d%% (now %d%%), dim after %d s, sleep after %d s, off after %d s, refresh %d s, "
+           "filter %d, units %d, volume %d%%, language %s\n",
            st.settings.brightness, st.ui->backlightNow(), st.settings.dimAfterSec, st.settings.screenTimeoutSec,
+           st.settings.offAfterSec,
            st.settings.refreshSec, int(st.settings.filter), int(st.settings.units), st.settings.volume,
            pr::languageName(st.settings.language));
     const char* moved = st.ui->moved() ? ", the map moved away with the keys" : "";
@@ -427,7 +428,7 @@ void cmdCard(int argc, char** argv) {
 
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
-        printf("usage: set <brightness|dim|timeout|refresh|units|filter|volume|alerts|phone|place|language> <value>\n");
+        printf("usage: set <brightness|dim|timeout|off|refresh|units|filter|volume|alerts|phone|place|language> <value>\n");
         return;
     }
     State& st = state();
@@ -436,6 +437,7 @@ void cmdSet(int argc, char** argv) {
     if (!strcmp(argv[1], "brightness")) st.settings.brightness = uint8_t(v);
     else if (!strcmp(argv[1], "dim")) st.settings.dimAfterSec = uint16_t(v);  // seconds without keys; 0 = never
     else if (!strcmp(argv[1], "timeout")) st.settings.screenTimeoutSec = uint16_t(v);
+    else if (!strcmp(argv[1], "off")) st.settings.offAfterSec = uint16_t(v);  // seconds without keys; 0 = never
     else if (!strcmp(argv[1], "refresh")) st.settings.refreshSec = uint8_t(v);
     else if (!strcmp(argv[1], "units")) st.settings.units = pr::Units(v);
     else if (!strcmp(argv[1], "filter")) st.settings.filter = pr::Filter(v);

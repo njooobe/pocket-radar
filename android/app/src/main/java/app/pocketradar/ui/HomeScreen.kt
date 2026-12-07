@@ -439,21 +439,30 @@ private fun WifiCard(config: DeviceConfig, wifiUp: Boolean) {
 
 // ---------------------------------------------------------------- display ----
 
-// As the device's own menu offers them, and in the order of R.array.timeout_options and dim_options.
-private val timeoutSeconds = listOf(60, 120, 300, 600, 1200, 0)
+// As the device's own menu offers them, and in the order of R.array.dim_options, timeout_options and off_options.
 private val dimSeconds = listOf(30, 60, 120, 300, 0)
+private val timeoutSeconds = listOf(60, 120, 300, 600, 1200, 0)
+private val offSeconds = listOf(300, 600, 900, 1200, 1800, 0)
 
-/**
- * The light is lowered before the display rests, or never: the times for it that [timeoutSec]
- * leaves to choose, as indices into [dimSeconds]. The device holds to the same rule.
- */
-internal fun dimChoices(timeoutSec: Int): List<Int> =
-    dimSeconds.indices.filter { dimSeconds[it] == 0 || timeoutSec == 0 || dimSeconds[it] < timeoutSec }
+// One thing after another, or there is no point in the earlier: the light is lowered, then the
+// display rests, then the device switches itself off. The later one is as chosen; the earlier
+// ones can be set only to the times that come first. The device holds to the same rule.
 
-/** What a time for the light becomes when the display rests after [timeoutSec]: the longest that still comes first. */
-internal fun dimBefore(timeoutSec: Int, dimSec: Int): Int =
-    if (dimSec == 0 || timeoutSec == 0 || dimSec < timeoutSec) dimSec
-    else dimSeconds.filter { it in 1 until timeoutSec }.maxOrNull() ?: 0
+/** The times of [steps] that come before [limitSec] (0: nothing to come before), as indices; "never" always does. */
+private fun choicesBefore(steps: List<Int>, limitSec: Int): List<Int> =
+    steps.indices.filter { steps[it] == 0 || limitSec == 0 || steps[it] < limitSec }
+
+/** [sec] if it comes before [limitSec], else the longest of [steps] that does, or never. */
+private fun timeBefore(steps: List<Int>, limitSec: Int, sec: Int): Int =
+    if (sec == 0 || limitSec == 0 || sec < limitSec) sec else steps.filter { it in 1 until limitSec }.maxOrNull() ?: 0
+
+/** What the lowered light must come before: the display's rest, or without one the switching off. */
+internal fun dimLimit(timeoutSec: Int, offSec: Int): Int = if (timeoutSec != 0) timeoutSec else offSec
+
+internal fun dimChoices(limitSec: Int): List<Int> = choicesBefore(dimSeconds, limitSec)
+internal fun dimBefore(limitSec: Int, dimSec: Int): Int = timeBefore(dimSeconds, limitSec, dimSec)
+internal fun sleepChoices(offSec: Int): List<Int> = choicesBefore(timeoutSeconds, offSec)
+internal fun sleepBefore(offSec: Int, timeoutSec: Int): Int = timeBefore(timeoutSeconds, offSec, timeoutSec)
 
 @Composable
 internal fun DisplayCard(config: DeviceConfig) {
@@ -465,8 +474,8 @@ internal fun DisplayCard(config: DeviceConfig) {
             valueText = { "$it%" },
             onChange = { Radar.configure { brightness(it) } },
         )
-        // Every time is listed; the ones that would not come before the display rests are greyed out.
-        val dims = dimChoices(config.screenTimeoutSec)
+        // Every time is listed; the ones that would not come before what follows are greyed out.
+        val dims = dimChoices(dimLimit(config.screenTimeoutSec, config.offAfterSec))
         MenuRow(
             label = stringResource(R.string.display_dim),
             options = stringArrayResource(R.array.dim_options).toList(),
@@ -474,6 +483,7 @@ internal fun DisplayCard(config: DeviceConfig) {
             onSelect = { Radar.configure { dimAfter(dimSeconds[it]) } },
             enabled = { it in dims },
         )
+        val sleeps = sleepChoices(config.offAfterSec)
         MenuRow(
             label = stringResource(R.string.display_timeout),
             options = stringArrayResource(R.array.timeout_options).toList(),
@@ -481,9 +491,27 @@ internal fun DisplayCard(config: DeviceConfig) {
             onSelect = {
                 // The light gives way at once, as it will on the device.
                 val timeout = timeoutSeconds[it]
-                val dim = dimBefore(timeout, config.dimAfterSec)
+                val dim = dimBefore(dimLimit(timeout, config.offAfterSec), config.dimAfterSec)
                 Radar.configure {
                     screenTimeout(timeout)
+                    if (dim != config.dimAfterSec) dimAfter(dim)
+                }
+            },
+            enabled = { it in sleeps },
+        )
+        MenuRow(
+            label = stringResource(R.string.display_off),
+            options = stringArrayResource(R.array.off_options).toList(),
+            // A time that is not in the list (set from the console) shows as the first, as in the rows above.
+            selected = offSeconds.indexOf(config.offAfterSec).coerceAtLeast(0),
+            onSelect = {
+                // ... and so do the display's rest and the light.
+                val off = offSeconds[it]
+                val timeout = sleepBefore(off, config.screenTimeoutSec)
+                val dim = dimBefore(dimLimit(timeout, off), config.dimAfterSec)
+                Radar.configure {
+                    offAfter(off)
+                    if (timeout != config.screenTimeoutSec) screenTimeout(timeout)
                     if (dim != config.dimAfterSec) dimAfter(dim)
                 }
             },

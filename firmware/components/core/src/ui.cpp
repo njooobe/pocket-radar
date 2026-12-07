@@ -267,6 +267,7 @@ int Ui::menuItems(MenuItem* out) const {
     out[n++] = MenuItem::Filter;
     out[n++] = MenuItem::DimAfter;
     out[n++] = MenuItem::SleepAfter;
+    out[n++] = MenuItem::OffAfter;
     out[n++] = MenuItem::Units;
     out[n++] = MenuItem::DataEvery;
     out[n++] = MenuItem::Sound;
@@ -311,15 +312,21 @@ void Ui::menuAction() {
             changed(false);
             break;
         case MenuItem::DimAfter:
-            // Only the times before the display rests, then "never": a longer
-            // one would be shortened at once, and the row would never go round.
+            // Only the times before the display rests (or the device switches
+            // off), then "never": a longer one would be shortened at once, and
+            // the row would never go round.
             s_.dimAfterSec = nextStep(kDimSteps, s_.dimAfterSec);
-            if (s_.screenTimeoutSec && s_.dimAfterSec >= s_.screenTimeoutSec) s_.dimAfterSec = 0;
+            if (s_.dimLimitSec() && s_.dimAfterSec >= s_.dimLimitSec()) s_.dimAfterSec = 0;
             changed(false);
             break;
-        case MenuItem::SleepAfter:
+        case MenuItem::SleepAfter:  // the same, before the device switches off
             s_.screenTimeoutSec = nextStep(kSleepSteps, s_.screenTimeoutSec);
+            if (s_.offAfterSec && s_.screenTimeoutSec >= s_.offAfterSec) s_.screenTimeoutSec = 0;
             changed(false);  // which shortens the time of the light, if it would no longer come first
+            break;
+        case MenuItem::OffAfter:
+            s_.offAfterSec = nextStep(kOffSteps, s_.offAfterSec);
+            changed(false);  // ... and this one the display's, and the light's
             break;
         case MenuItem::Units:
             s_.units = Units((uint8_t(s_.units) + 1) % uint8_t(Units::Count));
@@ -636,6 +643,16 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     }
     lookForAlerts(nowMs);  // also with the display dark: the sound still tells
     if (settleAtMs_ && int32_t(nowMs - settleAtMs_) >= 0) settle();
+    // Left on with nobody at the keys: off, as with the key held, to spare the
+    // battery. Not in the middle of what would be lost: a firmware being
+    // installed, a file coming to the card, a pairing code being read.
+    // Asked once for each wait: the light and the display stay as they are in
+    // the meantime, with no flash before the dark.
+    if (s_.offAfterSec && offAskedForMs_ != lastKeyMs_ && nowMs - lastKeyMs_ > uint32_t(s_.offAfterSec) * 1000u &&
+        !updating_ && !st.passkey && st.cardIncomingPct < 0) {
+        offAskedForMs_ = lastKeyMs_;
+        host_.powerOff();
+    }
     if (!asleep_ && s_.screenTimeoutSec && nowMs - lastKeyMs_ > uint32_t(s_.screenTimeoutSec) * 1000u) {
         asleep_ = true;
         dimmed_ = false;

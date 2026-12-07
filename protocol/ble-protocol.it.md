@@ -221,7 +221,7 @@ nella memoria del dispositivo.
 | Etichetta | Valore | Significato |
 |---|---|---|
 | 1 | u8 | luminosità, 5–100 % |
-| 2 | u16 | spegnimento del display dopo n secondi senza tasti, 0 = mai |
+| 2 | u16 | spegnimento del display dopo n secondi senza tasti, 0 = mai. Sempre prima che il dispositivo si spenga (tag 20): un tempo che non lo è viene accorciato dal dispositivo al più lungo tra le sue scelte che lo sia (60, 120, 300, 600, 1200), o a mai |
 | 3 | u8 | intervallo di aggiornamento, 3–60 secondi |
 | 4 | u8 | unità: 0 aeronautiche (km, nodi, piedi), 1 metriche, 2 nautiche |
 | 5 | u8 | filtro: 0 tutti, 1 in volo, 2 sopra 20 000 piedi, 3 sotto 10 000 piedi o a terra |
@@ -233,12 +233,13 @@ nella memoria del dispositivo.
 | 11 | u8 | volume degli avvisi sonori in percento; 0 = muto |
 | 12 | u8 | avvisi attivi, a bit: 1 = aereo che passa vicino, 2 = aereo in emergenza |
 | 13 | u8 | Bluetooth: 0 = acceso solo quando il telefono serve, 1 = sempre acceso |
-| 14 | u16 | dopo quanti secondi senza tasti la luce del display scende a metà; 0 = mai. Sempre prima che il display si spenga (tag 2): un tempo che non lo è viene accorciato dal dispositivo al più lungo tra le sue scelte che lo sia (30, 60, 120, 300), o a mai |
+| 14 | u16 | dopo quanti secondi senza tasti la luce del display scende a metà; 0 = mai. Sempre prima che il display si spenga (tag 2) o, con un display che non si spegne mai, che si spenga il dispositivo (tag 20): un tempo che non lo è viene accorciato dal dispositivo al più lungo tra le sue scelte che lo sia (30, 60, 120, 300), o a mai |
 | 15 | u8 | lingua del dispositivo: 0 inglese, 1 italiano |
 | 16 | — | svuota la lista delle reti Wi-Fi |
 | 17 | u8, testo, testo | aggiunge una rete: lunghezza del nome, nome, password |
 | 18 | testo | nome di una rete salvata (solo in Config) |
 | 19 | testo | dimentica la rete con questo nome |
+| 20 | u16 | il dispositivo si spegne da solo dopo n secondi senza tasti (il menu offre 300, 600, 900, 1200, 1800), 0 = mai. |
 
 L'ordine conta: per sostituire i luoghi si invia 8, poi un 9 per ogni luogo,
 poi 7. Si possono salvare al massimo 6 luoghi e 5 reti.

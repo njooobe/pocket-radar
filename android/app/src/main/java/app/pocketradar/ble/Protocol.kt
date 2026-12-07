@@ -73,6 +73,7 @@ object Tlv {
     const val WIFI_ADD = 17
     const val WIFI_SSID = 18
     const val WIFI_REMOVE = 19
+    const val OFF_AFTER = 20
 }
 
 data class Place(val name: String, val lat: Double, val lon: Double)
@@ -111,6 +112,7 @@ data class DeviceConfig(
     val alertEmergency: Boolean = true,
     val phoneAlways: Boolean = false,
     val dimAfterSec: Int = 30,
+    val offAfterSec: Int = 0,
     val language: Int = 0,
     val units: Int = 0,
     val filter: Int = 0,
@@ -417,6 +419,8 @@ class ConfigWriter {
     fun phoneAlways(always: Boolean) = tlv(Tlv.PHONE_LINK, byteArrayOf(if (always) 1 else 0))
     fun dimAfter(seconds: Int) =
         tlv(Tlv.DIM_AFTER, buffer(2).putShort(seconds.coerceIn(0, 65535).toShort()).array())
+    fun offAfter(seconds: Int) =
+        tlv(Tlv.OFF_AFTER, buffer(2).putShort(seconds.coerceIn(0, 65535).toShort()).array())
     fun language(value: Int) = tlv(Tlv.LANGUAGE, byteArrayOf(value.toByte()))
     fun units(value: Int) = tlv(Tlv.UNITS, byteArrayOf(value.toByte()))
     fun filter(value: Int) = tlv(Tlv.FILTER, byteArrayOf(value.toByte()))
@@ -478,6 +482,7 @@ fun applyConfig(base: DeviceConfig, data: ByteArray, start: Int = 0): DeviceConf
             }
             Tlv.PHONE_LINK -> if (len >= 1) config = config.copy(phoneAlways = b.get().toInt() != 0)
             Tlv.DIM_AFTER -> if (len >= 2) config = config.copy(dimAfterSec = b.short.toInt() and 0xFFFF)
+            Tlv.OFF_AFTER -> if (len >= 2) config = config.copy(offAfterSec = b.short.toInt() and 0xFFFF)
             Tlv.LANGUAGE -> if (len >= 1) config = config.copy(language = b.get().toInt() and 0xFF)
             Tlv.UNITS -> if (len >= 1) config = config.copy(units = b.get().toInt() and 0xFF)
             Tlv.FILTER -> if (len >= 1) config = config.copy(filter = b.get().toInt() and 0xFF)

@@ -69,9 +69,9 @@ codice del dispositivo.
 
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
 Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, in volo, sopra
-FL200, sotto FL100), dopo quanto la luce si abbassa (*Attenua*) e dopo quanto
-il display va a riposo (*Riposo*), le unità di misura, ogni quanto chiedere gli
-aerei, il volume, quando tenere acceso il Bluetooth (*Telefono*: sempre, o
+FL200, sotto FL100), dopo quanto la luce si abbassa (*Attenua*), il display va
+a riposo (*Riposo*) e il dispositivo si spegne da solo (*Spegni dopo*), le
+unità di misura, ogni quanto chiedere gli aerei, il volume, quando tenere acceso il Bluetooth (*Telefono*: sempre, o
 solo se serve) e la lingua; *Info* mostra il collegamento, se il telefono è
 collegato, la mappa in uso e la scheda SD; *Scheda SD* mostra lo spazio e
 permette di smontarla, montarla (anche una inserita a dispositivo acceso),

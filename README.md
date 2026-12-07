@@ -68,9 +68,9 @@ same code as the device.
 
 Holding ● for three seconds switches the device off; pressing ● switches it on
 again. The menu changes the place, the brightness, the filter (all, airborne
-only, above FL200, below FL100), after how long the light dims (*Dim*) and the
-display rests (*Sleep*), the units, how often to ask for aircraft, the volume,
-when to keep Bluetooth on (*Phone*: always, or when needed) and the language;
+only, above FL200, below FL100), after how long the light dims (*Dim*), the
+display rests (*Sleep*) and the device switches itself off (*Auto off*), the
+units, how often to ask for aircraft, the volume, when to keep Bluetooth on (*Phone*: always, or when needed) and the language;
 *Info* shows the link, whether the phone is connected, the map in use and the
 SD card; *SD card* shows the space and lets you eject the card, mount it (also
 one put in while the device is on), format it and, with Wi-Fi, download the
