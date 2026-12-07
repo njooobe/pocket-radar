@@ -20,33 +20,75 @@ touching the code: `idf.py menuconfig` → *Pocket Radar: board*.
 | A0 (or DC) | GPIO 9 | |
 | SDA | GPIO 11 | |
 | SCK | GPIO 12 | |
-| LED | 3V3 | backlight always on; to adjust it see below |
+| LED | GPIO 7, through a transistor | the backlight: see below |
 
-**VCC and LED both go to 3V3.** The module has its own regulator and would
+**VCC goes to 3V3.** The module has its own regulator and would
 also take 5 V on VCC, but on many ESP32-S3 boards the 5V pin does not bring out
 the USB voltage (it needs a solder bridge, often marked IN-OUT): the controller
 stays half powered through the signal wires, answers commands, and the picture
 comes out **washed out, almost white**. At 3V3 it always works. If only one
-3V3 pin of the board gives voltage (it happened), join the two wires in one row
-of the breadboard.
+3V3 pin of the board gives voltage (it happened), join the wires that need it
+(VCC and the backlight's transistor) in one row of the breadboard.
 
 Short wires (under 15 cm). The SPI clock is 10 MHz, suited to the flying wires
 of a breadboard; it is changed in menuconfig.
 
-### Adjustable brightness (optional)
+### The backlight
 
-The firmware already makes the PWM signal on **GPIO 7**. The backlight draws
-more than a pin should be asked for, so a transistor is needed between 3V3 and
-the LED pin: a PNP (e.g. BC327) with the emitter on 3V3, the collector on the
-LED pin and the base on GPIO 7 through 1 kΩ; plus 10 kΩ between base and 3V3,
-so that the light stays off while the pin is not driven. A P-channel MOSFET
-wired the same way is fine too.
+The backlight is two white LEDs fed by the LED pin: about 40 mA, more than a
+pin can give. Straight on GPIO 7 the pin works at its limit (at its usual
+strength it gives about 20 mA, and its voltage sags) and the light comes out
+dimmer. So a PNP transistor feeds the LED pin from 3V3, and GPIO 7 only drives
+the transistor, with about 2.5 mA; the firmware's PWM signal on GPIO 7 sets the
+brightness:
 
-With this circuit the signal is inverted: turn on *Backlight on when the pin is
-low* in menuconfig. While the LED pin stays on 3V3, the menu's *Screen* item
-only changes the saved value, and the same goes for *Dim* (the light that dims
-by itself after a while without keys) and for the display resting: the
-firmware drives them, but the light stays on.
+- **emitter** (E) on 3V3;
+- **collector** (C) on the display's LED pin;
+- **base** (B) on GPIO 7 through **1 kΩ**;
+- **10 kΩ** between base and 3V3: the light stays off while the pin is not
+  driven (at power-on, during a restart, while the firmware is being written).
+
+```text
+  BC557: flat face towards you, legs down
+        _________
+       |  BC557  |
+       |_________|
+         |  |  |
+         C  B  E
+         |  |  |
+         |  |  +-------------+------ 3V3
+         |  |                |
+         |  +-----[10 kΩ]----+
+         |  |
+         |  +-----[1 kΩ]------------ GPIO 7
+         |
+         +-------------------------- display's LED pin
+```
+
+The 10 kΩ can be soldered straight across the B and E legs, which sit side by
+side; heat-shrink tubing over the legs, and three wires come out. To tell the
+legs apart with a multimeter on diode test: black probe on the middle one, red
+on each of the other two: about 0.6–0.7 V both times.
+
+Here 3V3 is the 3.3 V that also powers the board and the display's VCC: never
+the battery and never 5 V. With more than 3.3 V on the emitter GPIO 7 can no
+longer switch the light off, and the LEDs would draw more than their 80 mA
+maximum.
+
+The transistor turns the signal upside down (pin low, light on). The firmware
+knows it from *Backlight on when the pin is low* (menuconfig, *Pocket Radar:
+board*), on by default: built without it, the brightness works backwards and
+the light comes on when it should rest.
+
+The BC557 keeps about 0.1 V for itself at full light; a BC327 is the same. A
+P-channel MOSFET whose gate opens fully at 3.3 V (for example the AO3401),
+wired the same way, keeps a few millivolts: a little more light at full
+brightness. Source in place of the emitter, gate in place of the base, drain in
+place of the collector.
+
+To check that the transistor is fully on: with *Screen* at 100%, a multimeter
+between emitter and collector reads about 0.1 V. Half a volt or more means it
+is not: check that the resistor on the base is the 1 kΩ.
 
 ## Keys
 
@@ -152,7 +194,7 @@ tools/dev/radarctl.py lcd probe
 
 | Answer | Meaning | What to check |
 |---|---|---|
-| `answers (id 7C 89 F0, status 08 -> 98)` | the controller is powered, connected and obeys | if the screen is dark only the light is missing: the **LED → 3V3** wire |
+| `answers (id 7C 89 F0, status 08 -> 98)` | the controller is powered, connected and obeys | if the screen is dark only the light is missing: the transistor and its wires (see above) |
 | `answers but does not obey` | it hears the data line but not the commands | CS, A0, RESET |
 | `does NOT answer` | the controller is not reached | VCC, GND, CS, SCK, SDA |
 | `A0 line     does NOT work` | the commands' parameters do not get through | the A0 wire |
@@ -167,9 +209,12 @@ power on the VCC pin (move VCC from 5V to 3V3).
 
 For the backlight: light the screen from the side with a torch; if the picture
 can be glimpsed, the panel works and only the voltage on the LED pin is
-missing. The pin is at the end of the header, the one that most easily ends up
-outside a row of the breadboard or makes poor contact when the display's
-header is not soldered. Never connect it to 5V.
+missing. Look at the transistor's legs and wires, and at the LED pin itself: it
+is at the end of the header, the one that most easily ends up outside a row of
+the breadboard or makes poor contact when the display's header is not
+soldered. A light that works backwards (dark at full brightness, on when the
+display rests) means a firmware built without *Backlight on when the pin is
+low*. Never connect the LED pin to 5V.
 
 `lcd probe` also repeats the setup: use it after moving a wire, without
 restarting. The same result shows on the `panel` line of `status`.

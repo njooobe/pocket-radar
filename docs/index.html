@@ -222,7 +222,7 @@ ol.steps b{font-weight:600}
       <h3>Display</h3>
       <p>1.8" 128×160 SPI TFT (ST7735S). Panels that look "the same" differ in color order and margins: the <code>lcd test</code> command shows a test picture, and <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correct it without rebuilding.</p>
       <h3>Battery</h3>
-      <p>The suggestion is a 3.7 V 2000 mAh LiPo cell (103450 size) with a TP4056 charger and a low-dropout 3.3 V regulator. <strong>An estimate, not a measurement:</strong> about 37 hours on Wi-Fi with the display always on at full brightness, 34 away from home with the phone, about 130 with the display resting. The chip went from 49 down to 8 mA; the rest is the backlight (assumed 30 mA) and the board. To really adjust or switch off the light a transistor on GPIO 7 is needed: today the LED pin is tied to 3V3. With the transistor the light dims by itself after half a minute without keys, and the 37 hours become about 72.</p>
+      <p>The suggestion is a 3.7 V 2000 mAh LiPo cell (103450 size) with a TP4056 charger and a low-dropout 3.3 V regulator. <strong>An estimate, not a measurement:</strong> about 37 hours on Wi-Fi with the display always on at full brightness, 34 away from home with the phone, about 130 with the display resting. The chip went from 49 down to 8 mA; the rest is the backlight (assumed 30 mA) and the board. The light, switched by a transistor on GPIO 7, dims by itself after half a minute without keys, and the 37 hours become about 72.</p>
       <h3>Speaker</h3>
       <p>Planned: a MAX98357A digital amplifier with a 4–8 Ω speaker. The firmware already plays at power-on and for the alerts; never tried, the part is not there yet.</p>
     </div>
@@ -237,7 +237,7 @@ ol.steps b{font-weight:600}
             <tr><td>Display CS</td><td class="mono">10</td><td></td></tr>
             <tr><td>Display A0</td><td class="mono">9</td><td></td></tr>
             <tr><td>Display RESET</td><td class="mono">8</td><td></td></tr>
-            <tr><td>Display LED</td><td class="mono">3V3</td><td>or GPIO 7 through a transistor, to adjust the brightness</td></tr>
+            <tr><td>Display LED</td><td class="mono">GPIO 7</td><td>through a PNP transistor (BC557) that feeds it from 3V3: the light draws more than a pin can give</td></tr>
             <tr><td>Keys ◀ ● ▶</td><td class="mono">15 · 5 · 6</td><td>each to GND, no resistors</td></tr>
             <tr><td>SD card</td><td class="mono">13 · 14</td><td>MISO and CS; clock and data shared with the display (12 and 11)</td></tr>
             <tr><td>Speaker</td><td class="mono">16 · 17 · 18 · 21</td><td>BCLK, LRC, DIN and the amplifier's shutdown</td></tr>
@@ -305,7 +305,7 @@ ol.steps b{font-weight:600}
         <tr><td>English and Italian</td><td><span class="state done">Works</span></td><td>On the board the menu switches language and the choice survives a restart; a test draws every screen in both languages and fails when a text does not fit. The Italian app has not been tried on a phone yet</td></tr>
         <tr><td>Power saving</td><td><span class="state done">On</span></td><td>Shares of sleep measured on the board; the milliamps are an estimate to confirm with a meter</td></tr>
         <tr><td>Bluetooth on only when needed</td><td><span class="state done">Works</span></td><td>On the device and on the real phone, also with <em>Follow the phone</em>: with the position known, Bluetooth went off by itself two and a half minutes after the phone's last message, and the app showed the "on its own" notice. Opening the app, the link was up in a second and a half. The <em>Connect now</em> button has not been tried on the phone yet</td></tr>
-        <tr><td>Display light that dims by itself</td><td><span class="state todo">To try with the transistor</span></td><td>The firmware drives it (tried on the board); while the LED pin is tied to 3V3 the light does not change</td></tr>
+        <tr><td>Display light that dims by itself</td><td><span class="state done">Works</span></td><td>On the board, with a BC557 transistor on GPIO 7</td></tr>
         <tr><td>Alerts, longer menu</td><td><span class="state done">Works</span></td><td>Automatic tests and the simulator</td></tr>
         <tr><td>Moving the map with the keys, saving the spot</td><td><span class="state done">Works</span></td><td>On the board: the aircraft of the new view came a second after the keys stopped, and the spot was saved as a place named after a town. Renaming a place in the app was tried on the emulator</td></tr>
         <tr><td>Firmware update from the SD card</td><td><span class="state done">Works</span></td><td>Tried on the board, also with a firmware broken on purpose: at the restart the previous one came back by itself</td></tr>
@@ -321,7 +321,6 @@ ol.steps b{font-weight:600}
 <section>
   <h2>Next steps</h2>
   <ol class="steps">
-    <li><b>Transistor on the backlight</b><span>A PNP between 3V3 and the LED pin, driven by GPIO 7. It is the change that stretches the battery the most: today the light stays on at full, even with the display off. With the transistor it dims by itself when nobody touches the keys.</span></li>
     <li><b>Buy battery, charger and regulator</b><span>A 2000 mAh 103450 LiPo, a TP4056 USB-C with protection, a 600 mA low-dropout 3.3 V regulator, a switch.</span></li>
     <li><b>Measure the real current</b><span>With a USB meter or a multimeter, to replace the estimates.</span></li>
     <li><b>Try the new app on the phone</b><span>The SD card, sound and battery sections, in English and in Italian: putting the map back on a freshly formatted card, installing a firmware, the <em>Connect now</em> button.</span></li>

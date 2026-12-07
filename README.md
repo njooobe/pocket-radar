@@ -48,7 +48,7 @@ same code as the device.
 | Android app | builds, automatic tests pass (including its screens, drawn on the computer), used with a real phone; the newer sections (sound, battery, SD card) are **still to try** on the phone |
 | Power saving | on; the shares of time are measured, the milliamps are an estimate to confirm with a meter |
 | Bluetooth on only when needed | tested on the device, also with the real phone; in the app the "on its own" notice and *Connect now* are **still to try** on the phone |
-| Display light that dims by itself | the firmware drives it (tested on the board); the effect is **still to try** with the transistor on GPIO 7: today the LED pin is tied to 3V3 |
+| Display light that dims by itself | tested on the board, with the transistor on GPIO 7 ([hardware/wiring.md](hardware/wiring.md)) |
 | Firmware update from the SD card | tested on the board, including the automatic return to the previous firmware when the new one does not start |
 | SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display. The app's section is **still to try** on the phone |
 | English and Italian | device, app and map names. On the board: the menu switches language and the choice survives a restart; the map names are checked in the simulator and by the tests. The Italian app is **still to try** on the phone |

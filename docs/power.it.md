@@ -100,8 +100,7 @@ le ripetizioni costano qualcosa in più.
   dopo un po' senza toccare i tasti la retroilluminazione scende a metà
   luminosità, che per l'occhio è la metà ma per la batteria è un quarto della
   corrente. Qualsiasi tasto la riporta su (e fa comunque il suo lavoro); un
-  codice di abbinamento o un aereo in emergenza anche. Serve il transistor
-  descritto qui sotto: senza, la luce non si regola.
+  codice di abbinamento o un aereo in emergenza anche.
 
 ## Il resto (ipotesi)
 
@@ -112,13 +111,12 @@ le ripetizioni costano qualcosa in più.
 | Regolatore e LED della scheda | 3–10 mA (6 nei conti) |
 | Amplificatore dell'altoparlante | quasi nulla da spento; 2 mA senza il filo SD |
 
-Oggi il pin LED del display è collegato fisso a 3V3: **la luce resta accesa
-anche con il display a riposo e a dispositivo spento**. Con il transistor sul
-GPIO 7 (vedi [hardware/wiring.it.md](../hardware/wiring.it.md)) il riposo e lo
-spegnimento la tolgono davvero, la luminosità al 70% dimezza il suo consumo
-e la luce abbassata lo porta a un quarto: è la modifica che conta di più.
-La corrente segue il quadrato della luminosità scelta, perché l'occhio non è
-lineare: al 50% la luce consuma un quarto, al 70% la metà.
+La luce è comandata da un transistor sul GPIO 7 (vedi
+[hardware/wiring.it.md](../hardware/wiring.it.md)): il riposo e lo spegnimento
+la tolgono davvero, la luminosità al 70% dimezza il suo consumo e la luce
+abbassata lo porta a un quarto. La corrente segue il quadrato della luminosità
+scelta, perché l'occhio non è lineare: al 50% la luce consuma un quarto, al 70%
+la metà.
 
 ## Quanto dura
 
@@ -128,12 +126,11 @@ regolatore non tiene più i 3,3 V).
 | Uso | Totale stimato | 1100 mAh | 2000 mAh | 3000 mAh |
 |---|---|---|---|---|
 | A casa con il Wi-Fi, display sempre acceso al 100% | 46 mA | 20 ore | 37 ore | 56 ore |
-| Lo stesso al 70% (serve il transistor) | 30 mA | 31 ore | 56 ore | 84 ore |
-| A casa, luce abbassata quasi sempre (serve il transistor) | 24 mA | 39 ore | **72 ore** | 108 ore |
+| Lo stesso al 70% | 30 mA | 31 ore | 56 ore | 84 ore |
+| A casa, luce abbassata quasi sempre | 24 mA | 39 ore | **72 ore** | 108 ore |
 | Fuori casa con il telefono, display acceso al 100% | 50 mA | 19 ore | 34 ore | 51 ore |
-| Fuori casa, luce abbassata quasi sempre (serve il transistor) | 28 mA | 33 ore | 61 ore | 91 ore |
-| Display a riposo, Wi-Fi (serve il transistor) | 13 mA | 71 ore | 129 ore | 193 ore |
-| Display a riposo senza transistor (luce accesa) | 43 mA | 22 ore | 39 ore | 59 ore |
+| Fuori casa, luce abbassata quasi sempre | 28 mA | 33 ore | 61 ore | 91 ore |
+| Display a riposo, Wi-Fi | 13 mA | 71 ore | 129 ore | 193 ore |
 
 «Luce abbassata quasi sempre» è il dispositivo appoggiato che si guarda senza
 toccarlo: la luce torna piena per mezzo minuto a ogni tasto. L'incertezza è

@@ -22,10 +22,11 @@ menu "Pocket Radar: board"
         default 7
     config PR_LCD_BL_ACTIVE_LOW
         bool "Backlight on when the pin is low"
-        default n
+        default y
         help
-            Turn it on if the LED is switched by a PNP transistor or a
-            P-channel MOSFET to 3V3: then the signal is inverted.
+            On when the LED pin is fed by a PNP transistor or a P-channel
+            MOSFET from 3V3, as in hardware/wiring.md: the signal is then
+            inverted. Off when the LED pin is driven straight by the GPIO.
 
     config PR_LCD_SPI_HZ
         int "SPI clock in Hz"

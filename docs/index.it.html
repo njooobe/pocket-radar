@@ -222,7 +222,7 @@ ol.steps b{font-weight:600}
       <h3>Display</h3>
       <p>TFT SPI 1,8" 128×160 (ST7735S). I pannelli «uguali» differiscono per ordine dei colori e margini: il comando <code>lcd test</code> mostra un'immagine di prova e <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correggono senza ricompilare.</p>
       <h3>Batteria</h3>
-      <p>Consigliata una cella LiPo 3,7 V da 2000 mAh (formato 103450) con caricatore TP4056 e un regolatore a 3,3 V a bassa caduta. <strong>Stima, non misura:</strong> circa 37 ore con il Wi-Fi e il display sempre acceso al massimo, 34 fuori casa con il telefono, circa 130 con il display a riposo. Il chip è sceso da 49 a 8 mA; il resto è retroilluminazione (ipotizzati 30 mA) e scheda. Per regolare o spegnere davvero la luce serve un transistor sul GPIO 7: oggi il pin LED è fisso a 3V3. Con il transistor la luce si abbassa da sola dopo mezzo minuto senza tasti, e le 37 ore diventano circa 72.</p>
+      <p>Consigliata una cella LiPo 3,7 V da 2000 mAh (formato 103450) con caricatore TP4056 e un regolatore a 3,3 V a bassa caduta. <strong>Stima, non misura:</strong> circa 37 ore con il Wi-Fi e il display sempre acceso al massimo, 34 fuori casa con il telefono, circa 130 con il display a riposo. Il chip è sceso da 49 a 8 mA; il resto è retroilluminazione (ipotizzati 30 mA) e scheda. La luce, comandata da un transistor sul GPIO 7, si abbassa da sola dopo mezzo minuto senza tasti, e le 37 ore diventano circa 72.</p>
       <h3>Altoparlante</h3>
       <p>Previsto un amplificatore digitale MAX98357A con un altoparlante da 4–8 Ω. Il firmware suona già all'accensione e per gli avvisi; mai provato, il pezzo non c'è ancora.</p>
     </div>
@@ -237,7 +237,7 @@ ol.steps b{font-weight:600}
             <tr><td>Display CS</td><td class="mono">10</td><td></td></tr>
             <tr><td>Display A0</td><td class="mono">9</td><td></td></tr>
             <tr><td>Display RESET</td><td class="mono">8</td><td></td></tr>
-            <tr><td>Display LED</td><td class="mono">3V3</td><td>oppure GPIO 7 con un transistor, per regolare la luminosità</td></tr>
+            <tr><td>Display LED</td><td class="mono">GPIO 7</td><td>attraverso un transistor PNP (BC557) che lo alimenta da 3V3: la luce assorbe più di quanto un pin possa dare</td></tr>
             <tr><td>Tasti ◀ ● ▶</td><td class="mono">15 · 5 · 6</td><td>ciascuno verso GND, senza resistenze</td></tr>
             <tr><td>Scheda SD</td><td class="mono">13 · 14</td><td>MISO e CS; clock e dati in comune con il display (12 e 11)</td></tr>
             <tr><td>Altoparlante</td><td class="mono">16 · 17 · 18 · 21</td><td>BCLK, LRC, DIN e spegnimento dell'amplificatore</td></tr>
@@ -305,7 +305,7 @@ ol.steps b{font-weight:600}
         <tr><td>Inglese e italiano</td><td><span class="state done">Funziona</span></td><td>Sulla scheda il menu cambia lingua e la scelta resta dopo un riavvio; un test disegna ogni schermata nelle due lingue e fallisce quando un testo non ci sta. L'app in italiano non è ancora stata provata su un telefono</td></tr>
         <tr><td>Risparmio di energia</td><td><span class="state done">Attivo</span></td><td>Quote di sonno misurate sulla scheda; i milliampere sono una stima da confermare con uno strumento</td></tr>
         <tr><td>Bluetooth acceso solo quando serve</td><td><span class="state done">Funziona</span></td><td>Sul dispositivo e sul telefono vero, anche in <em>Segui il telefono</em>: con la posizione nota il Bluetooth si è spento da solo due minuti e mezzo dopo l'ultimo messaggio del telefono, e l'app ha mostrato l'avviso «fa da solo». Aprendo l'app, il collegamento era pronto in un secondo e mezzo. Il tasto <em>Collega adesso</em> non è ancora stato provato sul telefono</td></tr>
-        <tr><td>Luce del display che si abbassa da sola</td><td><span class="state todo">Da provare con il transistor</span></td><td>Il firmware la comanda (provato sulla scheda); finché il pin LED è fisso a 3V3 la luce non cambia</td></tr>
+        <tr><td>Luce del display che si abbassa da sola</td><td><span class="state done">Funziona</span></td><td>Sulla scheda, con un transistor BC557 sul GPIO 7</td></tr>
         <tr><td>Avvisi, menu esteso</td><td><span class="state done">Funziona</span></td><td>Test automatici e simulatore</td></tr>
         <tr><td>Spostare la mappa con i tasti, salvare il punto</td><td><span class="state done">Funziona</span></td><td>Sulla scheda: gli aerei della nuova vista sono arrivati un secondo dopo che i tasti si sono fermati, e il punto è stato salvato come luogo con il nome di un paese. Rinominare un luogo nell'app è stato provato sull'emulatore</td></tr>
         <tr><td>Aggiornamento del firmware dalla scheda SD</td><td><span class="state done">Funziona</span></td><td>Provato sulla scheda, anche con un firmware difettoso apposta: al riavvio è tornato da solo quello di prima</td></tr>
@@ -321,7 +321,6 @@ ol.steps b{font-weight:600}
 <section>
   <h2>Prossimi passi</h2>
   <ol class="steps">
-    <li><b>Transistor sulla retroilluminazione</b><span>Un PNP tra 3V3 e il pin LED, comandato dal GPIO 7. È la modifica che allunga di più la batteria: oggi la luce resta accesa al massimo, anche a display spento. Con il transistor si abbassa da sola quando nessuno tocca i tasti.</span></li>
     <li><b>Comprare batteria, caricatore e regolatore</b><span>LiPo 103450 da 2000 mAh, TP4056 USB-C con protezione, regolatore a 3,3 V a bassa caduta da 600 mA, un interruttore.</span></li>
     <li><b>Misurare la corrente vera</b><span>Con un misuratore USB o un multimetro, per sostituire le stime.</span></li>
     <li><b>Provare l'app nuova sul telefono</b><span>Le sezioni Scheda SD, suono e batteria, in inglese e in italiano: rimettere la mappa su una scheda appena formattata, installare un firmware, il tasto <em>Collega adesso</em>.</span></li>

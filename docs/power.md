@@ -99,8 +99,7 @@ the repeats cost a little more.
   while without touching the keys the backlight drops to half brightness,
   which to the eye is half but for the battery is a quarter of the current.
   Any key brings it back up (and still does its job); so does a pairing code or
-  an aircraft in an emergency. It needs the transistor described below:
-  without it, the light cannot be adjusted.
+  an aircraft in an emergency.
 
 ## The rest (assumptions)
 
@@ -111,13 +110,11 @@ the repeats cost a little more.
 | The board's regulator and LED | 3–10 mA (6 in the sums) |
 | Speaker amplifier | almost nothing when off; 2 mA without the SD wire |
 
-Today the display's LED pin is tied to 3V3: **the light stays on even with the
-display resting and the device switched off**. With the transistor on GPIO 7
-(see [hardware/wiring.md](../hardware/wiring.md)) resting and switching off
-really take it away, 70% brightness halves what it draws and the dimmed light
-brings it to a quarter: it is the change that matters most. The current
-follows the square of the chosen brightness, because the eye is not linear:
-at 50% the light draws a quarter, at 70% half.
+The light is switched by a transistor on GPIO 7 (see
+[hardware/wiring.md](../hardware/wiring.md)): resting and switching off take it
+away, 70% brightness halves what it draws and the dimmed light brings it to a
+quarter. The current follows the square of the chosen brightness, because the
+eye is not linear: at 50% the light draws a quarter, at 70% half.
 
 ## How long it lasts
 
@@ -127,12 +124,11 @@ longer holds 3.3 V).
 | Use | Estimated total | 1100 mAh | 2000 mAh | 3000 mAh |
 |---|---|---|---|---|
 | At home on Wi-Fi, display always on at 100% | 46 mA | 20 hours | 37 hours | 56 hours |
-| The same at 70% (needs the transistor) | 30 mA | 31 hours | 56 hours | 84 hours |
-| At home, light dimmed most of the time (needs the transistor) | 24 mA | 39 hours | **72 hours** | 108 hours |
+| The same at 70% | 30 mA | 31 hours | 56 hours | 84 hours |
+| At home, light dimmed most of the time | 24 mA | 39 hours | **72 hours** | 108 hours |
 | Away from home with the phone, display on at 100% | 50 mA | 19 hours | 34 hours | 51 hours |
-| Away from home, light dimmed most of the time (needs the transistor) | 28 mA | 33 hours | 61 hours | 91 hours |
-| Display resting, Wi-Fi (needs the transistor) | 13 mA | 71 hours | 129 hours | 193 hours |
-| Display resting without the transistor (light on) | 43 mA | 22 hours | 39 hours | 59 hours |
+| Away from home, light dimmed most of the time | 28 mA | 33 hours | 61 hours | 91 hours |
+| Display resting, Wi-Fi | 13 mA | 71 hours | 129 hours | 193 hours |
 
 "Light dimmed most of the time" is the device set down and watched without
 touching it: the light comes back to full for half a minute at every key. The
