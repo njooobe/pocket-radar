@@ -17,11 +17,13 @@ build-*/
 sim/build/
 out/
 
-# Downloaded data, built maps and aircraft tables
+# Downloaded data, built maps, aircraft tables and relief
 tools/basemap/cache/
 tools/aircraft/cache/
+tools/relief/cache/
 *.prmap
 *.prair
+*.prrel
 
 # Android
 android/.gradle/

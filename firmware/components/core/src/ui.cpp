@@ -452,9 +452,14 @@ void Ui::lookAction() {
         case LookItem::Filter: s_.filter = Filter((uint8_t(s_.filter) + 1) % uint8_t(Filter::Count)); break;
         case LookItem::Trails: s_.trails = Trails((uint8_t(s_.trails) + 1) % uint8_t(Trails::Count)); break;
         case LookItem::Runways: s_.runways = Runways((uint8_t(s_.runways) + 1) % uint8_t(Runways::Count)); break;
+        case LookItem::Relief: s_.relief = ReliefStyle((uint8_t(s_.relief) + 1) % uint8_t(ReliefStyle::Count)); break;
         case LookItem::Count: break;
     }
     changed(false);
+}
+
+uint8_t Ui::lookCount() const {
+    return uint8_t(uint8_t(LookItem::Count) - (map_ && map_->hasRelief() ? 0 : 1));
 }
 
 void Ui::key(Key k, uint32_t nowMs) {
@@ -528,7 +533,8 @@ void Ui::key(Key k, uint32_t nowMs) {
             screen_ = Screen::Menu;
             break;
         case Screen::Look: {
-            const uint8_t count = uint8_t(LookItem::Count);
+            const uint8_t count = lookCount();
+            if (lookIndex_ >= count) lookIndex_ = 0;  // the relief went with its card
             if (k == Key::OkLong) screen_ = Screen::Map;
             else if (k == Key::Ok) lookAction();
             else lookIndex_ = uint8_t((lookIndex_ + (k == Key::Left ? count - 1 : 1)) % count);

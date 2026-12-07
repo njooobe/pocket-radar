@@ -21,6 +21,8 @@ enum class CardAsset(val fileName: String, @StringRes val label: Int) {
     MAP("basemap.prmap", R.string.card_asset_map),
     /** The same: the tables with which the device names an aircraft's type and its airline. */
     AIRCRAFT("aircraft.prair", R.string.card_asset_aircraft),
+    /** The same: the shape of the land, which the device shades its map with. */
+    RELIEF("relief.prrel", R.string.card_asset_relief),
     FIRMWARE("firmware.bin", R.string.card_asset_firmware);
 
     internal val path: String get() = "card/$fileName"

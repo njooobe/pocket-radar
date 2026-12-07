@@ -22,6 +22,9 @@ codice del dispositivo.
   Nelle due viste più vicine una pista è larga quanto è davvero, e con la
   mappa per la scheda SD gli aeroporti mostrano piazzali, vie di rullaggio e
   terminal.
+- Monti e valli ombreggiati sulla mappa, come illuminati da nord-ovest, quando
+  la scheda SD ha il rilievo del mondo: 105 MB che il dispositivo scarica da
+  solo (*Rilievo*, sotto *Mappa* nel menu; [docs/sd-card.it.md](docs/sd-card.it.md)).
 - Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
   aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
   rotta, salita o discesa, distanza, modello e marche.
@@ -106,8 +109,10 @@ occhi: una striscia in basso ha una cosa alla volta, ◀ ▶ passano dall'una
 all'altra, ● la cambia e la mappa sopra mostra subito il cambiamento; ● tenuto
 torna alla mappa. Le cose sono il filtro (tutti, in volo, sopra FL200, sotto
 FL100), di chi la mappa disegna il percorso (*Tracce*: dell'aereo selezionato,
-una scia per tutti, o stile radar) e le piste (*Piste*: no, sì, o con le linee
-a puntini dell'avvicinamento).
+una scia per tutti, o stile radar), le piste (*Piste*: no, sì, o con le linee
+a puntini dell'avvicinamento) e, quando la scheda SD ha il rilievo, la forma
+della terra (*Rilievo*: no, ombre, o tinte, che schiarisce anche le zone
+alte).
 
 ◀ e ▶ premuti insieme sulla mappa, oppure *Sposta mappa* nel menu, spostano
 la vista con i tasti: una freccia dal centro mostra dove la
@@ -254,6 +259,9 @@ le loro licenze, qui sotto.
   e quella per la scheda SD) sono offerti con quella licenza; il dispositivo lo dice nella schermata *Info*.
   La mappa dettagliata della scheda SD contiene anche i nomi dei centri abitati di
   [GeoNames](https://www.geonames.org/), con licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Rilievo (`relief.prrel` della scheda SD): ricavato da
+  [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), il modello globale del rilievo dei
+  National Centers for Environmental Information della NOAA, pubblico dominio (doi:10.25921/fd45-gt74).
 - Nomi dei tipi di aereo e delle compagnie (`aircraft.prair` della scheda SD): la
   [banca dati degli aerei di Mictronics](https://github.com/Mictronics/aircraft-database),
   resa disponibile con la [Open Database Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/).

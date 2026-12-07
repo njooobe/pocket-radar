@@ -39,6 +39,17 @@ constexpr long kLogMaxBytes = 256 * 1024;   // then log.txt becomes log.old
 constexpr uint32_t kLogEveryMs = 15000;
 
 pr::FileMapSource* s_map = nullptr;
+// The relief: a view needs a few tiles of a few kilobytes each, and the
+// interface keeps the picture it made of them, so little is remembered here.
+constexpr char kReliefName[] = "relief.prrel";
+constexpr uint32_t kReliefCacheBytes = 256 * 1024;
+pr::FileMapSource* s_relief = nullptr;
+// The files in use, let go: the card is going away, or one of its files is
+// being replaced or removed and may be one of these.
+void closeFiles() {
+    if (s_map) s_map->close();
+    if (s_relief) s_relief->close();
+}
 // The aircraft tables, whole, in the external memory; and whether the card
 // may hold others than those (a card that came, a file that changed).
 constexpr char kAircraftName[] = "aircraft.prair";
@@ -63,7 +74,7 @@ std::atomic<bool> s_recordsLoaded{false};
 void beforeUnmount() {
     s_recordsLoaded = false;
     s_aircraftStale = true;  // the card that comes back may be another one
-    if (s_map) s_map->close();
+    closeFiles();
     if (s_fetchFile) {
         fclose(s_fetchFile);
         s_fetchFile = nullptr;
@@ -167,6 +178,18 @@ bool cardMapFailed() {
     return s_map && s_map->failed();
 }
 
+pr::MapSource* cardReliefOpen() {
+    if (board::sdInfo().state != board::SdState::Mounted) return nullptr;
+    if (!s_relief) s_relief = new pr::FileMapSource(kReliefCacheBytes, 0);
+    char file[64];
+    path(file, sizeof file, kReliefName);
+    return s_relief->open(file) ? s_relief : nullptr;
+}
+
+bool cardReliefFailed() {
+    return s_relief && s_relief->failed();
+}
+
 void cardAircraftLook(pr::AircraftInfo& info) {
     if (!s_aircraftStale) return;
     if (!board::sdUse()) return;  // no card: what was read stays, until one comes
@@ -213,7 +236,7 @@ bool cardSwapIn(const char* part, const char* file) {
     // go; and the card is held, so that it cannot be unmounted halfway.
     std::lock_guard<std::mutex> lock(state().mutex);
     if (!board::sdUse()) return false;
-    if (s_map) s_map->close();
+    closeFiles();
     unlink(file);
     const bool ok = rename(part, file) == 0;
     board::sdDone();
@@ -244,6 +267,12 @@ void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory) {
     sizeBytes = s_map ? s_map->size() : 0;
     reads = s_map ? s_map->fileReads() : 0;
     inMemory = s_map ? s_map->bytesInMemory() : 0;
+}
+
+void cardReliefStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory) {
+    sizeBytes = s_relief ? s_relief->size() : 0;
+    reads = s_relief ? s_relief->fileReads() : 0;
+    inMemory = s_relief ? s_relief->bytesInMemory() : 0;
 }
 
 namespace {
@@ -748,7 +777,7 @@ static bool removeFile(const char* name) {
     // The map in use may be this very file: as in cardSwapIn.
     std::lock_guard<std::mutex> lock(state().mutex);
     if (!board::sdUse()) return false;
-    if (s_map) s_map->close();
+    closeFiles();
     const bool ok = unlink(file) == 0;
     board::sdDone();
     s_aircraftStale = true;  // the file that went may be the tables

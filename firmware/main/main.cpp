@@ -118,6 +118,15 @@ void chooseMap(State& st) {
         }
     }
     cardAircraftLook(st.aircraft);  // and the tables that name the aircraft, when the card has them
+    // ... and the relief, whichever map there is to shade.
+    pr::MapSource* relief = cardReliefOpen();
+    if (relief && st.relief.open(relief)) {
+        ESP_LOGI(TAG, "relief from the card");
+    } else {
+        if (relief) ESP_LOGW(TAG, "%s/relief.prrel on the card is not a relief this firmware reads", kCardFolder);
+        st.relief.close();
+    }
+    st.basemap.setRelief(&st.relief);
     if (st.ui) st.ui->invalidate();
 }
 
@@ -239,6 +248,12 @@ void uiTask(void*) {
             std::lock_guard<std::mutex> lock(st.mutex);
             st.mapOnCard = false;
             if (!s_flashMap || !st.basemap.open(s_flashMap)) ESP_LOGW(TAG, "no basemap in flash either");
+            st.ui->invalidate();
+        }
+        if (st.relief.ok() && cardReliefFailed()) {
+            ESP_LOGW(TAG, "the relief on the card cannot be read any more: the land goes plain");
+            std::lock_guard<std::mutex> lock(st.mutex);
+            st.relief.close();
             st.ui->invalidate();
         }
     }

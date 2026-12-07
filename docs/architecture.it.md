@@ -65,6 +65,7 @@ tutto ciò che decide *cosa si vede*:
 | `canvas`, `font`, `sprites`, `theme` | disegno su un'immagine RGB565 in memoria, testo, sagome degli aerei, colori |
 | `geo` | proiezione, distanze, spostamento lungo una rotta |
 | `basemap` | lettura e disegno della mappa ([formato](../tools/basemap/FORMAT.it.md)) |
+| `relief`, `inflate` | la forma della terra con cui la mappa si ombreggia: per una vista, le poche tessere del rilievo che copre, espanse e portate sui pixel ([formato](../tools/relief/FORMAT.it.md)). L'espansione è fatta qui e non dal chip, così il PC legge lo stesso file con lo stesso codice |
 | `traffic` | tabella degli aerei, del percorso che ognuno ha fatto da quando è stato visto, e delle tratte già chieste |
 | `adsb_json` | lettura della risposta dei servizi scorrendo il testo, senza costruirne una copia in memoria |
 | `gzip` | la risposta arriva compressa, un quarto del testo: qui si trovano i byte compressi e la somma di controllo, e la ROM del chip li espande |
@@ -90,7 +91,7 @@ secondo.
 | sorgenti | `sources.cpp` | scarica gli aerei e le tratte via Wi-Fi, decide quando chiedere al telefono |
 | Bluetooth | `ble.cpp` | abbinamento, ricezione dei messaggi; un'attività separata spedisce le risposte |
 | console | `console.cpp` | comandi di servizio sulla porta USB (`tools/dev/radarctl.py`) |
-| scheda SD | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi o dal telefono (un'attività li scrive sulla scheda), i file dell'elenco del progetto (`data/files.txt`, letto da `pr/data_list.h`: la mappa dettagliata e le tabelle degli aerei, che `pr/aircraft_info.h` legge dalla memoria) scaricati dalle sue release in un'attività sua, firmware nuovo da installare. Montare, smontare e formattare tocca all'attività dell'interfaccia, perché il display usa gli stessi fili; appena montata una scheda, toglie quello che i trasferimenti interrotti hanno lasciato a metà |
+| scheda SD | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | mappa dettagliata, registro degli avvisi, file ricevuti via Wi-Fi o dal telefono (un'attività li scrive sulla scheda), i file dell'elenco del progetto (`data/files.txt`, letto da `pr/data_list.h`: la mappa dettagliata, le tabelle degli aerei, che `pr/aircraft_info.h` legge dalla memoria, e il rilievo, letto poche tessere alla volta come la mappa) scaricati dalle sue release in un'attività sua, firmware nuovo da installare. Montare, smontare e formattare tocca all'attività dell'interfaccia, perché il display usa gli stessi fili; appena montata una scheda, toglie quello che i trasferimenti interrotti hanno lasciato a metà |
 | energia | `power.cpp` | lascia dormire il chip quando nessun computer ascolta sulla USB, misura quanto dorme |
 | suono | `sound.cpp` | i pochi suoni del dispositivo, calcolati mentre suonano |
 

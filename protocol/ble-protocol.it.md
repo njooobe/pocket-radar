@@ -246,6 +246,7 @@ nella memoria del dispositivo.
 | 20 | u16 | il dispositivo si spegne da solo dopo n secondi senza tasti (il menu offre 300, 600, 900, 1200, 1800), 0 = mai. |
 | 21 | u8 | di chi la mappa disegna il percorso: 0 = dell'aereo selezionato (come parte il dispositivo), 1 = quello e una scia corta per ogni altro aereo, 2 = quello e, per gli altri, punti dietro e una linea davanti (stile radar). Un valore sconosciuto vale 0 |
 | 22 | u8 | le piste sulla mappa: 0 = nessuna, 1 = disegnate, 2 = disegnate, con una linea a puntini lunga 5 NM da ogni testata di quelle lunghe (come parte il dispositivo). Un valore sconosciuto vale 2 |
+| 23 | u8 | la forma della terra sulla mappa, per un dispositivo che ha il rilievo sulla scheda SD: 0 = non disegnata, 1 = ombreggiata, come illuminata da nord-ovest (come parte il dispositivo), 2 = ombreggiata, e con le zone alte più chiare. Un valore sconosciuto vale 1. Un dispositivo senza il rilievo conserva il valore e disegna la terra uniforme |
 
 L'ordine conta: per sostituire i luoghi si invia 8, poi un 9 per ogni luogo,
 poi 7. Si possono salvare al massimo 6 luoghi e 5 reti.

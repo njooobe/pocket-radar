@@ -192,7 +192,9 @@ private:
     };
     // What the map shows: one thing at a time in a strip under the map itself,
     // so that a change is seen as it is made.
-    enum class LookItem : uint8_t { Filter, Trails, Runways, Count };
+    // The last one is there only with a relief to show.
+    enum class LookItem : uint8_t { Filter, Trails, Runways, Relief, Count };
+    uint8_t lookCount() const;
     void lookAction();
     uint8_t lookIndex_ = 0;
     static constexpr int kMenuMax = int(MenuItem::PowerOff) + 1;  // each item at most once
@@ -259,6 +261,7 @@ private:
     LatLon bgCenter_;
     int bgZoom_ = -1;
     Runways bgRunways_ = Runways::Off;
+    uint8_t bgRelief_ = 0;  // how the land of the background is shaded: 0 not, else a ReliefStyle
     Language bgLanguage_ = Language::English;  // of the place names in the background
     std::unique_ptr<PlaneSprites> sprites_;       // normal size
     std::unique_ptr<PlaneSprites> spritesSmall_;  // for crowded views

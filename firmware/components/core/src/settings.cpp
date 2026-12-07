@@ -105,6 +105,7 @@ void Settings::sanitize() {
     if (uint8_t(filter) >= uint8_t(Filter::Count)) filter = Filter::All;
     if (uint8_t(trails) >= uint8_t(Trails::Count)) trails = Trails::Selected;
     if (uint8_t(runways) >= uint8_t(Runways::Count)) runways = Runways::Approach;
+    if (uint8_t(relief) >= uint8_t(ReliefStyle::Count)) relief = ReliefStyle::Shaded;
     if (uint8_t(units) >= uint8_t(Units::Count)) units = Units::Aviation;
     if (uint8_t(language) >= uint8_t(Language::Count)) language = Language::English;
     timezone[sizeof timezone - 1] = 0;
@@ -155,6 +156,7 @@ size_t encodeSettings(const Settings& s, uint8_t* out, size_t cap) {
     if (!tlv16(tlv::kOffAfter, s.offAfterSec)) return 0;
     if (!tlv8(tlv::kTrails, uint8_t(s.trails))) return 0;
     if (!tlv8(tlv::kRunways, uint8_t(s.runways))) return 0;
+    if (!tlv8(tlv::kRelief, uint8_t(s.relief))) return 0;
     if (!tlv8(tlv::kLanguage, uint8_t(s.language))) return 0;
     if (!tlv8(tlv::kUnits, uint8_t(s.units))) return 0;
     if (!tlv8(tlv::kFilter, uint8_t(s.filter))) return 0;
@@ -209,6 +211,7 @@ bool applySettings(Settings& s, const uint8_t* data, size_t len, WifiSink* wifi)
             case tlv::kOffAfter: if (l >= 2) s.offAfterSec = get16(v); break;
             case tlv::kTrails: if (l >= 1) s.trails = Trails(v[0]); break;
             case tlv::kRunways: if (l >= 1) s.runways = Runways(v[0]); break;
+            case tlv::kRelief: if (l >= 1) s.relief = ReliefStyle(v[0]); break;
             case tlv::kLanguage: if (l >= 1) s.language = Language(v[0]); break;
             case tlv::kAlerts:
                 if (l >= 1) {

@@ -11,6 +11,7 @@ funziona uguale. Con una scheda **FAT32** inserita (collegamenti in
 |---|---|
 | `basemap.prmap` | una mappa al posto di quella interna (stesso formato, può essere più grande e più dettagliata) |
 | `aircraft.prair` | i nomi dei tipi di aereo e delle compagnie: con questo file tra le pagine di un volo c'è quella sull'aereo |
+| `relief.prrel` | la forma della terra: con questo file la mappa ombreggia monti e valli |
 | `firmware.bin` | un firmware nuovo da installare: nel menu compare la voce *Aggiorna* |
 | `log.txt` | gli avvisi del firmware con data e ora: resta anche dopo lo spegnimento. Oltre 256 KB diventa `log.old` |
 
@@ -33,7 +34,8 @@ scheda, quanto spazio resta e quali file ci sono, e permette di:
   dell'app segnano a che punto è, e così la schermata Scheda SD del
   dispositivo; intanto il dispositivo continua a mostrare gli aerei. I nomi di aerei e
   compagnie arrivano allo stesso modo, con lo stesso pulsante: un quarto di
-  megabyte;
+  megabyte. Così anche il rilievo, che è quello grosso: 105 MB, circa sette
+  minuti per un dispositivo con il Wi-Fi e circa trentacinque via Bluetooth;
 - **copiare il firmware** che l'app porta con sé, in mezzo minuto;
 - **installare** il firmware che aspetta sulla scheda (il dispositivo si
   riavvia, con le stesse impostazioni);
@@ -177,6 +179,38 @@ I dati sono le tabelle dei tipi e degli operatori della
 resa disponibile con la
 [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/). Il
 formato è in [tools/aircraft/FORMAT.it.md](../tools/aircraft/FORMAT.it.md).
+
+## Il rilievo
+
+Con `relief.prrel` sulla scheda la terra della mappa non è più di un colore
+solo: monti e valli si vedono come illuminati da nord-ovest, sulla mappa
+interna come su quella dettagliata. *Mappa* nel menu ha allora una cosa in più
+da scegliere, *Rilievo*: *Ombre* (come parte il dispositivo), *Tinte*
+(ombreggiato, e con le zone alte più chiare) o *No*; l'app ha la stessa scelta
+tra quelle della mappa. Senza il file la scelta non c'è, e la terra è
+disegnata uniforme.
+
+Il file contiene il mondo intero quattro volte, per le viste da 600 a 75 km
+di larghezza; le sue celle più fini sono di 30 secondi d'arco, poco meno di
+un chilometro. Nelle viste più vicine di 75 km le stesse celle vengono
+ingrandite: la forma di una valle c'è ancora, la singola collina no.
+
+Il file (105 MB) arriva come la mappa: *Scarica dati* sul dispositivo, circa
+sette minuti con il Wi-Fi; *Scarica sulla scheda* nell'app; oppure a mano
+dalle [release](https://github.com/njooobe/pocket-radar/releases) del
+progetto. Il dispositivo ne legge pochi kilobyte per ogni vista. Per
+costruirlo e pubblicarlo:
+
+```sh
+uv run tools/relief/build_relief.py             # produce out/relief.prrel (la prima volta scarica 1,6 GB)
+tools/dev/data_list.py --tag relief-2026-12-07 --file relief.prrel   # la sua riga dell'elenco, dopo la release
+```
+
+Le quote sono quelle di
+[ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), il
+modello globale del rilievo dei National Centers for Environmental Information
+della NOAA (pubblico dominio; doi:10.25921/fd45-gt74). Il formato è in
+[tools/relief/FORMAT.it.md](../tools/relief/FORMAT.it.md).
 
 ## Mandare un file alla scheda dal computer
 

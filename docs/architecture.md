@@ -65,6 +65,7 @@ computer. It holds everything that decides *what you see*:
 | `canvas`, `font`, `sprites`, `theme` | drawing on an RGB565 picture in memory, text, aircraft shapes, colors |
 | `geo` | projection, distances, moving along a track |
 | `basemap` | reading and drawing the map ([format](../tools/basemap/FORMAT.md)) |
+| `relief`, `inflate` | the shape of the land for the map to shade: for a view, the few tiles of the relief it covers, inflated and brought to the pixels ([format](../tools/relief/FORMAT.md)). The inflater is here and not the chip's, so that the computer reads the same file with the same code |
 | `traffic` | the table of aircraft, the path each has flown since it was first seen, and the routes already asked for |
 | `adsb_json` | reads the services' answer by walking through the text, without building a copy of it in memory |
 | `gzip` | the answer comes compressed, a quarter of the text: this finds the compressed bytes and the checksum, and the chip's ROM inflates them |
@@ -90,7 +91,7 @@ second.
 | sources | `sources.cpp` | downloads aircraft and routes over Wi-Fi, decides when to ask the phone |
 | Bluetooth | `ble.cpp` | pairing, receiving messages; a separate task sends the answers |
 | console | `console.cpp` | service commands on the USB port (`tools/dev/radarctl.py`) |
-| SD card | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | the detailed map, the log of warnings, files received over Wi-Fi or from the phone (a task writes them to the card), the files of the project's list (`data/files.txt`, read by `pr/data_list.h`: the detailed map and the aircraft tables, which `pr/aircraft_info.h` reads from memory) downloaded from its releases in a task of its own, a new firmware to install. Mounting, ejecting and formatting belong to the interface task, because the display uses the same wires; right after mounting a card it removes what transfers cut short left half written |
+| SD card | `card.cpp`, `card_files.cpp`, `journal.cpp`, `update.cpp` | the detailed map, the log of warnings, files received over Wi-Fi or from the phone (a task writes them to the card), the files of the project's list (`data/files.txt`, read by `pr/data_list.h`: the detailed map, the aircraft tables, which `pr/aircraft_info.h` reads from memory, and the relief, read a few tiles at a time like the map) downloaded from its releases in a task of its own, a new firmware to install. Mounting, ejecting and formatting belong to the interface task, because the display uses the same wires; right after mounting a card it removes what transfers cut short left half written |
 | power | `power.cpp` | lets the chip sleep when no computer listens on USB, measures how much it sleeps |
 | sound | `sound.cpp` | the device's few sounds, computed while they play |
 

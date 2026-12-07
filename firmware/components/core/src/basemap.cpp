@@ -1,5 +1,7 @@
 #include "pr/basemap.h"
 
+#include "pr/relief.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -219,7 +221,49 @@ void Basemap::render(Canvas& canvas, const View& view, const MapStyle& style) {
             renderTile(canvas, lod, wrapped, ty, x0, y0, x1, y1, style);
         }
     }
+    if (style.shadeLand && hasRelief()) shadeLand(canvas, view, style);
     drawRunways(canvas, style);
+}
+
+bool Basemap::hasRelief() const {
+    return relief_ && relief_->ok();
+}
+
+// The land, and the built-up land, take the light of the relief: once the
+// tiles are drawn, every pixel still of their plain colour becomes that colour
+// as the ground there is lit and, when asked, as high as it is. What is drawn
+// over the land (roads, borders, an airport's ground) stays as it is.
+void Basemap::shadeLand(Canvas& canvas, const View& view, const MapStyle& style) {
+    const int x0 = canvas.clipX0(), y0 = canvas.clipY0();
+    const int w = canvas.clipX1() - x0, h = canvas.clipY1() - y0;
+    if (w <= 0 || h <= 0) return;
+    shade_.resize(size_t(w) * size_t(h));
+    if (!relief_->sample(view, x0, y0, w, h, shade_.data())) return;
+    // The colour for each of the 16 heights and 16 shades (8: flat ground).
+    Color land[256], urban[256];
+    for (int high = 0; high < 16; ++high) {
+        for (int s = 0; s < 16; ++s) {
+            // In 256ths. Shadows darken more than light brightens: on a dark map light has little room.
+            const int lit = s < 8 ? 256 - (8 - s) * 17 : 256 + (s - 8) * 20;
+            auto shaded = [&](Color base) {
+                if (style.tintLand) base = mix(base, style.landHigh, uint8_t(high * 11));
+                const int r = std::min(255, ((base >> 11) * 255 / 31) * lit / 256);
+                const int g = std::min(255, (((base >> 5) & 63) * 255 / 63) * lit / 256);
+                const int b = std::min(255, ((base & 31) * 255 / 31) * lit / 256);
+                return rgb(uint8_t(r), uint8_t(g), uint8_t(b));
+            };
+            land[high * 16 + s] = shaded(style.land);
+            urban[high * 16 + s] = shaded(style.urban);
+        }
+    }
+    const uint8_t* at = shade_.data();
+    for (int y = 0; y < h; ++y) {
+        Color* px = canvas.data() + (y0 + y) * canvas.width() + x0;
+        for (int x = 0; x < w; ++x, ++px, ++at) {
+            if (*px == style.land) *px = land[*at];
+            else if (*px == style.urban) *px = urban[*at];
+        }
+    }
 }
 
 void Basemap::drawRunways(Canvas& canvas, const MapStyle& style) {

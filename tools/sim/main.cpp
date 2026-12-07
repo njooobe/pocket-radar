@@ -7,14 +7,17 @@
 //   --map FILE       basemap produced by tools/basemap (optional)
 //   --card           read the map the way the device reads it from the SD card
 //                    (through a file and a cache) and print what each view cost
+//   --relief FILE    relief produced by tools/relief (optional): the land is
+//                    shaded with it, as on a device whose SD card has it
+//   --relief-style N how: 0 not at all, 1 shaded (default), 2 tinted too
 //   --aircraft FILE  aircraft tables produced by tools/aircraft (optional): with
-//                    them the flight's page leads to the aircraft's
+//                    them a flight's pages include the aircraft's
 //   --traffic FILE   JSON answer from adsb.lol / adsb.fi (optional)
 //   --lat N --lon N  centre of the view (default: first place in the settings)
 //   --zoom N         0 (widest) .. 7
 //   --keys L,R,O,H,B keys pressed before the shot (H = long press of OK, B = both side keys)
 //   --scene ID       one of the contact sheet's scenes (zoom, keys and state):
-//                    zoom0..zoom7, airport, select, detail, aircraft, menu, info, card, pairing,
+//                    zoom0..zoom7, airport, relief, select, detail, route, aircraft, menu, info, card, pairing,
 //                    nolink, emergency... (an unknown ID lists them all)
 //   --link wifi|phone|none
 //   --lang en|it     language of the interface (default en)
@@ -41,6 +44,7 @@
 #include "png.h"
 #include "pr/adsb_json.h"
 #include "pr/basemap.h"
+#include "pr/relief.h"
 #include "pr/ui.h"
 
 using namespace pr;
@@ -98,7 +102,7 @@ void blit(std::vector<uint8_t>& rgb, int imgW, const Frame& f, int ox, int oy, i
 }
 
 struct Options {
-    std::string map, aircraft, traffic, out, sheet, keys, scene, link = "wifi";
+    std::string map, relief, aircraft, traffic, out, sheet, keys, scene, link = "wifi";
     Language language = Language::English;
     double lat = 0, lon = 0;
     bool hasCenter = false;
@@ -107,6 +111,7 @@ struct Options {
     float history = 600;
     int trails = -1;
     int runways = -1;
+    int reliefStyle = -1;
     bool verbose = false;
     bool card = false;
 };
@@ -153,6 +158,8 @@ struct World {
     std::unique_ptr<MemoryMapSource> mapSource;
     std::unique_ptr<FileMapSource> mapFile;
     Basemap map;
+    FileMapSource reliefFile{256 * 1024, 0};  // read as the device reads it: a tile at a time
+    Relief relief;
     std::vector<uint8_t> aircraftBytes;
     AircraftInfo aircraftInfo;
     SimHost host;
@@ -169,6 +176,7 @@ struct World {
         settings.language = o.language;
         if (o.trails >= 0) settings.trails = Trails(o.trails);
         if (o.runways >= 0) settings.runways = Runways(o.runways);
+        if (o.reliefStyle >= 0) settings.relief = ReliefStyle(o.reliefStyle);
         settings.sanitize();
         if (!o.map.empty() && o.card) {
             mapFile.reset(new FileMapSource());
@@ -182,6 +190,10 @@ struct World {
             mapBytes = readFile(o.map);
             mapSource.reset(new MemoryMapSource(mapBytes.data(), uint32_t(mapBytes.size())));
             if (!map.open(mapSource.get())) std::fprintf(stderr, "warning: %s is not a valid basemap\n", o.map.c_str());
+        }
+        if (!o.relief.empty()) {
+            if (reliefFile.open(o.relief.c_str()) && relief.open(&reliefFile)) map.setRelief(&relief);
+            else std::fprintf(stderr, "warning: %s is not a valid relief\n", o.relief.c_str());
         }
         if (!o.aircraft.empty()) {
             aircraftBytes = readFile(o.aircraft);
@@ -262,15 +274,17 @@ struct Scene {
     const char* keys;
     int zoom;
     const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency",
-                       // "incoming", "new", "uptodate", "download", "noanswer", "tails", "radar", "airport"
+                       // "incoming", "new", "uptodate", "download", "noanswer", "tails", "radar", "airport",
+                       // "mountains"
 };
 const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
     {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
     {"zoom6", "", 6, ""},         {"zoom7", "", 7, ""},      {"airport", "", 7, "airport"},
+    {"relief", "", 3, "mountains"},
     {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
     {"detail-noroute", "ORO", 2, ""}, {"route", "OOR", 2, "route"}, {"aircraft", "OORR", 2, "route"}, {"menu", "H", 2, ""},  {"look", "HRRO", 4, ""},
-    {"look-runways", "HRROL", 4, ""},
+    {"look-runways", "HRRORR", 4, ""},
     {"menu-down", "HRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
     {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
     {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
@@ -317,6 +331,7 @@ Frame sceneFrame(const Options& o, const Scene& scene) {
         w.settings.places[0].pos = {41.8030, 12.2520};  // Rome Fiumicino, between its runways
         w.settings.alertOverhead = false;               // the sample's flight is right there: its note would cover them
     }
+    if (mode == "mountains") w.settings.places[0].pos = {42.42, 13.52};  // the Gran Sasso, east of Rome: with --relief, its slopes
     if (mode == "update") w.status.updatePercent = 40;
     if (mode == "incoming") w.status.cardIncomingPct = 45;
     // What the project's list of files says of the card's, with Wi-Fi.
@@ -397,6 +412,8 @@ int main(int argc, char** argv) {
         else if (a == "--history") o.history = float(std::atof(next()));
         else if (a == "--trails") o.trails = std::atoi(next());
         else if (a == "--runways") o.runways = std::atoi(next());
+        else if (a == "--relief") o.relief = next();
+        else if (a == "--relief-style") o.reliefStyle = std::atoi(next());
         else if (a == "--verbose") o.verbose = true;
         else if (a == "--card") o.card = true;
         else if (a == "--lang") {

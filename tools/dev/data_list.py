@@ -24,8 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 LIST = ROOT / "data" / "files.txt"
 RELEASES = "https://github.com/njooobe/pocket-radar/releases/download"
 # name on the card, the file built here.
-FILES = [("basemap.prmap", ROOT / "out" / "basemap-card.prmap"), ("aircraft.prair", ROOT / "out" / "aircraft.prair")]
-MAGIC = {"basemap.prmap": b"PRBM", "aircraft.prair": b"PRAC"}  # each is followed by the format's version
+FILES = [("basemap.prmap", ROOT / "out" / "basemap-card.prmap"), ("aircraft.prair", ROOT / "out" / "aircraft.prair"),
+         ("relief.prrel", ROOT / "out" / "relief.prrel")]
+MAGIC = {"basemap.prmap": b"PRBM", "aircraft.prair": b"PRAC", "relief.prrel": b"PRRL"}  # each is followed by the format's version
 HEADER = """pocket-radar-data 1
 # The files the device keeps on its SD card, for the device and the app to
 # download: see docs/sd-card.md. Written by tools/dev/data_list.py.
@@ -69,8 +70,9 @@ def main() -> int:
         for name, path in FILES:
             mine = [e for e in entries if e[0] == name]
             if not mine:
-                raise SystemExit(f"the list has no {name}")
-            if path.exists():
+                # A file enters the list last, after the code that reads it and the release that holds it.
+                print(f"note: the list has no {name} (its release is still to come?)")
+            elif path.exists():
                 fmt, size, crc = describe(name, path)
                 if not any(e[1:4] == (fmt, size, crc) for e in mine):
                     print(f"note: {path.relative_to(ROOT)} is not the {name} of the list (a newer build?)")

@@ -18,15 +18,19 @@
 #include "pr/format.h"
 #include "pr/geo.h"
 #include "pr/gzip.h"
+#include "pr/inflate.h"
 #include "pr/keys.h"
 #include "pr/phone_link.h"
 #include "pr/protocol.h"
 #include "pr/providers.h"
+#include "pr/relief.h"
 #include "pr/settings.h"
 #include "pr/strings.h"
 #include "pr/theme.h"
 #include "pr/traffic.h"
 #include "pr/ui.h"
+
+#include "inflate_vectors.h"
 
 using namespace pr;
 
@@ -370,6 +374,7 @@ static void testSettings() {
     s.dimAfterSec = 300;
     s.offAfterSec = 1800;
     s.trails = Trails::Radar;
+    s.relief = ReliefStyle::Tinted;
     s.refreshSec = 12;
     s.language = Language::Italian;
     std::strcpy(s.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
@@ -384,10 +389,16 @@ static void testSettings() {
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
     CHECK(t.screenTimeoutSec == 1200 && t.refreshSec == 12 && t.dimAfterSec == 300 && t.offAfterSec == 1800);
     CHECK(t.trails == Trails::Radar);
+    CHECK(t.relief == ReliefStyle::Tinted);
     {
         Settings odd = t;
         const uint8_t unknown[] = {tlv::kTrails, 1, 9};  // a style from a newer app: the usual one
         CHECK(applySettings(odd, unknown, sizeof unknown) && odd.trails == Trails::Selected);
+        const uint8_t relief[] = {tlv::kRelief, 1, 3};
+        CHECK(applySettings(odd, relief, sizeof relief) && odd.relief == ReliefStyle::Shaded);
+        Settings fresh;
+        fresh.setDefaults();
+        CHECK(fresh.relief == ReliefStyle::Shaded);  // as the device starts: it shows once the card has the relief
     }
     t.offAfterSec = 0;
     {
@@ -4505,6 +4516,525 @@ static void testTextFits() {
     setLanguage(Language::English);
 }
 
+// --------------------------------------------------------------- relief ------
+
+// What the streams of inflate_vectors.h inflate to, by the rules of the script that made them.
+static std::vector<uint8_t> vectorText(size_t from, size_t to) {
+    static const char kPhrase[] = "the shape of the land, ";
+    std::vector<uint8_t> out;
+    for (size_t i = from; i < to; ++i) out.push_back(uint8_t(kPhrase[i % (sizeof kPhrase - 1)] ^ ((i / 97) & 3)));
+    return out;
+}
+static std::vector<uint8_t> vectorSkewed() {
+    std::vector<uint8_t> out;
+    for (int k = 0; k < 12; ++k) out.insert(out.end(), size_t(2048 >> k), uint8_t(k));
+    uint32_t r = 2022;
+    for (size_t i = out.size() - 1; i > 0; --i) {
+        r = r * 1103515245u + 12345u;
+        std::swap(out[i], out[(r >> 8) % (i + 1)]);
+    }
+    return out;
+}
+
+static void testInflate() {
+    struct Stream {
+        const char* name;
+        const uint8_t* data;
+        size_t len;
+        std::vector<uint8_t> plain;
+    };
+    std::vector<uint8_t> mixed = vectorText(0, 500);
+    const std::vector<uint8_t> skewed = vectorSkewed();
+    CHECK(skewed.size() == 4095);
+    mixed.insert(mixed.end(), skewed.begin(), skewed.begin() + 1500);
+    const std::vector<uint8_t> rest = vectorText(500, 900);
+    mixed.insert(mixed.end(), rest.begin(), rest.end());
+    std::vector<uint8_t> runs;
+    for (int k = 0; k < 8; ++k) runs.insert(runs.end(), size_t(20000 + 1111 * k), uint8_t(65 + k % 7));
+    const Stream streams[] = {
+        {"stored", kDeflatedStored, sizeof kDeflatedStored, vectorText(0, 300)},
+        {"fixed", kDeflatedFixed, sizeof kDeflatedFixed, vectorText(0, 600)},
+        {"dynamic", kDeflatedDynamic, sizeof kDeflatedDynamic, skewed},
+        {"mixed", kDeflatedMixed, sizeof kDeflatedMixed, mixed},
+        {"runs", kDeflatedRuns, sizeof kDeflatedRuns, runs},
+        {"empty", kDeflatedEmpty, sizeof kDeflatedEmpty, {}},
+    };
+    Inflater inflater;
+    constexpr uint8_t kGuard = 0xA5;
+    constexpr size_t kGuards = 16;
+    uint32_t r = 7;
+    auto next = [&] { return r = r * 1103515245u + 12345u, r >> 8; };
+    for (const Stream& st : streams) {
+        const size_t size = st.plain.size();
+        std::vector<uint8_t> out(size + kGuards, kGuard);
+        auto guarded = [&](size_t cap) {  // nothing was written past the room given
+            for (size_t i = cap; i < out.size(); ++i) {
+                if (out[i] != kGuard) return false;
+            }
+            return true;
+        };
+        // Whole: what zlib deflated, and nothing past it.
+        const long got = inflater.run(st.data, st.len, out.data(), size);
+        if (got != long(size) || !std::equal(st.plain.begin(), st.plain.end(), out.begin())) {
+            std::printf("  inflate: the %s stream gave %ld bytes of %zu\n", st.name, got, size);
+        }
+        CHECK(got == long(size) && std::equal(st.plain.begin(), st.plain.end(), out.begin()));
+        CHECK(guarded(size));
+        // More room than needed changes nothing; less is an error, and the room is respected.
+        CHECK(inflater.run(st.data, st.len, out.data(), size + 8) == long(size));
+        if (size > 0) {
+            std::fill(out.begin(), out.end(), kGuard);
+            CHECK(inflater.run(st.data, st.len, out.data(), size - 1) == -1 && guarded(size - 1));
+            std::fill(out.begin(), out.end(), kGuard);
+            CHECK(inflater.run(st.data, st.len, out.data(), 0) == -1 && guarded(0));
+        }
+        // Cut short anywhere: an error, never a result.
+        bool cutRefused = true;
+        for (size_t len = 0; len < st.len; ++len) {
+            if (inflater.run(st.data, len, out.data(), size) != -1) cutRefused = false;
+        }
+        CHECK(cutRefused);
+        CHECK(guarded(size));
+        // Damaged: whatever comes out, it stays within the room and the stream.
+        std::vector<uint8_t> bad(st.data, st.data + st.len);
+        bool stayedIn = true;
+        const int rounds = size > 20000 ? 300 : 3000;  // (the long one costs more a round)
+        for (int round = 0; round < rounds; ++round) {
+            const size_t at = next() % bad.size();
+            const uint8_t was = bad[at];
+            bad[at] = uint8_t(was ^ (1u << (next() % 8)));
+            if (round % 3 == 0) bad[next() % bad.size()] = uint8_t(next());
+            const long n = inflater.run(bad.data(), bad.size(), out.data(), size);
+            if (n > long(size) || n < -1 || !guarded(size)) stayedIn = false;
+            bad.assign(st.data, st.data + st.len);
+        }
+        CHECK(stayedIn);
+        // The object keeps nothing from one stream to the next: the first again.
+        CHECK(inflater.run(st.data, st.len, out.data(), size) == long(size));
+    }
+    // Noise is not a stream; nor is nothing.
+    std::vector<uint8_t> noise(600), out(4096 + 16, 0xA5);
+    bool stayedIn = true;
+    for (int round = 0; round < 2000; ++round) {
+        for (uint8_t& b : noise) b = uint8_t(next());
+        const long n = inflater.run(noise.data(), 1 + next() % noise.size(), out.data(), 4096);
+        if (n > 4096 || n < -1) stayedIn = false;
+        for (size_t i = 4096; i < out.size(); ++i) {
+            if (out[i] != 0xA5) stayedIn = false;
+        }
+    }
+    CHECK(stayedIn);
+    CHECK(inflater.run(noise.data(), 0, out.data(), 4096) == -1);
+    const uint8_t reserved[] = {0x07, 0x00};  // a block of the kind the format keeps for later
+    CHECK(inflater.run(reserved, sizeof reserved, out.data(), 4096) == -1);
+    const uint8_t wrongLength[] = {0x01, 0x02, 0x00, 0xFC, 0xFF, 'a', 'b'};  // a stored block whose two lengths disagree
+    CHECK(inflater.run(wrongLength, sizeof wrongLength, out.data(), 4096) == -1);
+}
+
+// A relief of the world for the tests, in tiles of ten cells: three plateaus
+// on the equator, five degrees wide and ten high, and one across the 180th
+// meridian. Everything else is flat and low, and its tiles are left out.
+constexpr uint8_t kReliefA = 0x35;     // 60-65 E: height 3, lit (+5)
+constexpr uint8_t kReliefB = 0xCA;     // 65-70 E: height 12, in shadow (-6)
+constexpr uint8_t kReliefSea = 0x77;   // 40-45 E: where the tests' map has water
+constexpr uint8_t kReliefDate = 0x5F;  // 175 E-175 W: height 5, in shadow (-1)
+static uint8_t reliefCell(double lat, double lon) {
+    if (lat < -5 || lat > 5) return 0;
+    if (lon >= 60 && lon < 65) return kReliefA;
+    if (lon >= 65 && lon < 70) return kReliefB;
+    if (lon >= 40 && lon < 45) return kReliefSea;
+    if (lon >= 175 || lon < -175) return kReliefDate;
+    return 0;
+}
+static std::vector<uint8_t> reliefFile(const std::vector<int>& perDegs, int cells = 10) {
+    std::vector<uint8_t> f(12 + 16 * perDegs.size(), 0);
+    std::memcpy(&f[0], "PRRL", 4);
+    put16(&f[4], kReliefFormatVersion);
+    put16(&f[6], uint16_t(perDegs.size()));
+    put16(&f[8], uint16_t(cells));
+    for (size_t level = 0; level < perDegs.size(); ++level) {
+        const int perDeg = perDegs[level];
+        const uint32_t cols = uint32_t(360 * perDeg / cells), rows = uint32_t(180 * perDeg / cells);
+        const size_t index = f.size();
+        put16(&f[12 + 16 * level], uint16_t(perDeg));
+        put32(&f[12 + 16 * level + 4], cols);
+        put32(&f[12 + 16 * level + 8], rows);
+        put32(&f[12 + 16 * level + 12], uint32_t(index));
+        f.resize(index + size_t(cols) * rows * 6, 0);
+        for (uint32_t ty = 0; ty < rows; ++ty) {
+            for (uint32_t tx = 0; tx < cols; ++tx) {
+                std::vector<uint8_t> tile;
+                bool any = false;
+                for (int r = 0; r < cells; ++r) {
+                    for (int c = 0; c < cells; ++c) {
+                        const double lat = 90.0 - (ty * cells + r + 0.5) / perDeg, lon = -180.0 + (tx * cells + c + 0.5) / perDeg;
+                        tile.push_back(reliefCell(lat, lon));
+                        any = any || tile.back() != 0;
+                    }
+                }
+                if (!any) continue;
+                // As one stored block: its length, the same with every bit turned, the cells.
+                const size_t entry = index + (size_t(ty) * cols + tx) * 6;
+                put32(&f[entry], uint32_t(f.size()));
+                put16(&f[entry + 4], uint16_t(tile.size() + 5));
+                f.push_back(1);
+                f.push_back(uint8_t(tile.size()));
+                f.push_back(uint8_t(tile.size() >> 8));
+                f.push_back(uint8_t(~tile.size()));
+                f.push_back(uint8_t(~tile.size() >> 8));
+                f.insert(f.end(), tile.begin(), tile.end());
+            }
+        }
+    }
+    return f;
+}
+// A view with `pxPerDeg` pixels to a degree of latitude, its middle pixel on the middle of a cell.
+static View reliefView(double lat, double lon, double pxPerDeg) {
+    View v;
+    v.center = {lat, lon};
+    v.widthKm = float(v.screenW * kKmPerDeg / pxPerDeg);
+    return v;
+}
+
+static void testRelief() {
+    const std::vector<uint8_t> bytes = reliefFile({1, 2, 4});
+    MemoryMapSource src(bytes.data(), uint32_t(bytes.size()));
+    Relief relief;
+    CHECK(!relief.ok());
+    std::vector<uint8_t> out(kScreenW * kScreenH, 0xEE);
+    CHECK(!relief.sample(reliefView(0, 65, 4), 0, 0, kScreenW, kScreenH, out.data()));  // not open
+    CHECK(!relief.open(nullptr));
+    CHECK(relief.open(&src) && relief.ok());
+
+    // A pixel to a cell of the finest level: each pixel has its cell's height
+    // and shade (0-15, 8 for flat ground), and flat low ground elsewhere.
+    View v = reliefView(0.125, 65.125, 4);
+    auto at = [&](double lat, double lon) {  // the pixel of a place in the view
+        float x, y;
+        v.toScreen({lat, lon}, x, y);
+        return out[size_t(std::lround(y)) * kScreenW + size_t(std::lround(x))];
+    };
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()));
+    CHECK(relief.levelUsed() == 4);
+    CHECK(at(0.125, 62.625) == 0x3D && at(3.125, 61.125) == 0x3D && at(-3.875, 63.875) == 0x3D);
+    CHECK(at(0.125, 67.625) == 0xC2 && at(3.125, 68.875) == 0xC2);
+    CHECK(at(0.125, 75.125) == 0x08 && at(8.125, 62.625) == 0x08 && at(-8.125, 67.625) == 0x08);
+    // Between two cells, between their values: from one plateau to the next.
+    {
+        float x, y;
+        v.toScreen({0.125, 65.0}, x, y);
+        const int row = int(std::lround(y)), col = int(std::lround(x));
+        bool between = true;
+        for (int dx = -3; dx <= 3; ++dx) {
+            const uint8_t here = out[size_t(row) * kScreenW + size_t(col + dx)];
+            const uint8_t before = out[size_t(row) * kScreenW + size_t(col + dx - 1)];
+            if ((here >> 4) < (before >> 4) || (here & 15) > (before & 15)) between = false;  // higher and darker, eastwards
+            if ((here >> 4) < 3 || (here >> 4) > 12 || (here & 15) < 2 || (here & 15) > 13) between = false;
+        }
+        CHECK(between);
+    }
+    // A part of the screen only: the same values, from that corner.
+    {
+        std::vector<uint8_t> part(40 * 30, 0xEE);
+        CHECK(relief.sample(v, 20, 70, 40, 30, part.data()));
+        bool same = true;
+        for (int y = 0; y < 30; ++y) {
+            for (int x = 0; x < 40; ++x) {
+                if (part[size_t(y) * 40 + size_t(x)] != out[size_t(70 + y) * kScreenW + size_t(20 + x)]) same = false;
+            }
+        }
+        CHECK(same);
+        CHECK(!relief.sample(v, 0, 0, 0, 10, part.data()) && !relief.sample(v, 0, 0, 10, -1, part.data()));
+    }
+
+    // Closer than the finest level: the same land, larger, and smooth between its cells.
+    v = reliefView(0.125, 65.125, 16);
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()) && relief.levelUsed() == 4);
+    CHECK(at(0.125, 63.0) == 0x3D && at(0.125, 67.0) == 0xC2);
+    {
+        float x, y;
+        v.toScreen({0.125, 65.0}, x, y);
+        const uint8_t mid = out[size_t(std::lround(y)) * kScreenW + size_t(std::lround(x))];
+        CHECK((mid >> 4) > 3 && (mid >> 4) < 12 && (mid & 15) > 2 && (mid & 15) < 13);
+    }
+    // Wider views take the coarser levels: a cell is never much more than a pixel and a half.
+    v = reliefView(0.25, 65.25, 2);
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()) && relief.levelUsed() == 2);
+    CHECK(at(0.25, 62.75) == 0x3D && at(0.25, 67.75) == 0xC2 && at(0.25, 80.25) == 0x08);
+    v = reliefView(0.5, 65.5, 1);
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()) && relief.levelUsed() == 1);
+    CHECK(at(0.5, 62.5) == 0x3D && at(4, 66.5) == 0xC2 && at(0.5, 42.5) == 0x7F && at(0.5, 100.5) == 0x08);
+    v = reliefView(0.5, 65.5, 1.5);  // the coarsest would do here too
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()) && relief.levelUsed() == 1);
+    v = reliefView(0.5, 65.5, 1.7);
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()) && relief.levelUsed() == 2);
+    v = reliefView(0.5, 65.5, 0.9);  // wider than the coarsest level was made for: that one all the same
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()) && relief.levelUsed() == 1);
+    CHECK(at(0.5, 62.5) == 0x3D && at(0.5, 100.5) == 0x08);
+    v = reliefView(0.5, 65.5, 0.2);  // ... until its cells are too many for a view: nothing, rather than too much
+    CHECK(!relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()));
+
+    // Across the 180th meridian the land goes on.
+    v = reliefView(0.125, 179.875, 4);
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()));
+    CHECK(at(0.125, 177.125) == 0x57 && at(0.125, -177.125) == 0x57 && at(0.125, 179.875) == 0x57);
+    CHECK(at(0.125, 172.125) == 0x08 && at(0.125, -172.125) == 0x08);
+    v = reliefView(0.125, -179.875, 4);
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()));
+    CHECK(at(0.125, 177.125) == 0x57 && at(0.125, -177.125) == 0x57);
+
+    // Far north the meridians crowd together, and a view is the whole way
+    // round the world: a coarser level, whose cells fit the room.
+    v = reliefView(84.9, 10, 4);
+    const uint32_t tilesBefore = relief.tilesRead();
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()) && relief.levelUsed() < 4);
+    CHECK(relief.tilesRead() == tilesBefore);  // nothing but flat ground up there
+    bool flat = true;
+    for (uint8_t b : out) flat = flat && b == 0x08;
+    CHECK(flat);
+    v = reliefView(-84.9, 10, 4);
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()));
+    {
+        // With the fine level alone there is no such way out: nothing, rather than too much.
+        const std::vector<uint8_t> fine = reliefFile({4});
+        MemoryMapSource fineSrc(fine.data(), uint32_t(fine.size()));
+        Relief only;
+        CHECK(only.open(&fineSrc));
+        CHECK(!only.sample(reliefView(84.9, 10, 4), 0, 0, kScreenW, kScreenH, out.data()));
+        CHECK(only.sample(reliefView(0.125, 65.125, 4), 0, 0, kScreenW, kScreenH, out.data()));
+        CHECK(only.sample(reliefView(0.5, 65.5, 3), 0, 0, kScreenW, kScreenH, out.data()) && only.levelUsed() == 4);
+        CHECK(!only.sample(reliefView(0.5, 65.5, 1), 0, 0, kScreenW, kScreenH, out.data()));
+    }
+
+    // Tiles are read when a view needs them, and only those with something in them.
+    v = reliefView(0.125, 65.125, 4);
+    const uint32_t before = relief.tilesRead();
+    CHECK(relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()));
+    CHECK(relief.tilesRead() - before == 16);  // 60-70 E by 5 S-5 N, in tiles of two and a half degrees
+    relief.close();
+    CHECK(!relief.ok() && !relief.sample(v, 0, 0, kScreenW, kScreenH, out.data()));
+
+    // Files that are not a relief this code reads.
+    auto opens = [&](const std::function<void(std::vector<uint8_t>&)>& change) {
+        std::vector<uint8_t> odd = reliefFile({1, 2});
+        change(odd);
+        MemoryMapSource oddSrc(odd.data(), uint32_t(odd.size()));
+        Relief r;
+        return r.open(&oddSrc);
+    };
+    CHECK(opens([](std::vector<uint8_t>&) {}));
+    CHECK(!opens([](std::vector<uint8_t>& f) { f[0] = 'X'; }));
+    CHECK(!opens([](std::vector<uint8_t>& f) { put16(&f[4], kReliefFormatVersion + 1); }));
+    CHECK(!opens([](std::vector<uint8_t>& f) { put16(&f[6], 0); }));
+    CHECK(!opens([](std::vector<uint8_t>& f) { put16(&f[6], 7); }));
+    CHECK(!opens([](std::vector<uint8_t>& f) { put16(&f[8], 4); }));     // tiles too small to be worth an index
+    CHECK(!opens([](std::vector<uint8_t>& f) { put16(&f[8], 200); }));   // or too large to inflate at a time
+    CHECK(!opens([](std::vector<uint8_t>& f) { put16(&f[12], 0); }));
+    CHECK(!opens([](std::vector<uint8_t>& f) { put32(&f[12 + 4], 35); }));   // not the whole way round
+    CHECK(!opens([](std::vector<uint8_t>& f) { put32(&f[12 + 8], 19); }));   // nor from pole to pole
+    CHECK(!opens([](std::vector<uint8_t>& f) { put32(&f[12 + 16 + 12], uint32_t(f.size()) - 100); }));  // an index past the end
+    CHECK(!opens([](std::vector<uint8_t>& f) { f.resize(20); }));
+    CHECK(!opens([](std::vector<uint8_t>& f) { f.resize(8); }));
+    {
+        // Levels must go from the coarsest to the finest.
+        std::vector<uint8_t> swapped = reliefFile({2, 1});
+        MemoryMapSource swappedSrc(swapped.data(), uint32_t(swapped.size()));
+        Relief r;
+        CHECK(!r.open(&swappedSrc));
+    }
+
+    // A file damaged after its header: the views that meet the damage get
+    // nothing, the others their land.
+    {
+        std::vector<uint8_t> odd = reliefFile({4});
+        const uint32_t cols = 360 * 4 / 10;
+        auto entryOf = [&](double lat, double lon) {
+            const uint32_t ty = uint32_t((90.0 - lat) * 4 / 10), tx = uint32_t((lon + 180.0) * 4 / 10);
+            return size_t(12 + 16) + (size_t(ty) * cols + tx) * 6;
+        };
+        const size_t tileA = entryOf(1, 61);
+        const uint32_t where = get32(&odd[tileA]);
+        CHECK(where != 0 && get16(&odd[tileA + 4]) == 105);
+        odd[where + 1] ^= 0x10;  // the stored block's length no longer agrees with itself
+        MemoryMapSource oddSrc(odd.data(), uint32_t(odd.size()));
+        Relief r;
+        CHECK(r.open(&oddSrc));
+        CHECK(!r.sample(reliefView(0.125, 65.125, 4), 0, 0, kScreenW, kScreenH, out.data()));
+        CHECK(r.sample(reliefView(0.125, 179.875, 4), 0, 0, kScreenW, kScreenH, out.data()));
+        odd[where + 1] ^= 0x10;
+        CHECK(r.sample(reliefView(0.125, 65.125, 4), 0, 0, kScreenW, kScreenH, out.data()));
+        put16(&odd[tileA + 4], 60);  // cut short
+        CHECK(!r.sample(reliefView(0.125, 65.125, 4), 0, 0, kScreenW, kScreenH, out.data()));
+        put16(&odd[tileA + 4], 105);
+        put32(&odd[tileA], uint32_t(odd.size()) - 50);  // past the end of the file
+        CHECK(!r.sample(reliefView(0.125, 65.125, 4), 0, 0, kScreenW, kScreenH, out.data()));
+    }
+}
+
+// The land of the map lit by the relief, and what the interface does with it:
+// a fourth thing under "what the map shows", there only with a relief.
+static void testReliefOnMap() {
+    const std::vector<uint8_t> mapBytes = tinyMap();  // land from 45 to 135 E, 45 S to 45 N
+    MemoryMapSource mapSrc(mapBytes.data(), uint32_t(mapBytes.size()));
+    Basemap map;
+    CHECK(map.open(&mapSrc));
+    const std::vector<uint8_t> reliefBytes = reliefFile({1, 2, 4});
+    MemoryMapSource reliefSrc(reliefBytes.data(), uint32_t(reliefBytes.size()));
+    Relief relief;
+    CHECK(relief.open(&reliefSrc));
+
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas c(px.data(), kScreenW, kScreenH);
+    View v = reliefView(0.125, 55.125, 4);  // the coast on the left, the two plateaus on the right
+    auto at = [&](double lat, double lon) {
+        float x, y;
+        v.toScreen({lat, lon}, x, y);
+        return px[size_t(std::lround(y)) * kScreenW + size_t(std::lround(x))];
+    };
+    auto light = [](Color col) { return int(col >> 11) * 2 + int((col >> 5) & 63) + int(col & 31) * 2; };
+    MapStyle style;
+    style.showUrban = false;
+
+    // No relief, or none asked for: the land of one colour.
+    style.shadeLand = true;
+    CHECK(!map.hasRelief());
+    map.render(c, v, style);
+    CHECK(at(0.125, 62.625) == style.land && at(0.125, 67.625) == style.land && at(0.125, 42.625) == style.water);
+    map.setRelief(&relief);
+    CHECK(map.hasRelief());
+    style.shadeLand = false;
+    map.render(c, v, style);
+    CHECK(at(0.125, 62.625) == style.land && at(0.125, 67.625) == style.land);
+
+    // Shaded: lit slopes lighter, those in shadow darker, flat ground and water as they were.
+    style.shadeLand = true;
+    map.render(c, v, style);
+    const Color litLand = at(0.125, 62.625), darkLand = at(0.125, 67.625);
+    CHECK(light(litLand) > light(style.land) && light(darkLand) < light(style.land));
+    CHECK(at(0.125, 50.125) == style.land && at(10.125, 62.625) == style.land);
+    CHECK(at(0.125, 42.625) == style.water);  // the sea has slopes in this file, and stays the sea
+    // Tinted: the same, and the higher the ground the lighter.
+    style.tintLand = true;
+    map.render(c, v, style);
+    CHECK(light(at(0.125, 62.625)) > light(litLand) && light(at(0.125, 67.625)) > light(darkLand));
+    CHECK(light(at(0.125, 67.625)) - light(darkLand) > light(at(0.125, 62.625)) - light(litLand));  // B is the higher
+    CHECK(at(0.125, 50.125) == style.land && at(0.125, 42.625) == style.water);
+    style.tintLand = false;
+    // Only inside the part of the canvas being drawn.
+    std::fill(px.begin(), px.end(), Color(0x1234));
+    c.setClip(0, 40, kScreenW, 60);
+    map.render(c, v, style);
+    c.resetClip();
+    CHECK(px[0] == 0x1234 && px[size_t(39) * kScreenW + 100] == 0x1234 && px[size_t(100) * kScreenW + 100] == 0x1234);
+    CHECK(at(0.125, 62.625) == litLand);
+    // The relief goes (its card was taken out): the plain land again.
+    relief.close();
+    CHECK(!map.hasRelief());
+    map.render(c, v, style);
+    CHECK(at(0.125, 62.625) == style.land);
+    CHECK(relief.open(&reliefSrc));
+
+    // The interface: the map's picture follows the setting, which starts shaded.
+    Settings s;
+    s.setDefaults();
+    s.places[0].pos = {5.0, 65.0};  // 600 km across: the two plateaus below the middle, flat land above
+    s.zoom = 0;
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, &map, host);
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+    uint32_t now = 1000;
+    std::vector<TextBox> texts;
+    c.traceText(&texts);
+    auto shows = [&](const char* what) {
+        texts.clear();
+        ui.render(c, st, now += 100);
+        for (const TextBox& b : texts) {
+            if (b.text == what) return true;
+        }
+        return false;
+    };
+    auto has = [&](const char* what) {
+        for (const TextBox& b : texts) {
+            if (b.text == what) return true;
+        }
+        return false;
+    };
+    CHECK(s.relief == ReliefStyle::Shaded);
+    ui.render(c, st, now += 100);
+    v = ui.view();
+    const Color flatLand = at(7, 66.5);
+    CHECK(flatLand == MapStyle().land);
+    const Color shaded = at(4, 66.5);
+    CHECK(light(shaded) < light(flatLand) && light(at(4, 63.5)) > light(flatLand));
+    CHECK(relief.levelUsed() == 4);  // the finest this file has: its cells are larger than a pixel all the same
+
+    // "What the map shows" has the relief as its last thing.
+    ui.key(Key::OkLong, now += 100);
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Look);
+    ui.key(Key::Left, now += 100);  // back from the first: the last
+    CHECK(shows("RELIEF") && has("SHADED"));
+    const int saves = host.saves;
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.relief == ReliefStyle::Tinted && host.saves == saves + 1);
+    CHECK(shows("RELIEF") && has("TINTED"));
+    CHECK(light(at(4, 66.5)) > light(shaded));
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.relief == ReliefStyle::Off && shows("RELIEF") && has("OFF"));
+    CHECK(at(4, 66.5) == flatLand);
+    ui.key(Key::Ok, now += 100);
+    CHECK(s.relief == ReliefStyle::Shaded && shows("SHADED") && at(4, 66.5) == shaded);
+    ui.key(Key::Right, now += 100);  // round to the first
+    CHECK(shows("FILTER") && !has("RELIEF"));
+    ui.key(Key::Left, now += 100);
+    // Every word of it fits, in each language.
+    for (uint8_t language = 0; language < uint8_t(Language::Count); ++language) {
+        s.language = Language(language);
+        for (int value = 0; value < int(ReliefStyle::Count); ++value) {
+            texts.clear();
+            ui.render(c, st, now += 100);
+            char where[60];
+            std::snprintf(where, sizeof where, "%s, the relief in the map's strip", languageName(Language(language)));
+            CHECK(textsClear(texts, where));
+            ui.key(Key::Ok, now += 100);
+        }
+    }
+    s.language = Language::Italian;
+    CHECK(shows("RILIEVO") && has("OMBRE"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(shows("TINTE"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(shows("RILIEVO") && has("NO"));
+    ui.key(Key::Ok, now += 100);
+    s.language = Language::English;
+
+    // The relief goes while its thing is the one shown: the first thing, the plain land.
+    CHECK(shows("RELIEF"));
+    relief.close();
+    CHECK(shows("FILTER") && !has("RELIEF"));
+    CHECK(at(4, 66.5) == flatLand);
+    const Filter filter = s.filter;
+    ui.key(Key::Ok, now += 100);  // changes what the strip shows, not the setting that is no longer there
+    CHECK(s.filter != filter && s.relief == ReliefStyle::Shaded);
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Right, now += 100);
+    CHECK(shows("RUNWAYS"));
+    ui.key(Key::Right, now += 100);  // three things only, without a relief
+    CHECK(shows("FILTER"));
+    // It comes back (the card too): shaded again, by the setting kept all along.
+    CHECK(relief.open(&reliefSrc));
+    CHECK(shows("FILTER") && at(4, 66.5) == shaded);
+    ui.key(Key::Left, now += 100);
+    CHECK(shows("RELIEF") && has("SHADED"));
+    c.traceText(nullptr);
+}
+
 // ----------------------------------------------------------------- gzip ------
 
 static void testGzip() {
@@ -4574,6 +5104,9 @@ int main() {
     testAircraftPage();
     testRouteProgress();
     testRoutePage();
+    testInflate();
+    testRelief();
+    testReliefOnMap();
     testMapLanguage();
     testKeys();
     testNoLinkNotice();

@@ -48,6 +48,7 @@ constexpr int kRunwayMarksFromZoom = 4;
 const Str kFilterNames[] = {Str::FilterAll, Str::FilterAirborne, Str::FilterHigh, Str::FilterLow};
 const Str kTrailNames[] = {Str::TrailsSelected, Str::TrailsAll, Str::TrailsRadar};
 const Str kRunwayNames[] = {Str::RunwaysOff, Str::RunwaysOn, Str::RunwaysApproach};
+const Str kReliefNames[] = {Str::RunwaysOff, Str::ReliefShaded, Str::ReliefTinted};
 
 void haloText(Canvas& c, int x, int y, const char* s, Color col, Align a = Align::Left) {
     c.text(x + 1, y + 1, s, kBar, kFontRegular, a);
@@ -198,6 +199,7 @@ int roomBeside(const char* label) {
 Str dataFileName(DataFile file) {
     switch (file) {
         case DataFile::Aircraft: return Str::AircraftData;
+        case DataFile::Relief: return Str::ReliefLabel;
         case DataFile::Map:
         case DataFile::Count: break;
     }
@@ -242,6 +244,8 @@ MapStyle Ui::mapStyle() const {
         if (s_.zoom >= kRunwayMarksFromZoom) style.runwayMarksPx = kRunwayMarksKm * pxPerKm;
         if (s_.runways == Runways::Approach && s_.zoom >= kApproachFromZoom) style.approachPx = kApproachKm * pxPerKm;
     }
+    style.shadeLand = s_.relief != ReliefStyle::Off;
+    style.tintLand = s_.relief == ReliefStyle::Tinted;
     return style;
 }
 
@@ -260,7 +264,9 @@ void Ui::nameOfCenter(char* out, size_t cap) {
 
 void Ui::refreshBackground() {
     const View v = view();
-    if (bgValid_ && bgZoom_ == s_.zoom && bgLanguage_ == s_.language && bgRunways_ == s_.runways) {
+    // A relief that comes or goes with its card changes the picture as the setting does.
+    const uint8_t relief = map_ && map_->hasRelief() ? uint8_t(s_.relief) : 0;
+    if (bgValid_ && bgZoom_ == s_.zoom && bgLanguage_ == s_.language && bgRunways_ == s_.runways && bgRelief_ == relief) {
         // Re-render only when the centre moved by at least half a pixel.
         const double dy = std::fabs(v.center.lat - bgCenter_.lat) * v.pxPerDegLat();
         const double dx = std::fabs(wrap180(v.center.lon - bgCenter_.lon)) * v.pxPerDegLon();
@@ -283,6 +289,7 @@ void Ui::refreshBackground() {
     bgZoom_ = s_.zoom;
     bgLanguage_ = s_.language;
     bgRunways_ = s_.runways;
+    bgRelief_ = relief;
 }
 
 // ---- paths: where an aircraft has been, and where it is going ---------------
@@ -547,10 +554,11 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         // map above is the answer to every change.
         const char* label = "";
         const char* value = "";
-        switch (LookItem(lookIndex_)) {
+        switch (LookItem(lookIndex_ < lookCount() ? lookIndex_ : 0)) {  // (the relief may have gone with its card)
             case LookItem::Filter: label = tr(Str::FilterLabel), value = tr(kFilterNames[uint8_t(s_.filter)]); break;
             case LookItem::Trails: label = tr(Str::TrailsLabel), value = tr(kTrailNames[uint8_t(s_.trails)]); break;
             case LookItem::Runways: label = tr(Str::RunwaysLabel), value = tr(kRunwayNames[uint8_t(s_.runways)]); break;
+            case LookItem::Relief: label = tr(Str::ReliefLabel), value = tr(kReliefNames[uint8_t(s_.relief)]); break;
             case LookItem::Count: break;
         }
         fb.fillRect(0, H - kStripH, W, kStripH, kBar);

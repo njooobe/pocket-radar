@@ -76,6 +76,9 @@ enum class Str : uint8_t {
     RunwaysOff,
     RunwaysOn,
     RunwaysApproach, // ... with a dotted line out of each end of the long ones
+    ReliefLabel,    // the shape of the land on the map (off is RunwaysOff's word)...
+    ReliefShaded,   // ... as light and shadow
+    ReliefTinted,   // ... and the high ground lighter
     Never,
     UnitsLabel,
     UnitsAviation,

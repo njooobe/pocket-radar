@@ -119,10 +119,11 @@
     <string name="display_timeout">Switch the screen off after</string>
     <string name="display_off">Switch the device off after</string>
     <string name="display_zoom">Map width</string>
-    <string name="credits">Map: Natural Earth, OurAirports, GeoNames (CC BY 4.0) and © OpenStreetMap contributors (ODbL). Names of aircraft and airlines: Mictronics aircraft database (ODC-By). Aircraft positions: adsb.fi and adsb.lol. Routes: adsbdb.com.</string>
+    <string name="credits">Map: Natural Earth, OurAirports, GeoNames (CC BY 4.0) and © OpenStreetMap contributors (ODbL). Relief: ETOPO 2022 (NOAA NCEI). Names of aircraft and airlines: Mictronics aircraft database (ODC-By). Aircraft positions: adsb.fi and adsb.lol. Routes: adsbdb.com.</string>
     <string name="display_filter">Aircraft shown</string>
     <string name="display_trails">Paths on the map</string>
     <string name="display_runways">Runways</string>
+    <string name="display_relief">Relief</string>
     <string name="display_units">Units</string>
     <string name="display_language">Device language</string>
     <string name="display_refresh">Refresh</string>
@@ -151,6 +152,7 @@
     <string name="card_empty">No files in the device\'s folder.</string>
     <string name="card_asset_map">the detailed map</string>
     <string name="card_asset_aircraft">the names of aircraft and airlines</string>
+    <string name="card_asset_relief">the relief</string>
     <string name="card_asset_firmware">the firmware</string>
     <string name="card_data_new">New: %1$s (%2$s)</string>
     <string name="card_data_download">Download onto the card</string>
@@ -190,6 +192,7 @@
     <string name="card_format_explain">Everything on the card is erased. This app puts the detailed map, the names of aircraft and the firmware back: what is not inside it is downloaded again.</string>
     <string name="card_delete_title">Delete %1$s from the card?</string>
     <string name="card_delete_aircraft">Without this file the device does not have the page about the aircraft, after the one about its flight. The app can download it again.</string>
+    <string name="card_delete_relief">Without this file the device draws the land flat, without the shape of mountains and valleys. The app can download it again.</string>
     <string name="card_delete_map">Without this file the device uses the built-in map, with less detail. The app can download it again.</string>
     <!-- Each language in its own words, as the device shows them: whoever cannot read the current one still finds theirs. -->
     <string-array name="language_options" translatable="false">
@@ -228,6 +231,11 @@
         <item>Hidden</item>
         <item>Shown</item>
         <item>With approach lines</item>
+    </string-array>
+    <string-array name="relief_options">
+        <item>Hidden</item>
+        <item>Shaded</item>
+        <item>Shaded and tinted by height</item>
     </string-array>
     <string-array name="zoom_options" translatable="false">
         <item>600 km</item>

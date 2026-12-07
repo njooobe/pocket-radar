@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -178,7 +181,7 @@ class ScreensTest(private val language: String) {
     fun pathsOnTheMap() {
         Radar.startDemo()
         val config = Radar.state.value.config!!
-        show { Column(Modifier.padding(16.dp)) { MapCard(config) } }
+        show { Column(Modifier.padding(16.dp)) { MapCard(config, hasRelief = false) } }
         val styles = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.trails_options)
         compose.onNodeWithText(styles[0]).performClick()
         compose.onNodeWithText(styles[2]).performClick()
@@ -191,12 +194,30 @@ class ScreensTest(private val language: String) {
     fun runwaysOnTheMap() {
         Radar.startDemo()
         val config = Radar.state.value.config!!
-        draw("app-map") { Column(Modifier.padding(16.dp)) { MapCard(config) } }
+        draw("app-map") { Column(Modifier.padding(16.dp)) { MapCard(config, hasRelief = true) } }
         val styles = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.runways_options)
         compose.onNodeWithText(text(R.string.display_zoom)).assertExists()
         compose.onNodeWithText(styles[2]).performClick()
         compose.onNodeWithText(styles[0]).performClick()
         assertEquals(0, Radar.state.value.config!!.runways)
+    }
+
+    /** The shape of the land: shaded as it starts, there to choose only when the card has the relief. */
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp-xhdpi")
+    fun reliefOnTheMap() {
+        Radar.startDemo()
+        val config = Radar.state.value.config!!
+        assertEquals(1, config.relief)
+        var hasRelief by mutableStateOf(false)
+        show { Column(Modifier.padding(16.dp)) { MapCard(config, hasRelief) } }
+        compose.onNodeWithText(text(R.string.display_relief)).assertDoesNotExist()
+        hasRelief = true
+        val styles = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.relief_options)
+        compose.onNodeWithText(text(R.string.display_relief)).assertExists()
+        compose.onNodeWithText(styles[1]).performClick()
+        compose.onNodeWithText(styles[2]).performClick()
+        assertEquals(2, Radar.state.value.config!!.relief)
     }
 
     /** The row shows the time the device has, and the display's rest can only come before it. */
@@ -255,7 +276,7 @@ class ScreensTest(private val language: String) {
         Radar.startDemo()
         val card = Radar.state.value.card!!
         val list = Radar.state.value.dataList!!
-        // A card with none of the list's files: the map and the names of the aircraft are both to come.
+        // A card with none of the list's files: the map, the names of the aircraft and the relief are all to come.
         val noMap = card.copy(
             files = card.files.filter { file -> card.data.none { it.name == file.name } },
             data = card.data.map { it.copy(size = 0, crc = null) },
@@ -273,8 +294,11 @@ class ScreensTest(private val language: String) {
         // ... and the other file of the list, each on its own line, under the one button.
         val names = text(R.string.card_data_new, text(R.string.card_asset_aircraft), "").substringBefore("(")
         compose.onAllNodesWithText(names, substring = true).assertCountEquals(2)
-        compose.onNodeWithText(text(R.string.card_data_by_device, plural(R.plurals.card_minutes, 2))).assertExists()
-        compose.onNodeWithText(text(R.string.card_data_by_phone, plural(R.plurals.card_minutes, 8))).assertExists()
+        val relief = text(R.string.card_data_new, text(R.string.card_asset_relief), "").substringBefore("(")
+        compose.onAllNodesWithText(relief, substring = true).assertCountEquals(2)
+        // The time is for all of them together: 128 MB, most of it the relief.
+        compose.onNodeWithText(text(R.string.card_data_by_device, plural(R.plurals.card_minutes, 9))).assertExists()
+        compose.onNodeWithText(text(R.string.card_data_by_phone, plural(R.plurals.card_minutes, 43))).assertExists()
     }
 
     /** What the section says before the list has come, when it did not, and to a firmware that names no files. */
@@ -307,7 +331,7 @@ class ScreensTest(private val language: String) {
         val map = CardAsset.MAP.fileName
         // What a build of the app with a newer firmware carries.
         val files = listOf(CardAssetInfo(CardAsset.FIRMWARE, 1_509_424, "0.2.1"))
-        // A card with none of the list's files: the map and the names of the aircraft are both to come.
+        // A card with none of the list's files: the map, the names of the aircraft and the relief are all to come.
         val noMap = card.copy(
             files = card.files.filter { file -> card.data.none { it.name == file.name } },
             data = card.data.map { it.copy(size = 0, crc = null) },
@@ -339,7 +363,7 @@ class ScreensTest(private val language: String) {
         val list = Radar.state.value.dataList!!
         val map = CardAsset.MAP.fileName
         val files = emptyList<CardAssetInfo>()
-        // The card without the map: the names of the aircraft are still there, and are not offered.
+        // The card without the map: the names of the aircraft and the relief are still there, and are not offered.
         val noMap = card.copy(
             files = card.files.filter { it.name != map },
             data = card.data.map { if (it.name == map) it.copy(size = 0, crc = null) else it },
@@ -355,8 +379,8 @@ class ScreensTest(private val language: String) {
                 CardSection(noMap, byDevice.copy(result = FileStatus.NO_ANSWER), files, "0.2.0", deviceWifi = true, dataList = list)
             }
         }
-        val both = text(R.string.card_asset_map) + ", " + text(R.string.card_asset_aircraft)
-        compose.onNodeWithText(text(R.string.card_data_current, both)).assertExists()
+        val all = listOf(R.string.card_asset_map, R.string.card_asset_aircraft, R.string.card_asset_relief).joinToString(", ") { text(it) }
+        compose.onNodeWithText(text(R.string.card_data_current, all)).assertExists()
         val names = text(R.string.card_data_new, text(R.string.card_asset_aircraft), "").substringBefore("(")
         compose.onAllNodesWithText(names, substring = true).assertCountEquals(0)
         compose.onNodeWithText(text(R.string.card_downloading, text(R.string.card_asset_map), 29)).assertExists()

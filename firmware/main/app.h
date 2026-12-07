@@ -10,6 +10,7 @@
 #include "pr/data_list.h"
 #include "pr/basemap.h"
 #include "pr/protocol.h"
+#include "pr/relief.h"
 #include "pr/settings.h"
 #include "pr/traffic.h"
 #include "pr/ui.h"
@@ -53,6 +54,7 @@ struct State {
 
     bool mapOnCard = false;                       // the map in use is the one on the SD card
     pr::AircraftInfo aircraft;                    // the tables read from the card, when it has them
+    pr::Relief relief;                            // the shape of the land, read from the card as the map needs it
     CardRequest cardRequest = CardRequest::None;
     bool cardFormatted = false;                   // the latest format went well (for whoever asked)
 };
@@ -117,6 +119,11 @@ void cardSweep();
 pr::MapSource* cardMapOpen();              // the map on the card, or nullptr (no card, no file)
 bool cardMapFailed();                      // the map on the card stopped answering
 void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
+// The relief (pr/relief.h), which the map shades its land with: its file on
+// the card, or nullptr. It is let go whenever the map on the card is.
+pr::MapSource* cardReliefOpen();
+bool cardReliefFailed();                   // the relief on the card stopped answering
+void cardReliefStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
 // The aircraft tables (pr/aircraft_info.h): read whole from the card into
 // memory when the card has come, or one of its files has changed, since they
 // were last read. Without a card what was read stays. With the state mutex

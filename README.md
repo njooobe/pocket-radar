@@ -20,6 +20,9 @@ same code as the device.
   aircraft line up to land (*Runways*, under *Map* in the menu).
   In the two closest views a runway is as wide as it really is, and with the
   map for the SD card the airports show their aprons, taxiways and terminals.
+- Mountains and valleys shaded on the map, as if lit from the north-west, when
+  the SD card has the relief of the world: 105 MB the device downloads by
+  itself (*Relief*, under *Map* in the menu; [docs/sd-card.md](docs/sd-card.md)).
 - Aircraft updated every few seconds and moved smoothly in between; a card for
   each flight with route, altitude, speed, track, climb or descent, distance,
   model and registration.
@@ -101,8 +104,10 @@ strip under it has one thing at a time, ◀ ▶ go from one to the next, ● cha
 it and the map above shows the change at once; ● held goes back to the map.
 The things are the filter (all, airborne only, above FL200, below FL100),
 whose path the map draws (*Trails*: the selected aircraft's, a tail for all,
-or radar style) and the runways (*Runways*: off, on, or with the dotted
-lines of the approach).
+or radar style), the runways (*Runways*: off, on, or with the dotted
+lines of the approach) and, when the SD card has the relief, the shape of the
+land (*Relief*: off, shaded, or tinted, which also makes the high ground
+lighter).
 
 ◀ and ▶ pressed together on the map, or *Move map* in the menu, move the view
 with the keys: an arrow from the middle shows where ● takes it,
@@ -249,6 +254,9 @@ their own licenses, below.
   one and the one for the SD card) are offered under that license; the device says so on its *Info* screen.
   The SD card's detailed map also holds the names of towns from
   [GeoNames](https://www.geonames.org/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Relief (the SD card's `relief.prrel`): made from
+  [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), the global relief model of NOAA's
+  National Centers for Environmental Information, public domain (doi:10.25921/fd45-gt74).
 - Names of aircraft types and airlines (the SD card's `aircraft.prair`): the
   [Mictronics aircraft database](https://github.com/Mictronics/aircraft-database),
   made available under the [Open Database Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/).

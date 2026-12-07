@@ -7,6 +7,7 @@ The device's screens come from the simulator, so it needs:
   - the simulator:   cmake -S tools/sim -B build && cmake --build build
   - the two maps:    uv run tools/basemap/build_basemap.py (and again with --card)
   - the aircraft tables:  python3 tools/aircraft/build_aircraft.py
+  - the relief:      uv run tools/relief/build_relief.py
 The app's screens are the ones its tests draw (cd android && ./gradlew
 testDebugUnitTest): they are copied from android/app/build/screens.
 """
@@ -20,6 +21,7 @@ SIM = ROOT / "build" / "pr_sim"
 MAP = ROOT / "out" / "basemap.prmap"
 CARD_MAP = ROOT / "out" / "basemap-card.prmap"
 AIRCRAFT = ROOT / "out" / "aircraft.prair"
+RELIEF = ROOT / "out" / "relief.prrel"
 TRAFFIC = ROOT / "tools" / "sim" / "samples" / "rome.json"
 APP_SCREENS = ROOT / "android" / "app" / "build" / "screens"
 IMG = ROOT / "docs" / "img"
@@ -41,6 +43,7 @@ DEVICE = [
     ("lcd-sd-card", "card", True),
     ("lcd-map-card", "zoom4", True),
     ("lcd-airport", "airport", True),
+    ("lcd-relief", "relief", True),
     ("lcd-emergency", "emergency", False),
     ("lcd-code", "pairing", False),
     ("lcd-no-link", "nolink", False),
@@ -54,7 +57,7 @@ def file_name(base: str, language: str) -> str:
 
 
 def main() -> int:
-    for need in (SIM, MAP, CARD_MAP, AIRCRAFT, TRAFFIC):
+    for need in (SIM, MAP, CARD_MAP, AIRCRAFT, RELIEF, TRAFFIC):
         if not need.exists():
             print(f"missing {need.relative_to(ROOT)}: see the notes at the top of this script")
             return 1
@@ -62,8 +65,9 @@ def main() -> int:
     for language in LANGUAGES:
         for base, scene, card in DEVICE:
             out = IMG / file_name(base, language)
+            # The card's map comes with the card's relief; the built-in one is shown as a device without a card has it.
             args = [SIM, "--map", CARD_MAP if card else MAP, "--aircraft", AIRCRAFT, "--traffic", TRAFFIC, "--scene", scene,
-                    "--lang", language, "--scale", "2", "--out", out] + (["--card"] if card else [])
+                    "--lang", language, "--scale", "2", "--out", out] + (["--card", "--relief", RELIEF] if card else [])
             subprocess.run([str(a) for a in args], check=True, capture_output=True)
             made.append(out)
         sheet = IMG / file_name("screens", language)

@@ -11,6 +11,8 @@
 
 namespace pr {
 
+class Relief;
+
 constexpr uint16_t kMapFormatVersion = 2;  // the one this reader reads
 
 // Where the map bytes come from. Today a memory-mapped flash partition; an
@@ -140,6 +142,12 @@ struct MapStyle {
     bool showUrban = true;
     // A place shows its name in this language, when the map has one for it.
     Language language = Language::English;
+    // The shape of the land, when there is a relief to take it from
+    // (Basemap::setRelief): as light and shadow, and with the high ground
+    // lighter as well, towards `landHigh`.
+    bool shadeLand = false;
+    bool tintLand = false;
+    Color landHigh = hex(0x4F6672);
 };
 
 enum class MapFeature : uint8_t {
@@ -175,6 +183,10 @@ public:
     // Returns false when the source does not hold a valid map.
     bool open(MapSource* source);
     bool ok() const { return src_ != nullptr; }
+    // Where the shape of the land comes from (nullptr: from nowhere). It is
+    // another file than the map's, and stays across an open().
+    void setRelief(Relief* relief) { relief_ = relief; }
+    bool hasRelief() const;
 
     // Draws land, water, rivers and borders inside the canvas clip rectangle.
     void render(Canvas& canvas, const View& view, const MapStyle& style);
@@ -226,6 +238,7 @@ private:
     // New Zealand's farm airstrips, counted when OpenStreetMap's runways came).
     static constexpr size_t kMaxRunways = 640;
     void drawRunways(Canvas& canvas, const MapStyle& style);
+    void shadeLand(Canvas& canvas, const View& view, const MapStyle& style);
     bool runwayNear(int x, int y, float px) const;
     // A name found in a tile, waiting for its turn to be placed.
     struct Named {
@@ -260,6 +273,8 @@ private:
     std::vector<LabelBox> boxes_;
     std::vector<LabelBox> reserved_;
     std::vector<Runway> runways_;  // of the latest render()
+    Relief* relief_ = nullptr;
+    std::vector<uint8_t> shade_;   // from the relief, a byte for each pixel of the picture
     Named towns_[kMaxNamed];
     Named fields_[kMaxNamed];
     int townCount_ = 0, fieldCount_ = 0;

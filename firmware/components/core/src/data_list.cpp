@@ -2,6 +2,7 @@
 
 #include "pr/aircraft_info.h"
 #include "pr/basemap.h"
+#include "pr/relief.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -54,6 +55,7 @@ const DataFileInfo& dataFileInfo(DataFile file) {
     static const DataFileInfo kFiles[] = {
         {"basemap.prmap", kMapFormatVersion},
         {"aircraft.prair", kAircraftFormatVersion},
+        {"relief.prrel", kReliefFormatVersion},
     };
     static_assert(sizeof kFiles / sizeof kFiles[0] == size_t(DataFile::Count), "one for each file");
     return kFiles[size_t(file) < size_t(DataFile::Count) ? size_t(file) : 0];

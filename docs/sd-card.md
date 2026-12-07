@@ -11,6 +11,7 @@ works just the same. With a **FAT32** card in it (wiring in
 |---|---|
 | `basemap.prmap` | a map in place of the built-in one (same format, it can be larger and more detailed) |
 | `aircraft.prair` | the names of aircraft types and airlines: with it a flight's pages include one about the aircraft |
+| `relief.prrel` | the shape of the land: with it the map shades mountains and valleys |
 | `firmware.bin` | a new firmware to install: the menu shows an *Update* item |
 | `log.txt` | the firmware's warnings with date and time: it stays after switching off. Past 256 KB it becomes `log.old` |
 
@@ -32,7 +33,9 @@ how much space is left and which files are on it, and lets you:
   for its 30 MB. Either way the section and the app's notification say how far along
   it is, and so does the device's SD card screen; meanwhile the device keeps
   showing the aircraft. The names of aircraft and airlines come the same
-  way, with the same button: a quarter of a megabyte;
+  way, with the same button: a quarter of a megabyte. So does the relief,
+  which is the large one: 105 MB, about seven minutes for a device with
+  Wi-Fi and about thirty-five over Bluetooth;
 - **copy the firmware** the app carries, in half a minute;
 - **install** the firmware waiting on the card (the device restarts, with the
   same settings);
@@ -167,6 +170,38 @@ The data are the tables of types and of operators of the
 made available under the
 [ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/). The
 format is in [tools/aircraft/FORMAT.md](../tools/aircraft/FORMAT.md).
+
+## The relief
+
+With `relief.prrel` on the card the land of the map is no longer of one
+colour: mountains and valleys show as if lit from the north-west, on the
+built-in map and on the detailed one alike. *Map* in the menu then has one
+more thing to choose, *Relief*: *Shaded* (as the device starts), *Tinted*
+(shaded, and the high ground lighter) or *Off*; the app has the same choice
+among the map's. Without the file the choice is not there, and the land is
+drawn plain.
+
+The file holds the whole world four times, for views from 600 to 75 km
+across; its finest cells are 30 arc-seconds, a little less than a kilometre.
+In the views closer than 75 km the same cells are stretched: the shape of a
+valley is still there, a single hill is not.
+
+The file (105 MB) comes like the map: *Download data* on the device, about
+seven minutes over Wi-Fi; *Download onto the card* in the app; or by hand
+from the project's [releases](https://github.com/njooobe/pocket-radar/releases).
+The device reads a few kilobytes of it for each view. To build it and publish
+it:
+
+```sh
+uv run tools/relief/build_relief.py             # makes out/relief.prrel (the first time it downloads 1.6 GB)
+tools/dev/data_list.py --tag relief-2026-12-07 --file relief.prrel   # its line of the list, after the release
+```
+
+The heights are those of
+[ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), the
+global relief model of NOAA's National Centers for Environmental Information
+(public domain; doi:10.25921/fd45-gt74). The format is in
+[tools/relief/FORMAT.md](../tools/relief/FORMAT.md).
 
 ## Sending a file to the card from the computer
 

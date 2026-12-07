@@ -117,7 +117,9 @@ fun HomeScreen(state: RadarState) {
             if (config != null && state.link == Link.Connected) {
                 item { PlacesCard(config, state.locationNeeded) }
                 item { WifiCard(config, state.status?.wifiUp == true) }
-                item { MapCard(config) }
+                // The card has the relief when the device, asked about its files, says one of that name is there.
+                val hasRelief = state.card?.data?.any { it.name == CardAsset.RELIEF.fileName && it.size > 0 } == true
+                item { MapCard(config, hasRelief) }
                 item { DisplayCard(config) }
                 item { SoundCard(config) }
                 item { BatteryCard(config) }
@@ -552,9 +554,12 @@ internal fun DisplayCard(config: DeviceConfig) {
 
 // -------------------------------------------------------------------- map ----
 
-/** What the device's map shows: on the device, the menu's "Map" row, with the map itself in sight. */
+/**
+ * What the device's map shows: on the device, the menu's "Map" row, with the map itself in sight.
+ * The shape of the land is there to choose only when the card has the relief ([hasRelief]), as on the device.
+ */
 @Composable
-internal fun MapCard(config: DeviceConfig) {
+internal fun MapCard(config: DeviceConfig, hasRelief: Boolean) {
     Section(R.string.map_title, null) {
         MenuRow(
             label = stringResource(R.string.display_zoom),
@@ -582,6 +587,15 @@ internal fun MapCard(config: DeviceConfig) {
             selected = config.runways.takeIf { it in 0..2 } ?: 2,
             onSelect = { Radar.configure { runways(it) } },
         )
+        if (hasRelief) {
+            MenuRow(
+                label = stringResource(R.string.display_relief),
+                options = stringArrayResource(R.array.relief_options).toList(),
+                // A value this app does not know shows as the device takes it: shaded.
+                selected = config.relief.takeIf { it in 0..2 } ?: 1,
+                onSelect = { Radar.configure { relief(it) } },
+            )
+        }
     }
 }
 
@@ -729,6 +743,7 @@ internal fun CardSection(
             text = when (name) {
                 CardAsset.MAP.fileName -> stringResource(R.string.card_delete_map)
                 CardAsset.AIRCRAFT.fileName -> stringResource(R.string.card_delete_aircraft)
+                CardAsset.RELIEF.fileName -> stringResource(R.string.card_delete_relief)
                 else -> null
             },
             action = stringResource(R.string.delete),

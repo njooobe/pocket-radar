@@ -38,6 +38,13 @@ enum class Runways : uint8_t {
     Approach,  // that, and a dotted line out of each end of the long ones: where aircraft line up to land
     Count
 };
+// The shape of the land on the map, when the SD card has the relief.
+enum class ReliefStyle : uint8_t {
+    Off = 0,
+    Shaded,  // the slopes lit from the north-west
+    Tinted,  // that, and the high ground lighter
+    Count
+};
 enum class Units : uint8_t {
     Aviation = 0,  // km, knots, feet
     Metric,        // km, km/h, metres
@@ -70,6 +77,7 @@ struct Settings {
     Units units = Units::Aviation;
     Trails trails = Trails::Selected;
     Runways runways = Runways::Approach;
+    ReliefStyle relief = ReliefStyle::Shaded;
     // Without a key pressed for this long the device switches itself off, as
     // with its key: for a battery left on. 0 = never.
     uint16_t offAfterSec = 0;
@@ -126,6 +134,7 @@ constexpr uint8_t kWifiRemove = 19;    // ssid of the network to forget
 constexpr uint8_t kOffAfter = 20;      // u16 seconds without keys before the device switches itself off; 0 = never
 constexpr uint8_t kTrails = 21;        // u8, a Trails
 constexpr uint8_t kRunways = 22;       // u8, a Runways
+constexpr uint8_t kRelief = 23;        // u8, a ReliefStyle
 }  // namespace tlv
 
 // Receives the Wi-Fi entries found in a configuration. Passwords never go back out.

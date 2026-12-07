@@ -117,10 +117,11 @@
     <string name="display_timeout">Spegni lo schermo dopo</string>
     <string name="display_off">Spegni il dispositivo dopo</string>
     <string name="display_zoom">Larghezza della mappa</string>
-    <string name="credits">Mappa: Natural Earth, OurAirports, GeoNames (CC BY 4.0) e © OpenStreetMap contributors (ODbL). Nomi di aerei e compagnie: banca dati degli aerei di Mictronics (ODC-By). Posizioni degli aerei: adsb.fi e adsb.lol. Tratte: adsbdb.com.</string>
+    <string name="credits">Mappa: Natural Earth, OurAirports, GeoNames (CC BY 4.0) e © OpenStreetMap contributors (ODbL). Rilievo: ETOPO 2022 (NOAA NCEI). Nomi di aerei e compagnie: banca dati degli aerei di Mictronics (ODC-By). Posizioni degli aerei: adsb.fi e adsb.lol. Tratte: adsbdb.com.</string>
     <string name="display_filter">Aerei mostrati</string>
     <string name="display_trails">Tracce sulla mappa</string>
     <string name="display_runways">Piste</string>
+    <string name="display_relief">Rilievo</string>
     <string name="display_units">Unità</string>
     <string name="display_language">Lingua del dispositivo</string>
     <string name="display_refresh">Aggiornamento</string>
@@ -150,6 +151,7 @@
     <string name="card_empty">Nessun file nella cartella del dispositivo.</string>
     <string name="card_asset_map">la mappa dettagliata</string>
     <string name="card_asset_aircraft">i nomi di aerei e compagnie</string>
+    <string name="card_asset_relief">il rilievo</string>
     <string name="card_asset_firmware">il firmware</string>
     <string name="card_data_new">Novità: %1$s (%2$s)</string>
     <string name="card_data_download">Scarica sulla scheda</string>
@@ -190,6 +192,7 @@
     <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata, i nomi degli aerei e il firmware li rimette questa app: quello che non ha dentro viene scaricato di nuovo.</string>
     <string name="card_delete_title">Eliminare %1$s dalla scheda?</string>
     <string name="card_delete_aircraft">Senza questo file il dispositivo non ha la pagina dell\'aereo, dopo quella del volo. L\'app lo può scaricare di nuovo.</string>
+    <string name="card_delete_relief">Senza questo file il dispositivo disegna la terra piatta, senza la forma di monti e valli. L\'app lo può scaricare di nuovo.</string>
     <string name="card_delete_map">Senza questo file il dispositivo usa la mappa interna, meno dettagliata. L\'app la può scaricare di nuovo.</string>
     <string-array name="dim_options">
         <item>30 secondi</item>
@@ -223,6 +226,11 @@
         <item>Nascoste</item>
         <item>Visibili</item>
         <item>Con linee di avvicinamento</item>
+    </string-array>
+    <string-array name="relief_options">
+        <item>Nascosto</item>
+        <item>Ombreggiato</item>
+        <item>Ombreggiato e con tinte per quota</item>
     </string-array>
     <string-array name="filter_options">
         <item>Tutti</item>

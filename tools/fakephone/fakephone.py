@@ -55,11 +55,11 @@ PLACE_NAME_BYTES = 22  # as long as a name on the device's map
 TLV = {"brightness": (1, "B"), "timeout": (2, "<H"), "refresh": (3, "B"), "units": (4, "B"),
        "filter": (5, "B"), "zoom": (6, "B"), "active": (7, "B"), "volume": (11, "B"), "alerts": (12, "B"), "phone": (13, "B"), "dim": (14, "<H"),
        "lang": (15, "B"), "off": (20, "<H"), "trails": (21, "B"),
-       "runways": (22, "B")}
+       "runways": (22, "B"), "relief": (23, "B")}
 TLV_NAMES = {1: "brightness", 2: "sleep after", 3: "refresh", 4: "units", 5: "filter", 6: "zoom",
              7: "active place", 8: "(clear places)", 9: "place", 10: "time zone", 11: "volume", 12: "alerts",
              13: "bluetooth always", 14: "dim after", 15: "language", 18: "network", 20: "off after", 21: "trails",
-             22: "runways"}
+             22: "runways", 23: "relief"}
 
 
 def log(*a):
@@ -695,7 +695,7 @@ def self_test(path: str) -> int:
     lat, lon, radius, refresh, flags = struct.unpack_from("<iiHBB", bytes.fromhex(v["view"]["bytes"]), 1)
     if (lat, lon, radius, refresh, flags) != (e5(v["view"]["lat"]), e5(v["view"]["lon"]), 66, 8, 3):
         failed.append("view")
-    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 19:
+    if len(decode_config(bytes.fromhex(v["settings"]["bytes"]))) != 20:
         failed.append("settings")
     print("protocol vectors:", "all equal" if not failed else f"DIFFERENT: {failed}")
     return 1 if failed else 0
@@ -714,7 +714,7 @@ async def main() -> int:
     ap.add_argument("--wifi-remove", action="append", metavar="NETWORK")
     ap.add_argument("--follow", nargs=2, metavar=("LAT", "LON"))
     ap.add_argument("--set", action="append", metavar="KEY=VALUE",
-                    help="brightness, timeout, refresh, units, filter, zoom, active, volume, alerts, phone, dim, off, trails, runways, "
+                    help="brightness, timeout, refresh, units, filter, zoom, active, volume, alerts, phone, dim, off, trails, runways, relief, "
                          "lang (0 English, 1 Italian), tz")
     ap.add_argument("--no-traffic", action="store_true", help="send no aircraft, even when asked")
     ap.add_argument("--card", action="store_true", help="what is on the SD card")
