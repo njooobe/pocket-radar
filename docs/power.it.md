@@ -67,9 +67,9 @@ Per questo il Bluetooth è acceso **solo quando serve il telefono**:
 Il telefono già abbinato aspetta in sottofondo e si ricollega da solo quando il
 dispositivo torna a chiamare; in sottofondo può volerci un minuto (con il
 telefono vero, lontano, ne sono serviti 45 secondi). Per questo l'app, quando
-viene aperta o si tocca *Collega adesso*, fa un tentativo diretto, che è
-questione di un paio di secondi: questo passaggio è scritto ma **non ancora
-provato su un telefono**.
+viene aperta o si tocca *Collega adesso*, fa un tentativo diretto: con il
+telefono vero (Android 17, vicino al dispositivo) il collegamento era pronto un
+secondo e mezzo dopo l'apertura dell'app.
 
 Chi preferisce il collegamento sempre pronto mette *Telefono* su **Sempre**
 nel menu (o *Bluetooth sempre acceso* nell'app): costa circa 10 mA in più. Prima

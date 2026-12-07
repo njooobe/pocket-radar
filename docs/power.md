@@ -66,8 +66,9 @@ This is why Bluetooth is on **only when the phone is needed**:
 The phone already paired waits in the background and connects again by itself
 when the device calls again; in the background this can take a minute (with
 the real phone, far away, it took 45 seconds). For this reason the app, when it
-is opened or *Connect now* is tapped, makes a direct attempt, which takes a
-couple of seconds: this step is written but **not yet tried on a phone**.
+is opened or *Connect now* is tapped, makes a direct attempt: on the real phone
+(Android 17, next to the device) the link was up a second and a half after
+opening the app.
 
 Whoever prefers a link that is always ready sets *Phone* to **Always** in the
 menu (or *Bluetooth always on* in the app): it costs about 10 mA more. Before
