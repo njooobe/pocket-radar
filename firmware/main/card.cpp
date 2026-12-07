@@ -133,12 +133,6 @@ void cardInit() {
 }
 
 void cardSweep() {
-    // Once a mount: on a card mounted for a while, a file ending in .part is
-    // one being written right now (a "look" comes after every file swapped in).
-    static uint32_t swept = 0;
-    const uint32_t mount = board::sdInfo().mounts;
-    if (mount == swept) return;
-    swept = mount;
     removeLeftovers();
 }
 

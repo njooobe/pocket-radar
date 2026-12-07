@@ -202,13 +202,17 @@ void uiTask(void*) {
         if (request != CardRequest::None) {
             bool formatted = false;
             if (request == CardRequest::Look) {
+                const uint32_t mounts = board::sdInfo().mounts;
                 board::sdMount();
+                // A card that came back: what was being written when it went.
+                // (Not after the display's bus restarts, which mount it again
+                // too: a transfer may have started since.)
+                if (board::sdInfo().mounts != mounts) cardSweep();
             } else {
                 cardFilesStop();  // a file arriving from the phone goes: the card is about to change
                 if (request == CardRequest::Eject) board::sdUnmount();
-                else formatted = board::sdFormat();
+                else formatted = board::sdFormat();  // (nothing is left on a formatted card)
             }
-            cardSweep();  // a card that came back: what was being written when it went
             std::lock_guard<std::mutex> lock(st.mutex);
             if (st.cardRequest == request) st.cardRequest = CardRequest::None;  // a newer one waits for the next round
             if (request == CardRequest::Format) st.cardFormatted = formatted;

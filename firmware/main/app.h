@@ -106,9 +106,10 @@ bool journalPending(uint32_t cursor);
 // ---- card.cpp: what lives on the SD card ----------------------------------------
 constexpr char kCardFolder[] = "pocket-radar";
 void cardInit();                           // mounts the card, starts copying the journal to it
-// A card mounted since the previous call loses the files that transfers cut
-// short left half written (the device switched off, the card ejected halfway).
-// From the task that draws, after mounting and before the phone hears of it.
+// Removes the files that transfers cut short left half written (the device
+// switched off, the card ejected halfway). Only right after the device has
+// mounted the card, from the task that draws, before anything can write to it:
+// on a card mounted for a while, a file ending in .part is one being written.
 void cardSweep();
 pr::MapSource* cardMapOpen();              // the map on the card, or nullptr (no card, no file)
 bool cardMapFailed();                      // the map on the card stopped answering
