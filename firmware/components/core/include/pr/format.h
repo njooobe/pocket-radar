@@ -19,6 +19,8 @@ void distance(double km, Units u, char* out, size_t cap);
 void verticalRate(const Aircraft& a, Units u, char* out, size_t cap);
 // "3 MIN FA" style age, with the localized words.
 void age(uint32_t seconds, char* out, size_t cap);
+// The age alone, for where there is little room: "75 S", "10 MIN", "3 H".
+void ageShort(uint32_t seconds, char* out, size_t cap);
 
 }  // namespace fmt
 }  // namespace pr

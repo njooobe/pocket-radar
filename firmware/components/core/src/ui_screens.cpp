@@ -241,7 +241,7 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
             const int tries[4][2] = {{x + 8, y + 3}, {x - 8 - w, y + 3}, {x - w / 2, y - 8}, {x - w / 2, y + 15}};
             for (const auto& t : tries) {
                 const Box b{t[0] - 1, t[1] - 6, t[0] + w + 1, t[1] + 2};
-                if (b.x0 < 0 || b.x1 > W || b.y0 < kBarH || b.y1 > lowest) continue;
+                if (b.x0 < 0 || b.x1 > W || b.y0 < mapTop_ || b.y1 > lowest) continue;
                 bool clash = map_ && map_->ok() && !map_->labelAreaFree(b.x0, b.y0, b.x1, b.y1);
                 for (int i = 0; i < placedCount && !clash; ++i) clash = overlaps(b, placed[i]);
                 for (int i = 0; i < spotCount && !clash; ++i) {
@@ -296,8 +296,8 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
 
     drawBanner(fb, st);
     if (st.cardIncomingPct >= 0) {  // a file coming to the card: how far it got, under the bar
-        fb.fillRect(0, kBarH, W, 2, kRule);
-        fb.fillRect(0, kBarH, W * st.cardIncomingPct / 100, 2, kAmber);
+        fb.fillRect(0, mapTop_, W, 2, kRule);
+        fb.fillRect(0, mapTop_, W * st.cardIncomingPct / 100, 2, kAmber);
     }
     fb.resetClip();
 }
@@ -337,6 +337,10 @@ void Ui::drawToast(Canvas& fb) {
     fb.text(W / 2, H - 32, toast_, kText, kFontRegular, Align::Center);
 }
 
+// What the map cannot show by itself: no connection, or data that is late.
+// Without a connection it is a line under the status bar, which leaves the map
+// and its keys as they are: the last aircraft received can still be looked at,
+// and the map moved.
 void Ui::drawBanner(Canvas& fb, const Status& st) {
     auto small = [&](const char* text, Color col) {
         const int w = Canvas::textWidth(text) + 10;
@@ -344,21 +348,19 @@ void Ui::drawBanner(Canvas& fb, const Status& st) {
         fb.text(W / 2, kBarH + 13, text, col, kFontRegular, Align::Center);
     };
     char ageText[28];
-    if (st.link == LinkKind::None) {
-        if (st.wifiConnecting && !st.hasData) {
-            small(tr(Str::WifiConnecting), kText);
-            return;
-        }
-        fb.shade(0, kBarH, W, H - kBarH, kBar, 150);
-        fb.fillRect(4, 60, W - 8, 38, kBar);
-        fb.rect(4, 60, W - 8, 38, kWarn);
-        fb.text(W / 2, 76, tr(Str::NoLink), kWarn, kFontRegular, Align::Center);
+    if (noLinkNotice(st)) {
+        fb.fillRect(0, kBarH, W, kNoticeH, kBar);
+        fb.hline(0, kBarH, W, kRule);
+        fb.hline(0, kBarH + kNoticeH - 1, W, kWarn);
         if (st.hasData) {
-            fmt::age(st.dataAgeSec, ageText, sizeof ageText);
-            fb.text(W / 2, 89, ageText, kDim, kFontRegular, Align::Center);
-        } else {  // a new device: no network saved and no phone yet
-            fb.text(W / 2, 89, tr(Str::OpenApp), kText, kFontRegular, Align::Center);
+            fb.text(4, kBarH + 9, tr(Str::NoLink), kWarn);
+            fmt::ageShort(st.dataAgeSec, ageText, sizeof ageText);
+            fb.text(W - 4, kBarH + 9, ageText, kDim, kFontRegular, Align::Right);
+        } else {  // a new device, with no network saved and no phone yet: what to do
+            fb.text(W / 2, kBarH + 9, tr(Str::OpenApp), kWarn, kFontRegular, Align::Center);
         }
+    } else if (st.link == LinkKind::None) {
+        small(tr(Str::WifiConnecting), kText);
     } else if (!st.hasData) {
         small(tr(Str::Loading), kText);
     } else if (st.dataAgeSec > 45) {

@@ -1,5 +1,6 @@
 #include "pr/format.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -69,6 +70,13 @@ void verticalRate(const Aircraft& a, Units u, char* out, size_t cap) {
 void age(uint32_t seconds, char* out, size_t cap) {
     if (seconds < 120) std::snprintf(out, cap, "%s %u %s", tr(Str::DataAge), unsigned(seconds), tr(Str::AgeSecSuffix));
     else std::snprintf(out, cap, "%s %u %s", tr(Str::DataAge), unsigned(seconds / 60), tr(Str::AgeMinSuffix));
+}
+
+// The units are the same letters in every language of the interface.
+void ageShort(uint32_t seconds, char* out, size_t cap) {
+    if (seconds < 120) std::snprintf(out, cap, "%u S", unsigned(seconds));
+    else if (seconds < 120 * 60) std::snprintf(out, cap, "%u MIN", unsigned(seconds / 60));
+    else std::snprintf(out, cap, "%u H", unsigned(std::min<uint32_t>(seconds / 3600, 999)));
 }
 
 }  // namespace fmt

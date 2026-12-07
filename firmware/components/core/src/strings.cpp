@@ -129,7 +129,7 @@ const char* const kEnglish[] = {
 const char* const kItalian[] = {
     // map
     "NESSUN AEREO",
-    "NESSUN COLLEGAMENTO",
+    "NON COLLEGATO",
     "APRI L'APP",
     "DATI DI",
     "MIN FA",

@@ -128,7 +128,7 @@ bool Ui::passes(const Aircraft& a) const {
 bool Ui::onScreen(const Aircraft& a, const View& v) const {
     float x, y;
     v.toScreen(a.pos, x, y);
-    return x > 4 && x < kScreenW - 4 && y > theme::kBarH + 4 && y < kScreenH - theme::kStripH - 2;
+    return x > 4 && x < kScreenW - 4 && y > mapTop_ + 4 && y < kScreenH - theme::kStripH - 2;
 }
 
 // Fills `out` with indices into the traffic store, nearest to the centre first.
@@ -597,6 +597,7 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     nowMs_ = nowMs;
     setLanguage(s_.language);  // the settings may have come from the phone
     phoneConnected_ = st.phoneConnected;
+    mapTop_ = theme::kBarH + (noLinkNotice(st) ? theme::kNoticeH : 0);
     if (lastKeyMs_ == 0) lastKeyMs_ = nowMs ? nowMs : 1;
     updating_ = st.updatePercent != -1;
     updateWaiting_ = st.updateVersion[0] != 0;

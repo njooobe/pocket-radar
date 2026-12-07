@@ -9,6 +9,7 @@
 #include "pr/basemap.h"
 #include "pr/canvas.h"
 #include "pr/settings.h"
+#include "pr/theme.h"
 #include "pr/traffic.h"
 
 namespace pr {
@@ -45,6 +46,12 @@ struct Status {
     const char* ip = "";
     const char* version = "";
 };
+
+// Whether the map has the no-connection line over its top. Joining Wi-Fi
+// before any data is not that yet: it has its own small note.
+inline bool noLinkNotice(const Status& st) {
+    return st.link == LinkKind::None && (st.hasData || !st.wifiConnecting);
+}
 
 // Things the interface asks the platform to do.
 enum class Alert : uint8_t { Overhead, Emergency };
@@ -174,6 +181,7 @@ private:
     bool asleep_ = false;
     bool dimmed_ = false;  // the light is lowered: nobody has touched a key for a while
     bool phoneConnected_ = false;
+    int mapTop_ = theme::kBarH;    // the first row of the map in sight: under the no-connection line, when it is there
     bool updating_ = false;        // a firmware is being installed: the screen says so and the keys wait
     bool havePhonePos_ = false;
     LatLon phonePos_;

@@ -2404,6 +2404,104 @@ static void testFormat() {
     fmt::age(75, b, sizeof b);
     CHECK(!std::strcmp(b, "DATI DI 75 S FA"));
     setLanguage(Language::English);
+    // The age alone: seconds, then minutes, then hours, never more than three digits.
+    fmt::ageShort(119, b, sizeof b);
+    CHECK(!std::strcmp(b, "119 S"));
+    fmt::ageShort(120, b, sizeof b);
+    CHECK(!std::strcmp(b, "2 MIN"));
+    fmt::ageShort(120 * 60 - 1, b, sizeof b);
+    CHECK(!std::strcmp(b, "119 MIN"));
+    fmt::ageShort(120 * 60, b, sizeof b);
+    CHECK(!std::strcmp(b, "2 H"));
+    fmt::ageShort(0xFFFFFFFFu, b, sizeof b);
+    CHECK(!std::strcmp(b, "999 H"));
+}
+
+// ---------------------------------------------------------- no connection ---
+
+// Without a connection the map stays in use: a line under the status bar says
+// so, and the rest is as it was.
+static void testNoLinkNotice() {
+    using namespace theme;
+    Settings s;
+    s.setDefaults();
+    s.zoom = 2;
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, nullptr, host);
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas fb(px.data(), kScreenW, kScreenH);
+    uint32_t now = 1000;
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+    ui.render(fb, st, now += 100);
+
+    auto row = [&](int y, Color c) {
+        for (int x = 0; x < kScreenW; ++x) {
+            if (px[y * kScreenW + x] != c) return false;
+        }
+        return true;
+    };
+    const int lineEnd = kBarH + kNoticeH;  // the first row under the line
+    const View v = ui.view();
+    const LatLon home = s.places[0].pos;
+    const Aircraft middle = plane(0xC1, home.lat - 0.05, home.lon, 0, 90);
+    t.beginSnapshot();
+    t.add(middle, 0);
+    t.endSnapshot();
+    ui.render(fb, st, now += 100);
+    const std::vector<Color> linked = px;
+    CHECK(!row(lineEnd - 1, kWarn));
+
+    // The line, and under it the same picture: nothing is darkened or covered.
+    st.link = LinkKind::None;
+    st.dataAgeSec = 130;
+    ui.render(fb, st, now += 100);
+    CHECK(row(lineEnd - 1, kWarn));
+    CHECK(std::equal(px.begin() + lineEnd * kScreenW, px.end(), linked.begin() + lineEnd * kScreenW));
+
+    // The keys still work, on what is in sight: an aircraft in the rows the
+    // line takes is not, and cannot be chosen until the line goes.
+    t.beginSnapshot();
+    t.add(middle, 0);
+    t.add(plane(0xC2, home.lat + (kMapCy - (kBarH + 9)) / v.pxPerDegLat(), home.lon, 0, 90), 0);
+    t.endSnapshot();
+    ui.render(fb, st, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.selected() == 0xC1);
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0xC1);
+    ui.render(fb, st, now += 100);
+    CHECK(row(lineEnd - 1, kWarn) && row(kScreenH - kStripH, kAmber));  // its strip, as bright as ever
+
+    // A file coming to the card has its line under this one.
+    st.cardIncomingPct = 50;
+    ui.render(fb, st, now += 100);
+    CHECK(px[lineEnd * kScreenW] == kAmber && px[lineEnd * kScreenW + kScreenW - 1] == kRule);
+    st.cardIncomingPct = -1;
+
+    // The connection is back: no line, and the other aircraft can be chosen.
+    st.link = LinkKind::Wifi;
+    st.dataAgeSec = 0;
+    ui.render(fb, st, now += 100);
+    CHECK(!row(lineEnd - 1, kWarn));
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0xC2);
+    st.link = LinkKind::None;  // ... and lost while that one is chosen: it is let go
+    ui.render(fb, st, now += 100);
+    CHECK(ui.selected() == 0);
+
+    // Wi-Fi being joined for the first time has its own note, not the line; a
+    // new device, which knows no network, has the line, saying what to do.
+    st.hasData = false;
+    st.wifiConnecting = true;
+    ui.render(fb, st, now += 100);
+    CHECK(!row(lineEnd - 1, kWarn));
+    st.wifiConnecting = false;
+    ui.render(fb, st, now += 100);
+    CHECK(row(lineEnd - 1, kWarn));
 }
 
 // ------------------------------------------------------------ text fits ------
@@ -2469,8 +2567,11 @@ static void testTextFits() {
         st.hasData = true;
         st.dataAgeSec = 119;
         look("no link, data seconds old");
-        st.dataAgeSec = 999 * 60;
+        st.dataAgeSec = 120 * 60 - 1;  // the widest age there is: "119 MIN"
+        look("no link, data minutes old");
+        st.dataAgeSec = 999 * 3600;
         look("no link, data hours old");
+        st.dataAgeSec = 999 * 60;
         st.link = LinkKind::Wifi;
         look("old data");
         st.hasData = false;
@@ -2753,6 +2854,7 @@ int main() {
     testUi();
     testCardDownload();
     testMapLanguage();
+    testNoLinkNotice();
     testTextFits();
     testPhoneLink();
     testProviders();

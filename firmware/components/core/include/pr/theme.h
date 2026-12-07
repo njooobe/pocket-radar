@@ -9,6 +9,7 @@ namespace theme {
 constexpr int kBarH = 11;    // status bar height
 constexpr int kMapCy = 86;   // screen row of the map centre
 constexpr int kStripH = 26;  // info strip shown under a selected aircraft
+constexpr int kNoticeH = 13; // the line under the status bar that says there is no connection
 
 constexpr Color kBar = hex(0x0A1319);
 constexpr Color kPanel = hex(0x111D25);

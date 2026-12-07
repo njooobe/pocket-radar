@@ -9,7 +9,7 @@ namespace pr {
 enum class Str : uint8_t {
     // map
     NoAircraft,
-    NoLink,
+    NoLink,         // with the age of the data beside it, on one line
     OpenApp,        // what to do when nothing has ever been received
     DataAge,        // "DATA FROM" 12 "S AGO"
     AgeMinSuffix,
