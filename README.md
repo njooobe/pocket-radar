@@ -76,12 +76,13 @@ SD card; *SD card* shows the space and lets you eject the card, mount it (also
 one put in while the device is on), format it and, with Wi-Fi, download the
 detailed map onto it. When the card holds a new firmware, *Update* appears too.
 
-◀ and ▶ pressed together on the map, or *Move map*, the first row of the menu,
-move the view with the keys: an arrow from the middle shows where ● takes it,
+◀ and ▶ pressed together on the map, or *Move map* in the menu, move the view
+with the keys: an arrow from the middle shows where ● takes it,
 a quarter of the screen a press, and ◀ ▶ turn the arrow an eighth of a turn.
 The two keys together again, or ● held, go back to the map and its zoom. A
 cross marks the middle of a moved map: it stays there, with the aircraft
-around it, until a place is chosen again (from the menu or the app). *Save place* then
+around it, until a place is chosen again (from the app, or from the menu: its
+first row, so ● held and then ● brings the map back). *Save place* then
 keeps it among the places (at most six), named after the nearest city or town
 the map shows, or by its coordinates when there is none; the app can rename it.
 

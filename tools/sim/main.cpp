@@ -215,7 +215,7 @@ const Scene kScenes[] = {
     {"card-incoming", "HRRRRRRRRRRRRO", 2, "incoming"},
     {"card-download", "HRRRRRRRRRRRRO", 2, "download"},
     {"card-failed", "HRRRRRRRRRRRRO", 2, "failed"},
-    {"move", "BROOR", 2, ""},     {"menu-moved", "HOOHH", 2, ""},
+    {"move", "BROOR", 2, ""},     {"menu-moved", "BOBH", 2, ""},
 };
 const int kSceneCount = int(sizeof(kScenes) / sizeof(kScenes[0]));
 

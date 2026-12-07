@@ -258,8 +258,10 @@ void Ui::toast(const char* text, uint32_t nowMs) {
 
 int Ui::menuItems(MenuItem* out) const {
     int n = 0;
-    out[n++] = MenuItem::Move;  // first: OK held and then OK, from the map, moves it
+    // The place first: OK held and then OK goes to the next one, or back to
+    // it when the map was moved (which the two side keys do from the map).
     out[n++] = MenuItem::Place;
+    out[n++] = MenuItem::Move;
     if (moved_) out[n++] = MenuItem::SavePlace;
     out[n++] = MenuItem::Brightness;
     out[n++] = MenuItem::Filter;

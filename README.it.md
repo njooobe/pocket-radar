@@ -78,12 +78,13 @@ permette di smontarla, montarla (anche una inserita a dispositivo acceso),
 formattarla e, con il Wi-Fi, scaricarci la mappa dettagliata. Se sulla scheda
 c'è un firmware nuovo compare anche *Aggiorna*.
 
-◀ e ▶ premuti insieme sulla mappa, oppure *Sposta mappa*, la prima voce del
-menu, spostano la vista con i tasti: una freccia dal centro mostra dove la
+◀ e ▶ premuti insieme sulla mappa, oppure *Sposta mappa* nel menu, spostano
+la vista con i tasti: una freccia dal centro mostra dove la
 porta ●, un quarto di schermo a pressione, e ◀ ▶ girano la freccia di un ottavo
 di giro. Di nuovo i due tasti insieme, o ● tenuto, e si torna alla mappa e al
 suo zoom. Una croce segna il centro di una mappa spostata: resta lì, con gli
-aerei intorno, finché non si sceglie di nuovo un luogo (dal menu o dall'app). *Salva luogo* la tiene
+aerei intorno, finché non si sceglie di nuovo un luogo (dall'app, o dal menu:
+è la sua prima voce, quindi ● tenuto e poi ● riporta la mappa indietro). *Salva luogo* la tiene
 poi tra i luoghi (al massimo sei), con il nome della città o del paese più
 vicino tra quelli della mappa, o con le coordinate se non ce n'è; l'app può
 rinominarlo.

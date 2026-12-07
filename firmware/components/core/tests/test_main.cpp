@@ -1584,7 +1584,6 @@ static void testUi() {
     // Menu: place cycling, brightness, filter, info, power off.
     ui.key(Key::OkLong, now += 100);
     CHECK(ui.screen() == Ui::Screen::Menu);
-    ui.key(Key::Right, now += 100);  // the place: the second row, after "move map"
     ui.render(fb, st, now);
     s.placeCount = 2;
     std::strcpy(s.places[1].name, "LAVORO");
@@ -1617,13 +1616,13 @@ static void testUi() {
     ui.key(Key::Ok, now += 100);
     CHECK(s.activePlace == 0);
 
-    // Moving the map, from the menu's first row: an arrow from the middle
+    // Moving the map, from the menu's second row: an arrow from the middle
     // shows where OK takes it, a quarter of the screen away, and the side keys
     // turn the arrow an eighth of a turn.
     {
         s.zoom = 2;
         s.filter = Filter::All;
-        ui.key(Key::Left, now += 100);
+        ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Move && !ui.moved());
         ui.render(fb, st, now);
@@ -1733,7 +1732,8 @@ static void testUi() {
         s.places[0].pos.lat -= 0.5;
         ui.invalidate();
         auto moveEast = [&]() {
-            ui.key(Key::OkLong, now += 100);  // the menu, on "move map"
+            ui.key(Key::OkLong, now += 100);  // the menu
+            ui.key(Key::Right, now += 100);   // move the map
             ui.key(Key::Ok, now += 100);
             ui.key(Key::Right, now += 100);
             ui.key(Key::Right, now += 100);   // east
@@ -1761,10 +1761,9 @@ static void testUi() {
         ui.invalidate();
         CHECK(!ui.moved());
 
-        // The menu's second row says the map was moved, and brings it back.
+        // The menu's first row says the map was moved, and brings it back: OK held, OK.
         moveEast();
         ui.key(Key::OkLong, now += 100);
-        ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(!ui.moved() && s.activePlace == 0 && ui.screen() == Ui::Screen::Menu);
         ui.key(Key::OkLong, now += 100);
@@ -1798,7 +1797,7 @@ static void testUi() {
         CHECK(s.placeCount == Settings::kMaxPlaces && ui.moved() && !std::strcmp(ui.toastText(), tr(Str::PlacesFull)));
         now += 2000;
 
-        // As before, for what follows: two places, the first, the menu on its second row.
+        // As before, for what follows: two places, the first, the menu on "move map".
         s.placeCount = 2;
         s.activePlace = 0;
         ui.invalidate();
@@ -2803,7 +2802,8 @@ static void testTextFits() {
 
         // Moving the map, with the arrow each way; then the menu of a moved map.
         ui.key(Key::OkLong, now += 100);  // back to the map...
-        ui.key(Key::OkLong, now += 100);  // ...and into the menu, on "move map"
+        ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
+        ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Move);
         for (int heading = 0; heading < 8; ++heading) {
@@ -2819,8 +2819,8 @@ static void testTextFits() {
             look("menu, a moved map");
             ui.key(Key::Right, now += 100);
         }
-        for (int row = 0; row < 2; ++row) ui.key(Key::Left, now += 100);
-        ui.key(Key::Ok, now += 100);  // back to the place, from the second row
+        for (int row = 0; row < 3; ++row) ui.key(Key::Left, now += 100);
+        ui.key(Key::Ok, now += 100);  // back to the place
         CHECK(!ui.moved());
         s.zoom = 2;
 
