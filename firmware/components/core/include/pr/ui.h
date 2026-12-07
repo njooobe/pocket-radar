@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "pr/basemap.h"
+#include "pr/aircraft_info.h"
 #include "pr/canvas.h"
 #include "pr/data_list.h"
 #include "pr/settings.h"
@@ -87,13 +88,19 @@ class Ui {
 public:
     // Move: the map, with the side keys moving it (from the menu).
     // Look: the map, with the keys choosing what it shows (from the menu).
-    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card, Move, Look };
+    // Aircraft: what the selected aircraft is, after the page of its flight.
+    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card, Move, Look, Aircraft };
 
     Ui(Settings& settings, Traffic& traffic, RouteCache& routes, Basemap* map, Host& host);
     ~Ui();
 
     void key(Key k, uint32_t nowMs);
     void render(Canvas& fb, const Status& status, uint32_t nowMs);
+
+    // The tables that say what a type of aircraft is and whose a callsign is, or
+    // nullptr when there are none (no card, no file): the aircraft's page then
+    // shows what the transponder says. They may come and go with the card.
+    void setAircraftInfo(const AircraftInfo* info) { info_ = info; }
 
     // The place chosen, or where the phone is: what "overhead" and a flight's
     // distance refer to.
@@ -144,6 +151,7 @@ private:
 
     void drawMap(Canvas& fb, const Status& st);
     void drawDetail(Canvas& fb);
+    void drawAircraft(Canvas& fb);
     void drawMenu(Canvas& fb, const Status& st);
     void drawInfo(Canvas& fb, const Status& st);
     void drawCard(Canvas& fb, const Status& st);
@@ -160,6 +168,8 @@ private:
     RouteCache& routes_;
     Basemap* map_;
     Host& host_;
+    const AircraftInfo* info_ = nullptr;
+    bool knowsAircraft() const { return info_ && info_->ok(); }
 
     Screen screen_ = Screen::Map;
     uint32_t sel_ = 0;

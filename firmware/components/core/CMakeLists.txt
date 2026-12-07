@@ -2,6 +2,7 @@
 # static library for the PC simulator and the tests. Keep it free of platform code.
 set(PR_CORE_SRCS
     src/adsb_json.cpp
+    src/aircraft_info.cpp
     src/basemap.cpp
     src/canvas.cpp
     src/data_list.cpp

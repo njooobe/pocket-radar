@@ -212,10 +212,16 @@ object Radar {
                 view = ViewRequest(41.9028, 12.4964, 66, 8, wantTraffic = false, followPhone = false),
                 card = CardInfo(
                     state = CardState.READY, sizeMb = 3780, freeMb = 3758, firmware = "",
-                    files = listOf(CardFile("basemap.prmap", 22_269_652), CardFile("log.txt", 48_213)),
-                    data = listOf(CardData("basemap.prmap", 2, 22_269_652, 0xf7976dcbL)),
+                    files = listOf(CardFile("basemap.prmap", 22_269_652), CardFile("aircraft.prair", 259_104), CardFile("log.txt", 48_213)),
+                    data = listOf(
+                        CardData("basemap.prmap", 2, 22_269_652, 0xf7976dcbL),
+                        CardData("aircraft.prair", 1, 259_104, 0x37248719L),
+                    ),
                 ),
-                dataList = listOf(DataEntry("basemap.prmap", 2, 22_269_652, 0xf7976dcbL, "https://example.org/basemap.prmap")),
+                dataList = listOf(
+                    DataEntry("basemap.prmap", 2, 22_269_652, 0xf7976dcbL, "https://example.org/basemap.prmap"),
+                    DataEntry("aircraft.prair", 1, 259_104, 0x37248719L, "https://example.org/aircraft.prair"),
+                ),
             )
         }
     }

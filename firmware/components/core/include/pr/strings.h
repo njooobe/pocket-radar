@@ -29,6 +29,30 @@ enum class Str : uint8_t {
     RouteSearching,
     HintOther,
     HintMap,
+    // the aircraft's own page
+    HintAircraft,
+    Kind,            // shown only for what is not an ordinary aeroplane
+    KindSeaplane,
+    KindAmphibian,
+    KindHelicopter,
+    KindGyrocopter,
+    KindTiltrotor,
+    Engines,
+    EngineJet,
+    EngineTurboprop,
+    EngineTurbine,   // a helicopter's
+    EnginePiston,
+    EngineElectric,
+    EngineElectricMany,  // after a number that is not one, where the language tells them apart
+    EngineRocket,
+    EnginesNone,     // a glider
+    Weight,          // the class the type is in for the wake it leaves
+    WeightLight,
+    WeightMedium,
+    WeightHeavy,
+    WeightSuper,
+    IcaoAddress,     // the 24 bits the transponder is known by
+    TypeUnknown,
     // menu
     Menu,
     Place,
@@ -92,6 +116,7 @@ enum class Str : uint8_t {
     Battery,
     Version,
     MapData,
+    AircraftData,    // the tables that name the aircraft, as a file to download
     Present,
     Missing,
     MapOnCard,      // the map in use is the one on the SD card

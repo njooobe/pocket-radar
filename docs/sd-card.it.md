@@ -10,6 +10,7 @@ funziona uguale. Con una scheda **FAT32** inserita (collegamenti in
 | File | A cosa serve |
 |---|---|
 | `basemap.prmap` | una mappa al posto di quella interna (stesso formato, può essere più grande e più dettagliata) |
+| `aircraft.prair` | i nomi dei tipi di aereo e delle compagnie: con questo file la pagina di un volo porta a una pagina sull'aereo |
 | `firmware.bin` | un firmware nuovo da installare: nel menu compare la voce *Aggiorna* |
 | `log.txt` | gli avvisi del firmware con data e ora: resta anche dopo lo spegnimento. Oltre 256 KB diventa `log.old` |
 
@@ -30,7 +31,9 @@ scheda, quanto spazio resta e quali file ci sono, e permette di:
   mezzo; altrimenti il telefono la scarica e la manda via Bluetooth, 7-8
   minuti per i suoi 22 MB. In entrambi i casi la sezione e la notifica
   dell'app segnano a che punto è, e così la schermata Scheda SD del
-  dispositivo; intanto il dispositivo continua a mostrare gli aerei;
+  dispositivo; intanto il dispositivo continua a mostrare gli aerei. I nomi di aerei e
+  compagnie arrivano allo stesso modo, con lo stesso pulsante: un quarto di
+  megabyte;
 - **copiare il firmware** che l'app porta con sé, in mezzo minuto;
 - **installare** il firmware che aspetta sulla scheda (il dispositivo si
   riavvia, con le stesse impostazioni);
@@ -47,7 +50,7 @@ frattempo il dispositivo si è riavviato, ricomincia da capo. Le regole sono in
 
 L'app porta il firmware solo se c'era quando è stata costruita
 (`firmware/build/pocket_radar.bin`), e lo propone solo se è di una versione
-diversa da quella del dispositivo. Quale mappa scaricare lo impara da un breve
+diversa da quella del dispositivo. Quali file scaricare lo impara da un breve
 elenco che il progetto pubblica ([più sotto](#lelenco-dei-file)); senza
 internet sul telefono la sezione dice che non ha potuto controllare, e nulla
 di più cambia.
@@ -136,6 +139,39 @@ I nomi dei centri abitati vengono da [GeoNames](https://www.geonames.org/)
 (licenza CC BY 4.0); il resto da Natural Earth e OurAirports, come la mappa
 interna.
 
+## I nomi di aerei e compagnie
+
+Il traffico dice di ogni aereo le marche e il tipo in quattro lettere
+(`A21N`). Con `aircraft.prair` sulla scheda il dispositivo sa anche che cosa
+vogliono dire quelle lettere, e di chi è il volo. Nella pagina di un volo il
+tasto OK allora dice *Aereo* invece di *Mappa*, e porta a una seconda pagina:
+il nome del tipo (*AIRBUS A-321neo*), la compagnia, le marche, quanti motori e
+di che genere, la classe di peso (leggero, medio, pesante, super) e
+l'indirizzo con cui il transponder è conosciuto. Quello che non è un aeroplano
+qualsiasi lo dice: elicottero, idrovolante, anfibio. Un altro OK porta alla
+mappa. Senza il file la pagina del volo porta alla mappa, come sempre.
+
+La compagnia è quella a cui l'ICAO ha dato le tre lettere del nominativo, con
+il nome con cui è registrata: *Italia Trasporto Aereo* per ITA Airways. Un
+aereo privato, che ha per nominativo le sue marche, non ne ha.
+
+Il file (0,25 MB) arriva come la mappa: *Scarica dati* sul dispositivo,
+*Scarica sulla scheda* nell'app, o a mano dalle
+[release](https://github.com/njooobe/pocket-radar/releases) del progetto. Il
+dispositivo lo legge tutto in memoria quando la scheda viene montata. Per
+costruirlo e pubblicarlo:
+
+```sh
+python3 tools/aircraft/build_aircraft.py        # produce out/aircraft.prair
+tools/dev/data_list.py --tag aircraft-2026-12-07 --file aircraft.prair   # la sua riga dell'elenco, dopo la release
+```
+
+I dati sono le tabelle dei tipi e degli operatori della
+[banca dati degli aerei di Mictronics](https://github.com/Mictronics/aircraft-database),
+resa disponibile con la
+[ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/). Il
+formato è in [tools/aircraft/FORMAT.it.md](../tools/aircraft/FORMAT.it.md).
+
 ## Mandare un file alla scheda dal computer
 
 Oltre che dall'app, un file si può mandare dal computer, che lo passa al
@@ -179,7 +215,7 @@ tolta.
 Dal computer, con la scheda collegata via USB:
 
 ```sh
-tools/dev/radarctl.py sd          # stato della scheda e mappa in uso
+tools/dev/radarctl.py sd          # stato della scheda, mappa in uso, tabelle degli aerei
 tools/dev/radarctl.py sd ls       # i file nella cartella
 tools/dev/radarctl.py sd log      # le ultime righe del registro
 tools/dev/radarctl.py sd rm nome  # cancella un file della cartella

@@ -117,6 +117,7 @@ void chooseMap(State& st) {
             ESP_LOGW(TAG, "no basemap in flash: aircraft will be drawn on an empty background");
         }
     }
+    cardAircraftLook(st.aircraft);  // and the tables that name the aircraft, when the card has them
     if (st.ui) st.ui->invalidate();
 }
 
@@ -319,6 +320,7 @@ extern "C" void app_main(void) {
                  unsigned(st.basemap.airportCount()));
     }
     st.ui.reset(new pr::Ui(st.settings, st.traffic, st.routes, &st.basemap, s_host));
+    st.ui->setAircraftInfo(&st.aircraft);
     board::backlightSet(st.settings.brightness);
 
     net::wifiInit();

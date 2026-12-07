@@ -10,6 +10,7 @@ works just the same. With a **FAT32** card in it (wiring in
 | File | What it is for |
 |---|---|
 | `basemap.prmap` | a map in place of the built-in one (same format, it can be larger and more detailed) |
+| `aircraft.prair` | the names of aircraft types and airlines: with it a flight's page leads to a page about the aircraft |
 | `firmware.bin` | a new firmware to install: the menu shows an *Update* item |
 | `log.txt` | the firmware's warnings with date and time: it stays after switching off. Past 256 KB it becomes `log.old` |
 
@@ -30,7 +31,8 @@ how much space is left and which files are on it, and lets you:
   the phone downloads it and sends it over Bluetooth, 7–8 minutes for its
   22 MB. Either way the section and the app's notification say how far along
   it is, and so does the device's SD card screen; meanwhile the device keeps
-  showing the aircraft;
+  showing the aircraft. The names of aircraft and airlines come the same
+  way, with the same button: a quarter of a megabyte;
 - **copy the firmware** the app carries, in half a minute;
 - **install** the firmware waiting on the card (the device restarts, with the
   same settings);
@@ -46,7 +48,7 @@ the device restarted in the meantime, it starts over. The rules are in
 
 The app carries the firmware only if it was there when the app was built
 (`firmware/build/pocket_radar.bin`), and offers it only when its version
-differs from the device's. Which map to download it learns from a short list
+differs from the device's. Which files to download it learns from a short list
 the project publishes ([below](#the-list-of-files)); without internet on the
 phone the section says it could not check, and nothing else changes.
 
@@ -128,6 +130,38 @@ they read it.
 The town names come from [GeoNames](https://www.geonames.org/) (CC BY 4.0
 license); the rest from Natural Earth and OurAirports, like the built-in map.
 
+## The names of aircraft and airlines
+
+The traffic says each aircraft's registration and its type in four letters
+(`A21N`). With `aircraft.prair` on the card the device also knows what those
+letters mean, and whose the flight is. On the page of a flight the OK key then
+says *Aircraft* instead of *Map*, and leads to a second page: the name of the
+type (*AIRBUS A-321neo*), the airline, the registration, how many engines of
+which kind, the weight class (light, medium, heavy, super) and the address
+the transponder is known by. What is not an ordinary aeroplane says so:
+helicopter, seaplane, amphibian. OK again goes to the map. Without the file
+the flight's page leads to the map, as always.
+
+The airline is the one ICAO gave the callsign's three letters to, under the
+name it is registered with: *Italia Trasporto Aereo* for ITA Airways. A
+private aircraft, whose callsign is its registration, has none.
+
+The file (0.25 MB) comes like the map: *Download data* on the device,
+*Download onto the card* in the app, or by hand from the project's
+[releases](https://github.com/njooobe/pocket-radar/releases). The device reads
+it whole into memory when the card is mounted. To build it and publish it:
+
+```sh
+python3 tools/aircraft/build_aircraft.py        # makes out/aircraft.prair
+tools/dev/data_list.py --tag aircraft-2026-12-07 --file aircraft.prair   # its line of the list, after the release
+```
+
+The data are the tables of types and of operators of the
+[Mictronics aircraft database](https://github.com/Mictronics/aircraft-database),
+made available under the
+[ODC Attribution License](https://opendatacommons.org/licenses/by/1-0/). The
+format is in [tools/aircraft/FORMAT.md](../tools/aircraft/FORMAT.md).
+
 ## Sending a file to the card from the computer
 
 Besides the app, the computer can send a file: it passes it to the device over
@@ -172,7 +206,7 @@ log. Then the option has to be removed.
 From the computer, with the board on USB:
 
 ```sh
-tools/dev/radarctl.py sd          # the card's state and the map in use
+tools/dev/radarctl.py sd          # the card's state, the map in use, the aircraft tables
 tools/dev/radarctl.py sd ls       # the files in the folder
 tools/dev/radarctl.py sd log      # the log's last lines
 tools/dev/radarctl.py sd rm name  # removes a file from the folder

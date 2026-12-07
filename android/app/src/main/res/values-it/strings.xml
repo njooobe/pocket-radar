@@ -148,6 +148,7 @@
     <string name="card_space">%1$s, liberi %2$s</string>
     <string name="card_empty">Nessun file nella cartella del dispositivo.</string>
     <string name="card_asset_map">la mappa dettagliata</string>
+    <string name="card_asset_aircraft">i nomi di aerei e compagnie</string>
     <string name="card_asset_firmware">il firmware</string>
     <string name="card_data_new">Novità: %1$s (%2$s)</string>
     <string name="card_data_download">Scarica sulla scheda</string>
@@ -185,8 +186,9 @@
     <string name="card_mount">Monta</string>
     <string name="card_format">Formatta</string>
     <string name="card_format_title">Formattare la scheda?</string>
-    <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata e il firmware li rimette questa app: la mappa viene scaricata di nuovo.</string>
+    <string name="card_format_explain">Si cancella tutto quello che c\'è sulla scheda. La mappa dettagliata, i nomi degli aerei e il firmware li rimette questa app: quello che non ha dentro viene scaricato di nuovo.</string>
     <string name="card_delete_title">Eliminare %1$s dalla scheda?</string>
+    <string name="card_delete_aircraft">Senza questo file il dispositivo non ha la pagina dell\'aereo, dopo quella del volo. L\'app lo può scaricare di nuovo.</string>
     <string name="card_delete_map">Senza questo file il dispositivo usa la mappa interna, meno dettagliata. L\'app la può scaricare di nuovo.</string>
     <string-array name="dim_options">
         <item>30 secondi</item>

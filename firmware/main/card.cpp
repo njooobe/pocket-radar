@@ -39,6 +39,13 @@ constexpr long kLogMaxBytes = 256 * 1024;   // then log.txt becomes log.old
 constexpr uint32_t kLogEveryMs = 15000;
 
 pr::FileMapSource* s_map = nullptr;
+// The aircraft tables, whole, in the external memory; and whether the card
+// may hold others than those (a card that came, a file that changed).
+constexpr char kAircraftName[] = "aircraft.prair";
+constexpr long kAircraftMaxBytes = 2 * 1024 * 1024;  // eight times what they are today
+uint8_t* s_aircraft = nullptr;
+std::atomic<uint32_t> s_aircraftSize{0};
+std::atomic<bool> s_aircraftStale{true};
 // The file arriving from the computer (cardFetch), touched only with the card
 // held: if the card is unmounted meanwhile, the hook closes it first, so that
 // nothing is left open on a card that is going away.
@@ -55,6 +62,7 @@ std::atomic<bool> s_recordsLoaded{false};
 // Called by the board just before the card is unmounted, with the card held.
 void beforeUnmount() {
     s_recordsLoaded = false;
+    s_aircraftStale = true;  // the card that comes back may be another one
     if (s_map) s_map->close();
     if (s_fetchFile) {
         fclose(s_fetchFile);
@@ -159,6 +167,46 @@ bool cardMapFailed() {
     return s_map && s_map->failed();
 }
 
+void cardAircraftLook(pr::AircraftInfo& info) {
+    if (!s_aircraftStale) return;
+    if (!board::sdUse()) return;  // no card: what was read stays, until one comes
+    s_aircraftStale = false;
+    info.close();
+    heap_caps_free(s_aircraft);
+    s_aircraft = nullptr;
+    s_aircraftSize = 0;
+    char file[64];
+    path(file, sizeof file, kAircraftName);
+    struct stat sb;
+    const bool there = stat(file, &sb) == 0;
+    size_t size = 0;
+    if (there && sb.st_size > 0 && sb.st_size <= kAircraftMaxBytes) {
+        size = size_t(sb.st_size);
+        s_aircraft = static_cast<uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM));
+        FILE* f = s_aircraft ? fopen(file, "rb") : nullptr;
+        const bool whole = f && fread(s_aircraft, 1, size, f) == size;
+        if (f) fclose(f);
+        if (!whole) {
+            heap_caps_free(s_aircraft);
+            s_aircraft = nullptr;
+        }
+    }
+    board::sdDone();
+    if (s_aircraft && info.open(s_aircraft, size)) {
+        s_aircraftSize = uint32_t(size);
+        ESP_LOGI(TAG, "aircraft tables from the card: %u KB", unsigned(size / 1024));
+    } else if (there) {
+        ESP_LOGW(TAG, "%s/%s on the card %s", kCardFolder, kAircraftName,
+                 s_aircraft ? "is not a file of aircraft tables this firmware reads" : "could not be read");
+        heap_caps_free(s_aircraft);
+        s_aircraft = nullptr;
+    }
+}
+
+uint32_t cardAircraftBytes() {
+    return s_aircraftSize;
+}
+
 bool cardSwapIn(const char* part, const char* file) {
     // The map in use may be the very file being replaced. The state is held,
     // so the interface (which draws under it) waits while the old file is let
@@ -169,6 +217,7 @@ bool cardSwapIn(const char* part, const char* file) {
     unlink(file);
     const bool ok = rename(part, file) == 0;
     board::sdDone();
+    s_aircraftStale = true;  // the new file may be the tables
     askCard(CardRequest::Look);  // a new map, a new firmware: the task that draws takes them
     return ok;
 }
@@ -702,6 +751,7 @@ static bool removeFile(const char* name) {
     if (s_map) s_map->close();
     const bool ok = unlink(file) == 0;
     board::sdDone();
+    s_aircraftStale = true;  // the file that went may be the tables
     askCard(CardRequest::Look);
     return ok;
 }

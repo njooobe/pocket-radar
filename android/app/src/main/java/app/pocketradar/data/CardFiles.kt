@@ -19,6 +19,8 @@ import java.nio.ByteOrder
 enum class CardAsset(val fileName: String, @StringRes val label: Int) {
     /** Not inside the app: downloaded from the project's releases (see [DataList]). */
     MAP("basemap.prmap", R.string.card_asset_map),
+    /** The same: the tables with which the device names an aircraft's type and its airline. */
+    AIRCRAFT("aircraft.prair", R.string.card_asset_aircraft),
     FIRMWARE("firmware.bin", R.string.card_asset_firmware);
 
     internal val path: String get() = "card/$fileName"

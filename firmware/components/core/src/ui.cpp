@@ -476,9 +476,12 @@ void Ui::key(Key k, uint32_t nowMs) {
             }
             break;
         case Screen::Detail:
+        case Screen::Aircraft:
             if (k == Key::Left) cycle(-1, false);
             else if (k == Key::Right) cycle(1, false);
-            else {
+            else if (k == Key::Ok && screen_ == Screen::Detail && knowsAircraft()) {
+                screen_ = Screen::Aircraft;  // the flight first, then what flies it
+            } else {
                 screen_ = Screen::Map;
                 const Aircraft* a = current();
                 if (k == Key::OkLong || !a || !onScreen(*a, view())) sel_ = 0;
@@ -700,11 +703,11 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         const Aircraft* a = current();
         if (!a || !passes(*a)) {
             sel_ = 0;
-            if (screen_ == Screen::Detail) screen_ = Screen::Map;
+            if (screen_ == Screen::Detail || screen_ == Screen::Aircraft) screen_ = Screen::Map;
         } else if (screen_ == Screen::Map && !onScreen(*a, view())) {
             sel_ = 0;
         }
-    } else if (screen_ == Screen::Detail) {
+    } else if (screen_ == Screen::Detail || screen_ == Screen::Aircraft) {
         screen_ = Screen::Map;
     }
     if (toastUntil_ && int32_t(nowMs - toastUntil_) > 0) toastUntil_ = 0;
@@ -731,6 +734,7 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
             case Screen::Move:
             case Screen::Look: drawMap(fb, st); break;
             case Screen::Detail: drawDetail(fb); break;
+            case Screen::Aircraft: drawAircraft(fb); break;
             case Screen::Menu: drawMenu(fb, st); break;
             case Screen::Info: drawInfo(fb, st); break;
             case Screen::Card: drawCard(fb, st); break;

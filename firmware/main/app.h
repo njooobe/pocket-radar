@@ -52,6 +52,7 @@ struct State {
     uint32_t drawLastUs = 0, drawMaxUs = 0;       // how long drawing a frame took: the latest, the longest since asked
 
     bool mapOnCard = false;                       // the map in use is the one on the SD card
+    pr::AircraftInfo aircraft;                    // the tables read from the card, when it has them
     CardRequest cardRequest = CardRequest::None;
     bool cardFormatted = false;                   // the latest format went well (for whoever asked)
 };
@@ -116,6 +117,12 @@ void cardSweep();
 pr::MapSource* cardMapOpen();              // the map on the card, or nullptr (no card, no file)
 bool cardMapFailed();                      // the map on the card stopped answering
 void cardMapStats(uint32_t& sizeBytes, uint32_t& reads, uint32_t& inMemory);
+// The aircraft tables (pr/aircraft_info.h): read whole from the card into
+// memory when the card has come, or one of its files has changed, since they
+// were last read. Without a card what was read stays. With the state mutex
+// held, since the interface reads `info` under it.
+void cardAircraftLook(pr::AircraftInfo& info);
+uint32_t cardAircraftBytes();              // how much of them is in memory: 0 for none
 // Downloads `url` into the card's folder as `name`, replacing the file only when
 // all of it arrived (and, if given, its CRC-32 in hexadecimal matches). Prints
 // progress: for the console.

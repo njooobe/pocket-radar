@@ -22,6 +22,10 @@ codice del dispositivo.
 - Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
   aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
   rotta, salita o discesa, distanza, modello e marche.
+- Una pagina sull'aereo, dopo quella del suo volo: il nome del tipo, la
+  compagnia, quanti motori e di che genere, la classe di peso. Servono i nomi
+  di aerei e compagnie sulla scheda SD, un quarto di megabyte che il
+  dispositivo scarica da solo ([docs/sd-card.it.md](docs/sd-card.it.md)).
 - Dove un aereo è stato e dove sta andando: quello selezionato si porta
   dietro il percorso fatto da quando il dispositivo l'ha visto, e davanti ha
   una linea tratteggiata fin dove sarà nei prossimi minuti se continua così,
@@ -64,7 +68,7 @@ codice del dispositivo.
 | Bluetooth acceso solo quando serve | provato sul dispositivo e con il telefono vero: il Bluetooth si spegne da solo due minuti e mezzo dopo l'ultimo messaggio del telefono, l'app mostra l'avviso «fa da solo» e aprendo l'app il collegamento c'è in un secondo e mezzo. *Collega adesso* è **da provare** sul telefono |
 | Luce del display che si abbassa da sola | provata sulla scheda, con il transistor sul GPIO 7 ([hardware/wiring.it.md](hardware/wiring.it.md)) |
 | Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
-| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display, anche scaricando la mappa dettagliata via Wi-Fi (21 MB in 80 s) e togliendo il Wi-Fi a metà, che lascia la mappa che c'era. Con l'elenco dei file: il dispositivo l'ha letto, ha visto che la mappa mancava, l'ha scaricata (22 MB in 85 s) e l'ha detto al «finto telefono», anche quando a chiederla è stato quello. La sezione dell'app, e la mappa scaricata dal telefono, sono **da provare** su un telefono |
+| Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display, anche scaricando la mappa dettagliata via Wi-Fi (21 MB in 80 s) e togliendo il Wi-Fi a metà, che lascia la mappa che c'era. Con l'elenco dei file: il dispositivo l'ha letto, ha visto che la mappa mancava, l'ha scaricata (22 MB in 85 s) e l'ha detto al «finto telefono», anche quando a chiederla è stato quello; i nomi di aerei e compagnie sono arrivati allo stesso modo (proposti come 260 KB, scaricati in pochi secondi) e la pagina dell'aereo ha mostrato gli aerei in volo in quel momento. La sezione dell'app, e la mappa scaricata dal telefono, sono **da provare** su un telefono |
 | Inglese e italiano | dispositivo, app e nomi sulla mappa. Sulla scheda: il menu cambia lingua e la scelta resta dopo un riavvio; i nomi sulla mappa sono controllati nel simulatore e dai test. L'app in italiano è **da provare** sul telefono |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria, contenitore | da fare: [docs/power.it.md](docs/power.it.md) dice quale batteria e come collegarla |
@@ -75,7 +79,8 @@ codice del dispositivo.
 |---|---|---|---|
 | Mappa | zoom | seleziona l'aereo più vicino al centro | menu |
 | Mappa con un aereo selezionato | aereo precedente / successivo | scheda del volo | toglie la selezione |
-| Scheda del volo | altro aereo | torna alla mappa | torna alla mappa senza selezione |
+| Scheda del volo | altro aereo | la pagina dell'aereo (la mappa, quando sulla scheda mancano i nomi degli aerei) | torna alla mappa senza selezione |
+| Pagina dell'aereo | altro aereo | torna alla mappa | torna alla mappa senza selezione |
 | Menu | voce precedente / successiva | cambia la voce | esce |
 | Scheda SD (dal menu) | azione precedente / successiva | la fa (*Formatta* chiede un secondo OK) | torna al menu |
 | Spostare la mappa (◀ e ▶ insieme) | girano la freccia | sposta la mappa dove punta la freccia | torna alla mappa |
@@ -241,6 +246,9 @@ le loro licenze, qui sotto.
 - Mappa: [Natural Earth](https://www.naturalearthdata.com/) e [OurAirports](https://ourairports.com/), pubblico dominio.
   La mappa dettagliata della scheda SD contiene anche i nomi dei centri abitati di
   [GeoNames](https://www.geonames.org/), con licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Nomi dei tipi di aereo e delle compagnie (`aircraft.prair` della scheda SD): la
+  [banca dati degli aerei di Mictronics](https://github.com/Mictronics/aircraft-database),
+  resa disponibile con la [Open Database Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/).
 - Font: Silkscreen, SIL Open Font License 1.1 (`tools/fontgen/OFL.txt`); le
   bitmap ricavate da esso (`firmware/components/core/src/font_data.cpp`) mantengono quella licenza.
 - Posizioni degli aerei: [adsb.fi](https://adsb.fi) (solo per uso personale e non commerciale,

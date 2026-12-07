@@ -149,6 +149,7 @@
     <string name="card_space">%1$s, %2$s free</string>
     <string name="card_empty">No files in the device\'s folder.</string>
     <string name="card_asset_map">the detailed map</string>
+    <string name="card_asset_aircraft">the names of aircraft and airlines</string>
     <string name="card_asset_firmware">the firmware</string>
     <string name="card_data_new">New: %1$s (%2$s)</string>
     <string name="card_data_download">Download onto the card</string>
@@ -185,8 +186,9 @@
     <string name="card_mount">Mount</string>
     <string name="card_format">Format</string>
     <string name="card_format_title">Format the card?</string>
-    <string name="card_format_explain">Everything on the card is erased. This app puts the detailed map and the firmware back: the map is downloaded again.</string>
+    <string name="card_format_explain">Everything on the card is erased. This app puts the detailed map, the names of aircraft and the firmware back: what is not inside it is downloaded again.</string>
     <string name="card_delete_title">Delete %1$s from the card?</string>
+    <string name="card_delete_aircraft">Without this file the device does not have the page about the aircraft, after the one about its flight. The app can download it again.</string>
     <string name="card_delete_map">Without this file the device uses the built-in map, with less detail. The app can download it again.</string>
     <!-- Each language in its own words, as the device shows them: whoever cannot read the current one still finds theirs. -->
     <string-array name="language_options" translatable="false">

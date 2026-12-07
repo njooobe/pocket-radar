@@ -724,7 +724,11 @@ internal fun CardSection(
     confirmDelete?.let { name ->
         Confirm(
             title = stringResource(R.string.card_delete_title, name),
-            text = if (name == CardAsset.MAP.fileName) stringResource(R.string.card_delete_map) else null,
+            text = when (name) {
+                CardAsset.MAP.fileName -> stringResource(R.string.card_delete_map)
+                CardAsset.AIRCRAFT.fileName -> stringResource(R.string.card_delete_aircraft)
+                else -> null
+            },
             action = stringResource(R.string.delete),
             onDismiss = { confirmDelete = null },
             onConfirm = { Radar.cardAction(CardAction.DELETE, name) },

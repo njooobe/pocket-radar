@@ -29,7 +29,7 @@ constexpr size_t kDataListMaxBytes = 4096;  // the list itself: a line a file
 
 // The files the device looks for in the list: the name each has on the card,
 // and the format of it this firmware reads.
-enum class DataFile : uint8_t { Map, Count };
+enum class DataFile : uint8_t { Map, Aircraft, Count };
 struct DataFileInfo {
     const char* name;
     uint16_t format;

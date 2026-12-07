@@ -7,12 +7,14 @@
 //   --map FILE       basemap produced by tools/basemap (optional)
 //   --card           read the map the way the device reads it from the SD card
 //                    (through a file and a cache) and print what each view cost
+//   --aircraft FILE  aircraft tables produced by tools/aircraft (optional): with
+//                    them the flight's page leads to the aircraft's
 //   --traffic FILE   JSON answer from adsb.lol / adsb.fi (optional)
 //   --lat N --lon N  centre of the view (default: first place in the settings)
 //   --zoom N         0 (widest) .. 5
 //   --keys L,R,O,H,B keys pressed before the shot (H = long press of OK, B = both side keys)
 //   --scene ID       one of the contact sheet's scenes (zoom, keys and state):
-//                    zoom0..zoom5, select, detail, menu, info, card, pairing,
+//                    zoom0..zoom5, select, detail, aircraft, menu, info, card, pairing,
 //                    nolink, emergency... (an unknown ID lists them all)
 //   --link wifi|phone|none
 //   --lang en|it     language of the interface (default en)
@@ -96,7 +98,7 @@ void blit(std::vector<uint8_t>& rgb, int imgW, const Frame& f, int ox, int oy, i
 }
 
 struct Options {
-    std::string map, traffic, out, sheet, keys, scene, link = "wifi";
+    std::string map, aircraft, traffic, out, sheet, keys, scene, link = "wifi";
     Language language = Language::English;
     double lat = 0, lon = 0;
     bool hasCenter = false;
@@ -151,6 +153,8 @@ struct World {
     std::unique_ptr<MemoryMapSource> mapSource;
     std::unique_ptr<FileMapSource> mapFile;
     Basemap map;
+    std::vector<uint8_t> aircraftBytes;
+    AircraftInfo aircraftInfo;
     SimHost host;
     Status status;
     uint32_t now = 1000;
@@ -178,6 +182,12 @@ struct World {
             mapBytes = readFile(o.map);
             mapSource.reset(new MemoryMapSource(mapBytes.data(), uint32_t(mapBytes.size())));
             if (!map.open(mapSource.get())) std::fprintf(stderr, "warning: %s is not a valid basemap\n", o.map.c_str());
+        }
+        if (!o.aircraft.empty()) {
+            aircraftBytes = readFile(o.aircraft);
+            if (!aircraftInfo.open(aircraftBytes.data(), aircraftBytes.size())) {
+                std::fprintf(stderr, "warning: %s is not a valid file of aircraft tables\n", o.aircraft.c_str());
+            }
         }
         if (!o.traffic.empty()) {
             const std::vector<uint8_t> json = readFile(o.traffic);
@@ -255,7 +265,7 @@ const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
     {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
     {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
-    {"detail-noroute", "ORO", 2, ""}, {"menu", "H", 2, ""},  {"look", "HRRO", 4, ""},
+    {"detail-noroute", "ORO", 2, ""}, {"aircraft", "OOO", 2, "route"}, {"menu", "H", 2, ""},  {"look", "HRRO", 4, ""},
     {"look-runways", "HRROL", 4, ""},
     {"menu-down", "HRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
     {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
@@ -286,6 +296,7 @@ Frame sceneFrame(const Options& o, const Scene& scene) {
     if (mode == "wificonn" || mode == "loading") so.traffic.clear();
     World w(so);
     Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
+    ui.setAircraftInfo(&w.aircraftInfo);
     if (mode == "tails") w.settings.trails = Trails::All;
     if (mode == "radar") w.settings.trails = Trails::Radar;
     if (mode == "pair") w.status.passkey = 482913;
@@ -363,6 +374,7 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--map") o.map = next();
+        else if (a == "--aircraft") o.aircraft = next();
         else if (a == "--traffic") o.traffic = next();
         else if (a == "--out") o.out = next();
         else if (a == "--sheet") o.sheet = next();
@@ -411,6 +423,7 @@ int main(int argc, char** argv) {
     } else {
         World w(o);
         Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
+        ui.setAircraftInfo(&w.aircraftInfo);
         std::string keys;
         for (char ch : o.keys) {
             if (ch != ',') keys += ch;

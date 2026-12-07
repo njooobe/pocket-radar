@@ -125,13 +125,47 @@ constexpr int kGap = 6;
 // Shortens `s` by whole letters until it is at most `room` pixels wide. For
 // values that come from outside, such as a network or a place name: the texts
 // of the interface are made to fit, and a test holds them to it.
-void cut(char* s, int room) {
+void cut(char* s, int room, const Font& font = kFontRegular) {
     size_t n = std::strlen(s);
-    while (n > 0 && Canvas::textWidth(s) > room) {
+    while (n > 0 && Canvas::textWidth(s, font) > room) {
         do --n;
         while (n > 0 && (uint8_t(s[n]) & 0xC0) == 0x80);  // back to the first byte of the letter
         s[n] = 0;
     }
+}
+
+// A name from outside on one line or two: as many whole words as fit on the
+// first, the rest on the second (when there may be one), cut where the room
+// ends. A first word too long for a line is cut as well.
+void wrap(const char* s, int room, const Font& font, bool two, char* first, char* second, size_t cap) {
+    std::snprintf(first, cap, "%s", s);
+    second[0] = 0;
+    if (Canvas::textWidth(first, font) <= room) return;
+    if (two) {
+        for (size_t n = std::strlen(first); n > 0; --n) {
+            if (first[n] != ' ') continue;
+            first[n] = 0;
+            if (Canvas::textWidth(first, font) > room) continue;
+            std::snprintf(second, cap, "%s", s + n + 1);
+            cut(second, room, font);
+            return;
+        }
+        std::snprintf(first, cap, "%s", s);  // no space to break at
+    }
+    cut(first, room, font);
+}
+
+// The top of the pages about the selected aircraft: its name and, beside it,
+// its type or the transponder code that says "emergency".
+void aircraftTitle(Canvas& fb, const Aircraft& a) {
+    char buf[24];
+    const char* name = a.label(buf, sizeof buf);
+    const int nameW = fb.text(6, 31, name, kWhite, kFontRegular, Align::Left, 2);
+    const char* beside = a.emergency ? Aircraft::squawkOf(a.emergency) : a.type;
+    if (6 + nameW + 4 + Canvas::textWidth(beside) <= W - 6) {
+        fb.text(W - 6, 31, beside, a.emergency ? kWarn : kDim, kFontRegular, Align::Right);
+    }
+    fb.hline(6, 36, W - 12, a.emergency ? kWarn : kAmber);
 }
 
 // The room for the value of a row() beside its label.
@@ -144,6 +178,7 @@ int roomBeside(const char* label) {
 // What the screens call each of the files the device downloads.
 Str dataFileName(DataFile file) {
     switch (file) {
+        case DataFile::Aircraft: return Str::AircraftData;
         case DataFile::Map:
         case DataFile::Count: break;
     }
@@ -565,15 +600,7 @@ void Ui::drawDetail(Canvas& fb) {
     const Aircraft* a = current();
     fb.clear(kPanel);
     if (!a) return;
-    char buf[24];
-    const char* name = a->label(buf, sizeof buf);
-    const int nameW = fb.text(6, 31, name, kWhite, kFontRegular, Align::Left, 2);
-    // Beside the name: the aircraft type, or the transponder code that says "emergency".
-    const char* beside = a->emergency ? Aircraft::squawkOf(a->emergency) : a->type;
-    if (6 + nameW + 4 + Canvas::textWidth(beside) <= W - 6) {
-        fb.text(W - 6, 31, beside, a->emergency ? kWarn : kDim, kFontRegular, Align::Right);
-    }
-    fb.hline(6, 36, W - 12, a->emergency ? kWarn : kAmber);
+    aircraftTitle(fb, *a);
 
     const Route* r = routes_.find(a->callsign);
     // A route the aircraft cannot be flying (an old entry in the database) is not shown.
@@ -609,6 +636,78 @@ void Ui::drawDetail(Canvas& fb) {
     fmt::distance(distanceKm(here(), a->pos), s_.units, v, sizeof v);
     row(fb, y += 11, tr(Str::Distance), v);
     row(fb, y += 11, tr(Str::Registration), a->reg[0] ? a->reg : "--");
+
+    hints(fb, tr(Str::HintOther), tr(knowsAircraft() ? Str::HintAircraft : Str::HintMap));
+}
+
+// What the selected aircraft is: the name of its type and the airline, from
+// the tables on the card, over what the type says about it.
+void Ui::drawAircraft(Canvas& fb) {
+    const Aircraft* a = current();
+    fb.clear(kPanel);
+    if (!a) return;
+    aircraftTitle(fb, *a);
+
+    AircraftInfo::Type type;
+    const bool known = knowsAircraft() && info_->type(a->type, type);
+    const char* airline = knowsAircraft() ? info_->airline(a->callsign) : nullptr;
+
+    // The rows under the names: those the type has something to say for.
+    static const char kKinds[] = "SAHGT";
+    static const Str kKindNames[] = {Str::KindSeaplane, Str::KindAmphibian, Str::KindHelicopter, Str::KindGyrocopter,
+                                     Str::KindTiltrotor};
+    static const char kWeights[] = "LMHJ";
+    static const Str kWeightNames[] = {Str::WeightLight, Str::WeightMedium, Str::WeightHeavy, Str::WeightSuper};
+    const char* kindAt = type.kind ? std::strchr(kKinds, type.kind) : nullptr;  // an ordinary aeroplane is not said
+    const char* weightAt = type.weight ? std::strchr(kWeights, type.weight) : nullptr;
+    char engines[24] = "";
+    if (type.engines == '0') {
+        std::snprintf(engines, sizeof engines, "%s", tr(Str::EnginesNone));
+    } else if (type.engines) {
+        const Str turbine = type.kind == 'H' || type.kind == 'G' ? Str::EngineTurbine : Str::EngineTurboprop;
+        const Str engineKind = type.engineKind == 'J' ? Str::EngineJet : type.engineKind == 'T' ? turbine
+                               : type.engineKind == 'P' ? Str::EnginePiston
+                               : type.engineKind == 'E' ? (type.engines == '1' ? Str::EngineElectric : Str::EngineElectricMany)
+                               : type.engineKind == 'R' ? Str::EngineRocket : Str::Count;
+        // 'C': two engines that turn one propeller.
+        std::snprintf(engines, sizeof engines, "%c%s%s", type.engines == 'C' ? '2' : type.engines,
+                      engineKind == Str::Count ? "" : " ", engineKind == Str::Count ? "" : tr(engineKind));
+    }
+    const int rows = 2 + (kindAt ? 1 : 0) + (engines[0] ? 1 : 0) + (weightAt ? 1 : 0);
+
+    // The names take a line each, and a second one as long as the rows leave room for it.
+    constexpr int kRoom = W - 12, kLine = 10, kRowPitch = 11, kLastRowY = 142;
+    int spare = (kLastRowY - 87 - (rows - 1) * kRowPitch) / kLine;
+    char first[64], second[64];
+    int y = 51;
+    if (known && type.name[0]) {
+        wrap(type.name, kRoom, kFontBold, spare > 0, first, second, sizeof first);
+        fb.text(6, y, first, kWhite, kFontBold);
+        if (second[0]) {
+            fb.text(6, y += kLine, second, kWhite, kFontBold);
+            --spare;
+        }
+    } else {
+        fb.text(airline ? 6 : W / 2, airline ? y : 58, tr(Str::TypeUnknown), kDim, kFontRegular,
+                airline ? Align::Left : Align::Center);
+    }
+    y += 12;
+    if (airline) {
+        wrap(airline, kRoom, kFontRegular, spare > 0, first, second, sizeof first);
+        fb.text(6, y, first, kDim);
+        if (second[0]) fb.text(6, y += kLine, second, kDim);
+    }
+    fb.hline(6, y += 10, W - 12, kRule);
+
+    y += 3;
+    row(fb, y += kRowPitch, tr(Str::Registration), a->reg[0] ? a->reg : "--");
+    if (kindAt) row(fb, y += kRowPitch, tr(Str::Kind), tr(kKindNames[kindAt - kKinds]));
+    if (engines[0]) row(fb, y += kRowPitch, tr(Str::Engines), engines);
+    if (weightAt) row(fb, y += kRowPitch, tr(Str::Weight), tr(kWeightNames[weightAt - kWeights]));
+    char v[12];
+    // An address the receiving network made up, for an aircraft that sends none, is marked as the network marks it.
+    std::snprintf(v, sizeof v, "%s%06lX", a->hex & 0x01000000 ? "~" : "", static_cast<unsigned long>(a->hex & 0xFFFFFF));
+    row(fb, y += kRowPitch, tr(Str::IcaoAddress), v);
 
     hints(fb, tr(Str::HintOther), tr(Str::HintMap));
 }
@@ -783,9 +882,13 @@ void Ui::drawCard(Canvas& fb, const Status& st) {
             std::snprintf(v, sizeof v, "%s", tr(Str::DataFailed));
             color = kWarn;
         } else if (st.dataNews == DataNews::New) {
-            // In megabytes as the card's sizes are, and never "0 MB" for a small file.
-            const unsigned mb = unsigned((uint64_t(st.dataNewKb) * 1024 + 500000) / 1000000);
-            std::snprintf(v, sizeof v, "%s %u MB", tr(Str::DataNew), mb ? mb : 1);
+            // In megabytes as the card's sizes are; a small file in kilobytes, and never "0 KB".
+            const uint64_t bytes = uint64_t(st.dataNewKb) * 1024;
+            if (bytes < 999500) {
+                std::snprintf(v, sizeof v, "%s %u KB", tr(Str::DataNew), unsigned(std::max<uint64_t>((bytes + 500) / 1000, 1)));
+            } else {
+                std::snprintf(v, sizeof v, "%s %u MB", tr(Str::DataNew), unsigned((bytes + 500000) / 1000000));
+            }
             color = kAmber;
         } else {
             std::snprintf(v, sizeof v, "%s", tr(st.dataNews == DataNews::Checking ? Str::DataChecking : Str::DataUpToDate));

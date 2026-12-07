@@ -2436,6 +2436,296 @@ static void testUi() {
     CHECK(ui.queryRadiusKm() > 0);
 }
 
+// ------------------------------------------------------- aircraft tables ------
+
+struct TypeRow {
+    const char* designator;
+    const char* what;  // kind, engines, engine kind, weight: '-' for "not known"
+    const char* name;
+};
+struct OperatorRow {
+    const char* prefix;
+    const char* name;
+};
+
+// Tables as tools/aircraft writes them. The rows are given sorted, as the tool leaves them.
+static std::vector<uint8_t> aircraftTables(const std::vector<TypeRow>& types, const std::vector<OperatorRow>& operators) {
+    std::vector<uint8_t> text(1, 0);
+    auto name = [&](const char* s) {
+        const uint32_t at = uint32_t(text.size());
+        text.insert(text.end(), s, s + std::strlen(s) + 1);
+        return at;
+    };
+    std::vector<uint8_t> m(36, 0);
+    for (const TypeRow& t : types) {
+        uint8_t r[12] = {};
+        std::memcpy(r, t.designator, std::strlen(t.designator));
+        for (int i = 0; i < 4; ++i) r[4 + i] = t.what[i] == '-' ? 0 : uint8_t(t.what[i]);
+        put32(r + 8, name(t.name));
+        m.insert(m.end(), r, r + sizeof r);
+    }
+    for (const OperatorRow& o : operators) {
+        uint8_t r[8] = {};
+        std::memcpy(r, o.prefix, 3);
+        put32(r + 4, name(o.name));
+        m.insert(m.end(), r, r + sizeof r);
+    }
+    std::memcpy(m.data(), "PRAC", 4);
+    put16(&m[4], kAircraftFormatVersion);
+    put32(&m[8], uint32_t(types.size()));
+    put32(&m[12], 36);
+    put32(&m[16], uint32_t(operators.size()));
+    put32(&m[20], uint32_t(36 + 12 * types.size()));
+    put32(&m[24], uint32_t(m.size()));
+    put32(&m[28], uint32_t(text.size()));
+    put32(&m[32], 534);
+    m.insert(m.end(), text.begin(), text.end());
+    return m;
+}
+
+static const std::vector<TypeRow> kTestTypes = {
+    {"A1", "L1PM", "DOUGLAS A-1 Skyraider"},
+    {"A21N", "L2JM", "AIRBUS A-321neo"},
+    {"A388", "L4JJ", "AIRBUS A-380-800"},
+    {"B789", "L2JH", "BOEING 787-9 Dreamliner"},
+    {"C172", "L1PL", "CESSNA 172 Skyhawk"},
+    {"EC35", "H2TL", "AIRBUS HELICOPTERS EC-135/635"},
+    {"GLID", "L0-L", "Glider"},
+    {"P180", "L2TL", "PIAGGIO P-180 Avanti"},
+    {"V22", "T2TM", "BELL-BOEING V-22 Osprey"},
+    {"ZZZZ", "----", ""},
+};
+static const std::vector<OperatorRow> kTestOperators = {
+    {"DLH", "Deutsche Lufthansa AG Koeln"},
+    {"ETH", "Ethiopian Airlines Corporation"},
+    {"ITY", "Italia Trasporto Aereo"},
+    {"RYR", "Ryanair"},
+};
+
+// The tables that name a type and an airline: what is found, what is not, and
+// a file that is not what it says.
+static void testAircraftInfo() {
+    const std::vector<uint8_t> bytes = aircraftTables(kTestTypes, kTestOperators);
+    AircraftInfo info;
+    CHECK(!info.ok());
+    AircraftInfo::Type type;
+    CHECK(!info.type("A21N", type) && info.airline("ITY894") == nullptr);  // nothing open: nothing known
+    CHECK(info.open(bytes.data(), bytes.size()) && info.ok());
+
+    CHECK(info.type("A21N", type));
+    CHECK(std::strcmp(type.name, "AIRBUS A-321neo") == 0);
+    CHECK(type.kind == 'L' && type.engines == '2' && type.engineKind == 'J' && type.weight == 'M');
+    CHECK(info.type("A1", type) && std::strcmp(type.name, "DOUGLAS A-1 Skyraider") == 0);  // the first, and a short one
+    CHECK(info.type("ZZZZ", type) && type.name[0] == 0 && type.kind == 0 && type.weight == 0);  // the last
+    CHECK(info.type("GLID", type) && type.engines == '0' && type.engineKind == 0);
+    CHECK(!info.type("A21", type) && type.name[0] == 0);   // the start of a designator is not the designator
+    CHECK(!info.type("A21NX", type) && !info.type("", type) && !info.type(nullptr, type) && !info.type("B738", type));
+
+    CHECK(std::strcmp(info.airline("ITY894"), "Italia Trasporto Aereo") == 0);
+    CHECK(std::strcmp(info.airline("DLH2CT"), "Deutsche Lufthansa AG Koeln") == 0);
+    CHECK(std::strcmp(info.airline("RYR8TB"), "Ryanair") == 0);
+    CHECK(info.airline("AZA123") == nullptr);  // not in the table
+    CHECK(info.airline("ITYAB") == nullptr);   // letters where a flight has its number: a registration
+    CHECK(info.airline("ITY") == nullptr && info.airline("IT") == nullptr && info.airline("") == nullptr);
+    CHECK(info.airline("ity894") == nullptr && info.airline("9HWDE") == nullptr && info.airline(nullptr) == nullptr);
+
+    info.close();
+    CHECK(!info.ok() && !info.type("A21N", type));
+
+    // A file that is something else, of another version, cut short, or with
+    // tables that say they are longer than the file: not opened at all.
+    {
+        std::vector<uint8_t> bad = bytes;
+        bad[0] = 'X';
+        CHECK(!info.open(bad.data(), bad.size()));
+        bad = bytes;
+        put16(&bad[4], uint16_t(kAircraftFormatVersion + 1));
+        CHECK(!info.open(bad.data(), bad.size()));
+        CHECK(!info.open(bytes.data(), 35) && !info.open(bytes.data(), 0) && !info.open(nullptr, 100));
+        CHECK(!info.open(bytes.data(), bytes.size() - 1));  // the names lose their end
+        bad = bytes;
+        put32(&bad[8], 0x20000000);  // types: more than the file holds, and than 32 bits hold when multiplied
+        CHECK(!info.open(bad.data(), bad.size()));
+        bad = bytes;
+        put32(&bad[20], uint32_t(bad.size() + 1));  // the operators start past the end
+        CHECK(!info.open(bad.data(), bad.size()));
+        bad = bytes;
+        bad.back() = 'x';  // the last name does not end
+        CHECK(!info.open(bad.data(), bad.size()));
+        bad = bytes;
+        put32(&bad[28], 0);  // no names at all
+        CHECK(!info.open(bad.data(), bad.size()));
+        CHECK(!info.ok());
+    }
+    // A name that points past the names is no name, not a read outside the file.
+    {
+        std::vector<uint8_t> odd = bytes;
+        put32(&odd[36 + 12 + 8], 0x7fffffff);  // the second type, A21N
+        CHECK(info.open(odd.data(), odd.size()));
+        CHECK(info.type("A21N", type) && type.name[0] == 0 && type.weight == 'M');
+    }
+    // Empty tables are tables: nothing is found in them.
+    {
+        const std::vector<uint8_t> none = aircraftTables({}, {});
+        CHECK(info.open(none.data(), none.size()));
+        CHECK(!info.type("A21N", type) && info.airline("ITY894") == nullptr);
+    }
+}
+
+// The page about the aircraft itself, after the page of its flight: there only
+// when the tables are, and showing only what they say.
+static void testAircraftPage() {
+    Settings s;
+    s.setDefaults();
+    s.zoom = 2;
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, nullptr, host);
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas fb(px.data(), kScreenW, kScreenH);
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+    uint32_t now = 1000;
+    std::vector<TextBox> texts;
+    fb.traceText(&texts);
+    auto shows = [&](const char* what) {  // a frame now: is that text in it?
+        texts.clear();
+        ui.render(fb, st, now += 100);
+        for (const TextBox& b : texts) {
+            if (b.text == what) return true;
+        }
+        return false;
+    };
+    auto has = [&](const char* what) {  // ... and in the frame just drawn?
+        for (const TextBox& b : texts) {
+            if (b.text == what) return true;
+        }
+        return false;
+    };
+    auto lineOf = [&](const char* what) {  // where a text of the frame just drawn is, or -1
+        for (const TextBox& b : texts) {
+            if (b.text == what) return b.y1;
+        }
+        return -1;
+    };
+
+    const LatLon home = s.places[0].pos;
+    auto fly = [&](const std::vector<Aircraft>& all) {
+        t.beginSnapshot();
+        for (const Aircraft& a : all) t.add(a, 0);
+        t.endSnapshot();
+    };
+    auto craft = [&](uint32_t hex, double north, const char* callsign, const char* type, const char* reg) {
+        Aircraft a = plane(hex, home.lat + north, home.lon, 400, 90);
+        std::strcpy(a.callsign, callsign);
+        std::strcpy(a.type, type);
+        std::strcpy(a.reg, reg);
+        return a;
+    };
+    const Aircraft airliner = craft(0x4CAE18, 0.05, "ITY894", "A21N", "EI-HXB");
+    const Aircraft dreamliner = craft(0x040142, 0.10, "ETH739", "B789", "ET-AUQ");
+    const Aircraft helicopter = craft(0x33FF01, 0.15, "IDRAR", "EC35", "I-DRAR");
+    const Aircraft glider = craft(0x01000000 | 0x4B1234, 0.20, "", "GLID", "");
+    const Aircraft unknown = craft(0x3C65D2, 0.25, "DLH2CT", "B738", "D-AINR");  // a type the tables lack
+    const Aircraft nameless = craft(0x4D2245, 0.30, "", "", "");
+    fly({airliner, dreamliner, helicopter, glider, unknown, nameless});
+
+    // Without the tables the flight's page leads back to the map, as it always did.
+    CHECK(!shows("nothing"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.selected() == 0x4CAE18);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail);
+    CHECK(shows("MAP") && !has("AIRCRAFT"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0x4CAE18);
+
+    // Tables that could not be opened are no tables.
+    AircraftInfo info;
+    ui.setAircraftInfo(&info);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Detail && shows("MAP"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map);
+
+    // With them the key leads to the aircraft, and from there to the map.
+    const std::vector<uint8_t> bytes = aircraftTables(kTestTypes, kTestOperators);
+    CHECK(info.open(bytes.data(), bytes.size()));
+    ui.key(Key::Ok, now += 100);
+    CHECK(shows("AIRCRAFT") && !has("MAP"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0x4CAE18);
+    CHECK(shows("AIRBUS A-321neo") && has("Italia Trasporto Aereo") && has("ITY894") && has("A21N"));
+    CHECK(has("EI-HXB") && has("2 JET") && has("MEDIUM") && has("4CAE18") && has("MAP"));
+    CHECK(!has("KIND") && !has("TYPE NOT KNOWN"));  // an ordinary aeroplane is not called one
+    const int oneLineRows = lineOf("REGISTRATION");
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0x4CAE18);  // still chosen: it is in the picture
+
+    // The side keys go through the aircraft without leaving the page.
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft);
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0x040142);
+    // Names too long for a line take two, and the rows move down by as much.
+    CHECK(shows("BOEING 787-9") && has("Dreamliner") && has("Ethiopian Airlines") && has("Corporation"));
+    CHECK(has("HEAVY") && has("040142"));
+    CHECK(lineOf("REGISTRATION") == oneLineRows + 20);
+
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0x33FF01);
+    // A helicopter is called one, and its engines are turbines; a registration as callsign names no airline.
+    CHECK(shows("HELICOPTER") && has("KIND") && has("2 TURBINE") && has("LIGHT") && has("I-DRAR"));
+    CHECK(has("AIRBUS HELICOPTERS") && has("EC-135/635"));
+    for (const TextBox& b : texts) CHECK(b.y1 < kScreenH - 13 || b.text == "OTHER" || b.text == "MAP");  // five rows and a second line: all above the keys' line
+
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == (0x01000000 | 0x4B1234));
+    // A glider has no engines; an address the network made up is marked; no registration is "--".
+    CHECK(shows("Glider") && has("NONE") && has("~4B1234") && has("--") && has("LIGHT"));
+
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0x3C65D2);
+    // A type the tables lack: said so, with the airline, the registration and the address.
+    CHECK(shows("TYPE NOT KNOWN") && has("Deutsche Lufthansa") && has("AG Koeln") && has("D-AINR") && has("3C65D2"));
+    CHECK(!has("ENGINES") && !has("WEIGHT") && !has("KIND"));
+
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0x4D2245);
+    CHECK(shows("TYPE NOT KNOWN") && has("4D2245") && !has("ENGINES"));
+    ui.key(Key::Left, now += 100);
+    CHECK(ui.selected() == 0x3C65D2 && ui.screen() == Ui::Screen::Aircraft);
+
+    // OK held: the map, with nothing chosen.
+    ui.key(Key::OkLong, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0);
+
+    // The aircraft goes away while its page is open: back to the map.
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0x4CAE18);
+    fly({dreamliner});
+    ui.render(fb, st, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map && ui.selected() == 0);
+
+    // The card goes away while the page is open: the page stays, with what the transponder says.
+    fly({airliner});
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Ok, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Aircraft && shows("AIRBUS A-321neo"));
+    info.close();
+    CHECK(shows("TYPE NOT KNOWN") && has("EI-HXB") && has("4CAE18") && !has("AIRBUS A-321neo"));
+    ui.setAircraftInfo(nullptr);
+    CHECK(shows("TYPE NOT KNOWN"));
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Map);
+}
+
 // The detailed map from the releases, asked for on the card's screen: offered
 // with Wi-Fi and a card ready, not while a file is coming to the card. How the
 // download ended is said once.
@@ -2497,8 +2787,14 @@ static void testCardDownload() {
     st.dataNews = DataNews::New;
     st.dataNewKb = 21748;
     CHECK(shows((std::string(tr(Str::DataNew)) + " 22 MB").c_str()) && shows(tr(Str::CardGetData)));
-    st.dataNewKb = 3;  // never "0 MB"
+    st.dataNewKb = 254;  // a small file in kilobytes, counted as the megabytes are
+    CHECK(shows((std::string(tr(Str::DataNew)) + " 260 KB").c_str()));
+    st.dataNewKb = 976;  // the last of them
+    CHECK(shows((std::string(tr(Str::DataNew)) + " 999 KB").c_str()));
+    st.dataNewKb = 977;
     CHECK(shows((std::string(tr(Str::DataNew)) + " 1 MB").c_str()));
+    st.dataNewKb = 0;  // never "0 KB"
+    CHECK(shows((std::string(tr(Str::DataNew)) + " 1 KB").c_str()));
     st.dataNewKb = 21748;
     lastRow();
     CHECK(host.dataGets == 1 && std::strcmp(ui.toastText(), tr(Str::CardGetting)) == 0);
@@ -3512,6 +3808,81 @@ static void testTextFits() {
         look("details, route unknown");
         ui.key(Key::OkLong, now += 100);  // back to the map, nothing chosen
 
+        // The aircraft's own page, with the widest names and every value its rows can have.
+        {
+            static const char kWide[] = "WWWWWWWWWW WWWWWWWWWWWW WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW W";
+            static const char kOneWord[] = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+            std::vector<TypeRow> types;
+            std::vector<std::string> codes;
+            for (const char* kind = "-LSAHGT"; *kind; ++kind) {
+                for (const char* engineKind = "-JTPER"; *engineKind; ++engineKind) {
+                    for (const char* weight = "-LMHJ"; *weight; ++weight) {
+                        char code[5];
+                        std::snprintf(code, sizeof code, "%c%c%c", *kind == '-' ? 'X' : *kind,
+                                      *engineKind == '-' ? 'X' : *engineKind, *weight == '-' ? 'X' : *weight);
+                        codes.push_back(code);
+                    }
+                }
+            }
+            std::sort(codes.begin(), codes.end());
+            std::vector<std::string> whats;
+            for (const std::string& c : codes) {
+                // The engines: none for the first of each kind, eight for the others.
+                const char what[5] = {c[0] == 'X' ? '-' : c[0], c[1] == 'X' ? '0' : '8', c[1] == 'X' ? '-' : c[1],
+                                      c[2] == 'X' ? '-' : c[2], 0};
+                whats.push_back(what);
+            }
+            for (size_t i = 0; i < codes.size(); ++i) {
+                types.push_back({codes[i].c_str(), whats[i].c_str(), i % 3 == 0 ? kWide : i % 3 == 1 ? kOneWord : "W"});
+            }
+            const std::vector<uint8_t> bytes = aircraftTables(types, {{"WMT", kWide}, {"WWW", kOneWord}});
+            AircraftInfo info;
+            CHECK(info.open(bytes.data(), bytes.size()));
+            ui.setAircraftInfo(&info);
+            ui.key(Key::Ok, now += 100);
+            while (ui.selected() != 0xB1 && now < 200000) ui.key(Key::Right, now += 100);
+            ui.key(Key::Ok, now += 100);
+            look("details, with the aircraft's page after them");
+            ui.key(Key::Ok, now += 100);
+            CHECK(ui.screen() == Ui::Screen::Aircraft && ui.selected() == 0xB1);
+            const Aircraft* shown = nullptr;
+            for (int i = 0; i < t.count(); ++i) {
+                if (t.at(i).hex == 0xB1) shown = &t.at(i);
+            }
+            CHECK(shown != nullptr);
+            if (shown) {
+                Aircraft a = *shown;
+                std::vector<Aircraft> others;
+                for (int i = 0; i < t.count(); ++i) {
+                    if (t.at(i).hex != 0xB1) others.push_back(t.at(i));
+                }
+                auto put = [&] {
+                    t.beginSnapshot();
+                    for (const Aircraft& o : others) t.add(o, 0);
+                    t.add(a, 0);
+                    t.endSnapshot();
+                };
+                for (const std::string& c : codes) {
+                    std::strcpy(a.type, c.c_str());
+                    for (const char* callsign : {"WMT1234W", "WWW1234W", "WWWWWWWW"}) {
+                        std::strcpy(a.callsign, callsign);
+                        put();
+                        char what[40];
+                        std::snprintf(what, sizeof what, "aircraft %s of %s", c.c_str(), callsign);
+                        look(what);
+                    }
+                }
+                std::strcpy(a.type, "WWWW");  // not in the tables
+                a.hex = 0xB1;
+                put();
+                look("aircraft of a type not known");
+                a = *shown;
+                put();  // as it was, for what follows
+            }
+            ui.key(Key::OkLong, now += 100);
+            ui.setAircraftInfo(nullptr);
+        }
+
         // The menu, every row chosen in turn, in several states of the settings.
         ui.key(Key::OkLong, now += 100);
         CHECK(ui.screen() == Ui::Screen::Menu);
@@ -3642,6 +4013,9 @@ static void testTextFits() {
         st.dataNews = DataNews::New;
         st.dataNewKb = 999 * 1024;  // the widest
         look("card, something new");
+        st.dataNewKb = 976;
+        look("card, something small new");
+        st.dataNewKb = 999 * 1024;
         ui.key(Key::Left, now += 100);  // round to the last row
         look("card, the download row");
         ui.key(Key::Ok, now += 100);
@@ -3756,6 +4130,8 @@ int main() {
     testMapFile();
     testUi();
     testCardDownload();
+    testAircraftInfo();
+    testAircraftPage();
     testMapLanguage();
     testKeys();
     testNoLinkNotice();

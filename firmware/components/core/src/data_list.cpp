@@ -1,5 +1,6 @@
 #include "pr/data_list.h"
 
+#include "pr/aircraft_info.h"
 #include "pr/basemap.h"
 
 #include <cstdio>
@@ -52,6 +53,7 @@ bool checksum(const char* s, uint32_t& out) {
 const DataFileInfo& dataFileInfo(DataFile file) {
     static const DataFileInfo kFiles[] = {
         {"basemap.prmap", kMapFormatVersion},
+        {"aircraft.prair", kAircraftFormatVersion},
     };
     static_assert(sizeof kFiles / sizeof kFiles[0] == size_t(DataFile::Count), "one for each file");
     return kFiles[size_t(file) < size_t(DataFile::Count) ? size_t(file) : 0];

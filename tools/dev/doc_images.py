@@ -6,6 +6,7 @@
 The device's screens come from the simulator, so it needs:
   - the simulator:   cmake -S tools/sim -B build && cmake --build build
   - the two maps:    uv run tools/basemap/build_basemap.py (and again with --card)
+  - the aircraft tables:  python3 tools/aircraft/build_aircraft.py
 The app's screens are the ones its tests draw (cd android && ./gradlew
 testDebugUnitTest): they are copied from android/app/build/screens.
 """
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SIM = ROOT / "build" / "pr_sim"
 MAP = ROOT / "out" / "basemap.prmap"
 CARD_MAP = ROOT / "out" / "basemap-card.prmap"
+AIRCRAFT = ROOT / "out" / "aircraft.prair"
 TRAFFIC = ROOT / "tools" / "sim" / "samples" / "rome.json"
 APP_SCREENS = ROOT / "android" / "app" / "build" / "screens"
 IMG = ROOT / "docs" / "img"
@@ -30,6 +32,7 @@ DEVICE = [
     ("lcd-map-wide", "zoom0", False),
     ("lcd-selection", "select", False),
     ("lcd-detail", "detail", False),
+    ("lcd-aircraft", "aircraft", False),
     ("lcd-menu", "menu", False),
     ("lcd-look", "look-runways", True),
     ("lcd-move", "move", False),
@@ -49,7 +52,7 @@ def file_name(base: str, language: str) -> str:
 
 
 def main() -> int:
-    for need in (SIM, MAP, CARD_MAP, TRAFFIC):
+    for need in (SIM, MAP, CARD_MAP, AIRCRAFT, TRAFFIC):
         if not need.exists():
             print(f"missing {need.relative_to(ROOT)}: see the notes at the top of this script")
             return 1
@@ -57,12 +60,12 @@ def main() -> int:
     for language in LANGUAGES:
         for base, scene, card in DEVICE:
             out = IMG / file_name(base, language)
-            args = [SIM, "--map", CARD_MAP if card else MAP, "--traffic", TRAFFIC, "--scene", scene,
+            args = [SIM, "--map", CARD_MAP if card else MAP, "--aircraft", AIRCRAFT, "--traffic", TRAFFIC, "--scene", scene,
                     "--lang", language, "--scale", "2", "--out", out] + (["--card"] if card else [])
             subprocess.run([str(a) for a in args], check=True, capture_output=True)
             made.append(out)
         sheet = IMG / file_name("screens", language)
-        subprocess.run([str(a) for a in (SIM, "--map", MAP, "--traffic", TRAFFIC, "--lang", language,
+        subprocess.run([str(a) for a in (SIM, "--map", MAP, "--aircraft", AIRCRAFT, "--traffic", TRAFFIC, "--lang", language,
                                          "--sheet", sheet)], check=True, capture_output=True)
         made.append(sheet)
         for base in APP:

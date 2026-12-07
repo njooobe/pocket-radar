@@ -251,7 +251,11 @@ class ScreensTest(private val language: String) {
         Radar.startDemo()
         val card = Radar.state.value.card!!
         val list = Radar.state.value.dataList!!
-        val noMap = card.copy(files = card.files.drop(1), data = card.data.map { it.copy(size = 0, crc = null) })
+        // A card with none of the list's files: the map and the names of the aircraft are both to come.
+        val noMap = card.copy(
+            files = card.files.filter { file -> card.data.none { it.name == file.name } },
+            data = card.data.map { it.copy(size = 0, crc = null) },
+        )
         val oldMap = card.copy(data = card.data.map { it.copy(crc = 0x12345678) })  // as long as the new one, by chance
         show {
             Column {
@@ -262,6 +266,9 @@ class ScreensTest(private val language: String) {
         compose.onAllNodesWithText(text(R.string.card_data_download)).assertCountEquals(2)
         val new = text(R.string.card_data_new, text(R.string.card_asset_map), "").substringBefore("(")  // the size is the formatter's business
         compose.onAllNodesWithText(new, substring = true).assertCountEquals(2)
+        // ... and the other file of the list, each on its own line, under the one button.
+        val names = text(R.string.card_data_new, text(R.string.card_asset_aircraft), "").substringBefore("(")
+        compose.onAllNodesWithText(names, substring = true).assertCountEquals(2)
         compose.onNodeWithText(text(R.string.card_data_by_device, plural(R.plurals.card_minutes, 2))).assertExists()
         compose.onNodeWithText(text(R.string.card_data_by_phone, plural(R.plurals.card_minutes, 8))).assertExists()
     }
@@ -296,7 +303,11 @@ class ScreensTest(private val language: String) {
         val map = CardAsset.MAP.fileName
         // What a build of the app with a newer firmware carries.
         val files = listOf(CardAssetInfo(CardAsset.FIRMWARE, 1_509_424, "0.2.1"))
-        val noMap = card.copy(files = card.files.drop(1), data = card.data.map { it.copy(size = 0, crc = null) })
+        // A card with none of the list's files: the map and the names of the aircraft are both to come.
+        val noMap = card.copy(
+            files = card.files.filter { file -> card.data.none { it.name == file.name } },
+            data = card.data.map { it.copy(size = 0, crc = null) },
+        )
         val copying = CardTransfer(map, 22_269_652, written = 10_100_000, bytesPerSec = 48_000)
         draw("app-card") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -324,7 +335,11 @@ class ScreensTest(private val language: String) {
         val list = Radar.state.value.dataList!!
         val map = CardAsset.MAP.fileName
         val files = emptyList<CardAssetInfo>()
-        val noMap = card.copy(files = card.files.drop(1), data = card.data.map { it.copy(size = 0, crc = null) })
+        // The card without the map: the names of the aircraft are still there, and are not offered.
+        val noMap = card.copy(
+            files = card.files.filter { it.name != map },
+            data = card.data.map { if (it.name == map) it.copy(size = 0, crc = null) else it },
+        )
         val downloading = CardTransfer(map, 22_269_652, written = 6_680_000, stage = CardStage.DOWNLOADING)
         val byDevice = CardTransfer(map, 22_269_652, written = 17_900_000, bytesPerSec = 240_000, stage = CardStage.DEVICE)
         show {
@@ -336,7 +351,10 @@ class ScreensTest(private val language: String) {
                 CardSection(noMap, byDevice.copy(result = FileStatus.NO_ANSWER), files, "0.2.0", deviceWifi = true, dataList = list)
             }
         }
-        compose.onNodeWithText(text(R.string.card_data_current, text(R.string.card_asset_map))).assertExists()
+        val both = text(R.string.card_asset_map) + ", " + text(R.string.card_asset_aircraft)
+        compose.onNodeWithText(text(R.string.card_data_current, both)).assertExists()
+        val names = text(R.string.card_data_new, text(R.string.card_asset_aircraft), "").substringBefore("(")
+        compose.onAllNodesWithText(names, substring = true).assertCountEquals(0)
         compose.onNodeWithText(text(R.string.card_downloading, text(R.string.card_asset_map), 29)).assertExists()
         compose.onNodeWithText(text(R.string.card_device_downloading, text(R.string.card_asset_map), 80)).assertExists()
         compose.onAllNodesWithText(text(R.string.card_stop)).assertCountEquals(1)  // the device's own cannot be stopped from here

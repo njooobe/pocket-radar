@@ -17,9 +17,11 @@ build-*/
 sim/build/
 out/
 
-# Downloaded data and built maps
+# Downloaded data, built maps and aircraft tables
 tools/basemap/cache/
+tools/aircraft/cache/
 *.prmap
+*.prair
 
 # Android
 android/.gradle/

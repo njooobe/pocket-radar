@@ -21,6 +21,10 @@ same code as the device.
 - Aircraft updated every few seconds and moved smoothly in between; a card for
   each flight with route, altitude, speed, track, climb or descent, distance,
   model and registration.
+- A page about the aircraft itself, after the one about its flight: the name
+  of its type, the airline, how many engines of which kind, the weight class.
+  It needs the names of aircraft and airlines on the SD card, a quarter of a
+  megabyte the device downloads by itself ([docs/sd-card.md](docs/sd-card.md)).
 - Where an aircraft has been and where it is going: the selected one trails
   the path it has flown since the device first saw it, and a dashed line runs
   ahead of it to where it will be in the next minutes if it keeps going, with
@@ -61,7 +65,7 @@ same code as the device.
 | Bluetooth on only when needed | tested on the device and with the real phone: Bluetooth goes off by itself two and a half minutes after the phone's last message, the app shows the "on its own" notice, and on opening the app the link is up in a second and a half. *Connect now* is **still to try** on the phone |
 | Display light that dims by itself | tested on the board, with the transistor on GPIO 7 ([hardware/wiring.md](hardware/wiring.md)) |
 | Firmware update from the SD card | tested on the board, including the automatic return to the previous firmware when the new one does not start |
-| SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display, also downloading the detailed map over Wi-Fi (21 MB in 80 s) and cutting Wi-Fi halfway, which leaves the map that was there. With the list of files: the device read it, found the map missing, downloaded it (22 MB in 85 s) and said so to the fake phone, also when the fake phone asked for it. The app's section, and the map downloaded by the phone, are **still to try** on a phone |
+| SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display, also downloading the detailed map over Wi-Fi (21 MB in 80 s) and cutting Wi-Fi halfway, which leaves the map that was there. With the list of files: the device read it, found the map missing, downloaded it (22 MB in 85 s) and said so to the fake phone, also when the fake phone asked for it; the names of aircraft and airlines came the same way (offered as 260 KB, downloaded in a few seconds) and the aircraft's page showed the aircraft flying at that moment. The app's section, and the map downloaded by the phone, are **still to try** on a phone |
 | English and Italian | device, app and map names. On the board: the menu switches language and the choice survives a restart; the map names are checked in the simulator and by the tests. The Italian app is **still to try** on the phone |
 | Speaker | firmware ready, **still to try** when the amplifier arrives |
 | Battery, case | to do: [docs/power.md](docs/power.md) says which battery and how to wire it |
@@ -72,7 +76,8 @@ same code as the device.
 |---|---|---|---|
 | Map | zoom | selects the aircraft nearest the center | menu |
 | Map with an aircraft selected | previous / next aircraft | flight card | clears the selection |
-| Flight card | another aircraft | back to the map | back to the map without a selection |
+| Flight card | another aircraft | the aircraft's page (the map, when the card lacks the names of aircraft) | back to the map without a selection |
+| Aircraft page | another aircraft | back to the map | back to the map without a selection |
 | Menu | previous / next item | changes the item | leaves |
 | SD card (from the menu) | previous / next action | does it (*Format* asks for a second OK) | back to the menu |
 | Moving the map (◀ and ▶ together) | turn the arrow | moves the map where the arrow points | back to the map |
@@ -237,6 +242,9 @@ their own licenses, below.
 - Map: [Natural Earth](https://www.naturalearthdata.com/) and [OurAirports](https://ourairports.com/), public domain.
   The SD card's detailed map also holds the names of towns from
   [GeoNames](https://www.geonames.org/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Names of aircraft types and airlines (the SD card's `aircraft.prair`): the
+  [Mictronics aircraft database](https://github.com/Mictronics/aircraft-database),
+  made available under the [Open Database Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/).
 - Font: Silkscreen, SIL Open Font License 1.1 (`tools/fontgen/OFL.txt`); the
   bitmaps made from it (`firmware/components/core/src/font_data.cpp`) keep that license.
 - Aircraft positions: [adsb.fi](https://adsb.fi) (personal, non-commercial use

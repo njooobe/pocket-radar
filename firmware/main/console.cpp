@@ -145,6 +145,9 @@ void printCard(bool onCard, bool mapOk) {
     } else {
         printf("map           %s\n", mapOk ? "built-in" : "missing");
     }
+    const uint32_t aircraft = cardAircraftBytes();
+    if (aircraft) printf("tables        of aircraft types and airlines, from the card (%u KB in memory)\n", unsigned(aircraft / 1024));
+    else printf("tables        none of aircraft types and airlines: no page about the aircraft\n");
     const CardTransfer t = cardFilesProgress();
     if (t.active) {
         printf("from phone    %s: %u%%, %u KB of %u, %u KB/s%s\n", t.name,
@@ -182,7 +185,7 @@ void printStatus() {
     std::lock_guard<std::mutex> lock(st.mutex);
     const pr::LatLon c = st.ui->center();
     static const char* const kLink[] = {"none", "wifi", "phone"};
-    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card", "move", "look"};  // as in Ui::Screen
+    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card", "move", "look", "aircraft"};  // as in Ui::Screen
     printf("version       %s\n", version());
     printf("link          %s\n", kLink[int(sourcesLink())]);
     static const char* const kSleep[] = {"deep sleep", "light sleep", "no sleep"};
