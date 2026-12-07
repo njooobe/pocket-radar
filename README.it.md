@@ -15,6 +15,10 @@ codice del dispositivo.
 
 - Mappa del mondo già a bordo (coste, confini, fiumi, laghi, aree urbane,
   città e aeroporti), sei livelli di zoom da 600 a 20 km di larghezza.
+- Le piste di 17 000 aeroporti e aviosuperfici, dai 150 km di larghezza in
+  giù, con una linea a puntini di cinque miglia nautiche da ogni testata di
+  quelle lunghe: è dove gli aerei si allineano per atterrare (*Piste*, sotto
+  *Mappa* nel menu).
 - Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
   aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
   rotta, salita o discesa, distanza, modello e marche.
@@ -22,8 +26,8 @@ codice del dispositivo.
   dietro il percorso fatto da quando il dispositivo l'ha visto, e davanti ha
   una linea tratteggiata fin dove sarà nei prossimi minuti se continua così,
   con un segno a ogni minuto. Gli altri possono avere una scia corta, oppure
-  punti dietro e una linea davanti come su uno schermo radar (*Tracce* nel
-  menu).
+  punti dietro e una linea davanti come su uno schermo radar (*Tracce*, sotto
+  *Mappa* nel menu).
 - Due modi di ricevere i dati, scelti da solo: **Wi-Fi** quando c'è una rete
   conosciuta, altrimenti il **telefono** via Bluetooth.
 - App Android per scegliere i luoghi da osservare, dargli le reti Wi-Fi e
@@ -74,11 +78,10 @@ codice del dispositivo.
 | Menu | voce precedente / successiva | cambia la voce | esce |
 | Scheda SD (dal menu) | azione precedente / successiva | la fa (*Formatta* chiede un secondo OK) | torna al menu |
 | Spostare la mappa (◀ e ▶ insieme) | girano la freccia | sposta la mappa dove punta la freccia | torna alla mappa |
+| Cosa mostra la mappa (*Mappa* nel menu) | cosa precedente / successiva | la cambia | torna alla mappa |
 
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
-Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, in volo, sopra
-FL200, sotto FL100), di chi la mappa disegna il percorso (*Tracce*: dell'aereo
-selezionato, una scia per tutti, o stile radar), dopo quanto la luce si abbassa (*Attenua*), il display va
+Dal menu si cambiano il luogo, la luminosità, dopo quanto la luce si abbassa (*Attenua*), il display va
 a riposo (*Riposo*) e il dispositivo si spegne da solo (*Spegni dopo*), le
 unità di misura, ogni quanto chiedere gli aerei, il volume, quando tenere acceso il Bluetooth (*Telefono*: sempre, o
 solo se serve) e la lingua; *Info* mostra il collegamento, se il telefono è
@@ -86,6 +89,14 @@ collegato, la mappa in uso e la scheda SD; *Scheda SD* mostra lo spazio e
 permette di smontarla, montarla (anche una inserita a dispositivo acceso),
 formattarla e, con il Wi-Fi, scaricarci la mappa dettagliata. Se sulla scheda
 c'è un firmware nuovo compare anche *Aggiorna*.
+
+*Mappa* nel menu sceglie cosa mostra la mappa, con la mappa stessa sotto gli
+occhi: una striscia in basso ha una cosa alla volta, ◀ ▶ passano dall'una
+all'altra, ● la cambia e la mappa sopra mostra subito il cambiamento; ● tenuto
+torna alla mappa. Le cose sono il filtro (tutti, in volo, sopra FL200, sotto
+FL100), di chi la mappa disegna il percorso (*Tracce*: dell'aereo selezionato,
+una scia per tutti, o stile radar) e le piste (*Piste*: no, sì, o con le linee
+a puntini dell'avvicinamento).
 
 ◀ e ▶ premuti insieme sulla mappa, oppure *Sposta mappa* nel menu, spostano
 la vista con i tasti: una freccia dal centro mostra dove la

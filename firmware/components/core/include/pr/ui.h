@@ -78,7 +78,8 @@ class PlaneSprites;
 class Ui {
 public:
     // Move: the map, with the side keys moving it (from the menu).
-    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card, Move };
+    // Look: the map, with the keys choosing what it shows (from the menu).
+    enum class Screen : uint8_t { Map, Detail, Menu, Info, Card, Move, Look };
 
     Ui(Settings& settings, Traffic& traffic, RouteCache& routes, Basemap* map, Host& host);
     ~Ui();
@@ -114,7 +115,7 @@ public:
     // when Bluetooth is otherwise resting: opening the menu is how one says
     // "I want to use the app now".
     bool doorOpen() const {
-        return !asleep_ && (screen_ == Screen::Menu || screen_ == Screen::Info || screen_ == Screen::Card);
+        return !asleep_ && (screen_ == Screen::Menu || screen_ == Screen::Info || screen_ == Screen::Card);  // not Look: it is the map
     }
     Screen screen() const { return screen_; }
     uint32_t selected() const { return sel_; }
@@ -156,9 +157,14 @@ private:
     uint32_t sel_ = 0;
     // The menu is a list that depends on what is there (a firmware to install).
     enum class MenuItem : uint8_t {
-        Place, Move, SavePlace, Brightness, Filter, Trails, DimAfter, SleepAfter, OffAfter, Units, DataEvery, Sound, Phone, Language,
+        Place, Move, SavePlace, Look, Brightness, DimAfter, SleepAfter, OffAfter, Units, DataEvery, Sound, Phone, Language,
         Info, Card, Update, PowerOff
     };
+    // What the map shows: one thing at a time in a strip under the map itself,
+    // so that a change is seen as it is made.
+    enum class LookItem : uint8_t { Filter, Trails, Runways, Count };
+    void lookAction();
+    uint8_t lookIndex_ = 0;
     static constexpr int kMenuMax = int(MenuItem::PowerOff) + 1;  // each item at most once
     int menuItems(MenuItem* out) const;
     // The card screen: what can be done with the card as it is.
@@ -219,6 +225,7 @@ private:
     bool bgValid_ = false;
     LatLon bgCenter_;
     int bgZoom_ = -1;
+    Runways bgRunways_ = Runways::Off;
     Language bgLanguage_ = Language::English;  // of the place names in the background
     std::unique_ptr<PlaneSprites> sprites_;       // normal size
     std::unique_ptr<PlaneSprites> spritesSmall_;  // for crowded views

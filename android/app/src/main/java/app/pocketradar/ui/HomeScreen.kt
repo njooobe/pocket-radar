@@ -114,6 +114,7 @@ fun HomeScreen(state: RadarState) {
             if (config != null && state.link == Link.Connected) {
                 item { PlacesCard(config, state.locationNeeded) }
                 item { WifiCard(config, state.status?.wifiUp == true) }
+                item { MapCard(config) }
                 item { DisplayCard(config) }
                 item { SoundCard(config) }
                 item { BatteryCard(config) }
@@ -517,6 +518,34 @@ internal fun DisplayCard(config: DeviceConfig) {
             },
         )
         MenuRow(
+            label = stringResource(R.string.display_units),
+            options = stringArrayResource(R.array.units_options).toList(),
+            selected = config.units,
+            onSelect = { Radar.configure { units(it) } },
+        )
+        MenuRow(
+            label = stringResource(R.string.display_language),
+            options = stringArrayResource(R.array.language_options).toList(),
+            selected = config.language,
+            onSelect = { Radar.configure { language(it) } },
+        )
+        SliderRow(
+            label = stringResource(R.string.display_refresh),
+            value = config.refreshSec,
+            range = 3..30,
+            valueText = { pluralStringResource(R.plurals.display_refresh_value, it, it) },
+            onChange = { Radar.configure { refresh(it) } },
+        )
+    }
+}
+
+// -------------------------------------------------------------------- map ----
+
+/** What the device's map shows: on the device, the menu's "Map" row, with the map itself in sight. */
+@Composable
+internal fun MapCard(config: DeviceConfig) {
+    Section(R.string.map_title, null) {
+        MenuRow(
             label = stringResource(R.string.display_zoom),
             options = stringArrayResource(R.array.zoom_options).toList(),
             selected = config.zoom,
@@ -536,23 +565,11 @@ internal fun DisplayCard(config: DeviceConfig) {
             onSelect = { Radar.configure { trails(it) } },
         )
         MenuRow(
-            label = stringResource(R.string.display_units),
-            options = stringArrayResource(R.array.units_options).toList(),
-            selected = config.units,
-            onSelect = { Radar.configure { units(it) } },
-        )
-        MenuRow(
-            label = stringResource(R.string.display_language),
-            options = stringArrayResource(R.array.language_options).toList(),
-            selected = config.language,
-            onSelect = { Radar.configure { language(it) } },
-        )
-        SliderRow(
-            label = stringResource(R.string.display_refresh),
-            value = config.refreshSec,
-            range = 3..30,
-            valueText = { pluralStringResource(R.plurals.display_refresh_value, it, it) },
-            onChange = { Radar.configure { refresh(it) } },
+            label = stringResource(R.string.display_runways),
+            options = stringArrayResource(R.array.runways_options).toList(),
+            // A value this app does not know shows as the device takes it: the last.
+            selected = config.runways.takeIf { it in 0..2 } ?: 2,
+            onSelect = { Radar.configure { runways(it) } },
         )
     }
 }

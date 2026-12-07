@@ -41,6 +41,7 @@ import app.pocketradar.ui.AddWifiDialog
 import app.pocketradar.ui.BatteryCard
 import app.pocketradar.ui.CardSection
 import app.pocketradar.ui.DisplayCard
+import app.pocketradar.ui.MapCard
 import app.pocketradar.ui.HomeScreen
 import app.pocketradar.ui.PlacesCard
 import app.pocketradar.ui.RadarTheme
@@ -174,11 +175,25 @@ class ScreensTest(private val language: String) {
     fun pathsOnTheMap() {
         Radar.startDemo()
         val config = Radar.state.value.config!!
-        show { Column(Modifier.padding(16.dp)) { DisplayCard(config) } }
+        show { Column(Modifier.padding(16.dp)) { MapCard(config) } }
         val styles = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.trails_options)
         compose.onNodeWithText(styles[0]).performClick()
         compose.onNodeWithText(styles[2]).performClick()
         assertEquals(2, Radar.state.value.config!!.trails)
+    }
+
+    /** The runways: with the lines aircraft land along as it starts, hidden when chosen so. */
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp-xhdpi")
+    fun runwaysOnTheMap() {
+        Radar.startDemo()
+        val config = Radar.state.value.config!!
+        draw("app-map") { Column(Modifier.padding(16.dp)) { MapCard(config) } }
+        val styles = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.runways_options)
+        compose.onNodeWithText(text(R.string.display_zoom)).assertExists()
+        compose.onNodeWithText(styles[2]).performClick()
+        compose.onNodeWithText(styles[0]).performClick()
+        assertEquals(0, Radar.state.value.config!!.runways)
     }
 
     /** The row shows the time the device has, and the display's rest can only come before it. */

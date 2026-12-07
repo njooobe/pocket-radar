@@ -11,7 +11,7 @@ The script makes two maps in the same format:
 
 | Command | File | Where it goes | What it holds |
 |---|---|---|---|
-| `build_basemap.py` | `out/basemap.prmap` (6 MB) | in flash (`idf.py basemap-flash`) | land, lakes, rivers, borders, urban areas; 7 300 cities, 5 300 airports |
+| `build_basemap.py` | `out/basemap.prmap` (6 MB) | in flash (`idf.py basemap-flash`) | land, lakes, rivers, borders, urban areas; 7 300 cities, 5 300 airports, 17 000 runways |
 | `build_basemap.py --card` | `out/basemap-card.prmap` (22 MB) | on the SD card, as `pocket-radar/basemap.prmap` | the same, plus a third level with roads, railways, 227 000 towns and 6 300 minor airfields |
 
 The two maps are identical down to views 150 km wide; the card's changes from
@@ -64,7 +64,7 @@ elements:
 
 | Type | Contents |
 |---|---|
-| u8 | type: 1 land, 2 urban area, 3 lake, 4 river, 5 border, 6 road, 7 railway, 8 town, 9 airfield |
+| u8 | type: 1 land, 2 urban area, 3 lake, 4 river, 5 border, 6 road, 7 railway, 8 town, 9 airfield, 10 runway |
 | u8 | importance: the lower the number, the more important the element |
 | u16 | number of points *n* |
 | n × (u16, u16) | points: x from west to east, y from north to south |
@@ -77,6 +77,14 @@ Elements are in the tile in the order they are to be drawn.
 Roads (type 6): importance is 0 for motorways and expressways, 1 for main
 roads, 2 for the others. The device adds them as it zooms in: only motorways
 at 75 km, all of them at 20 km.
+
+Runways (type 10) are in the levels with tiles of 2° or less. Each is two
+points, one end and the other. Bits 0-1 of the importance give the size: 0
+from 2400 m, 1 from 1200 m, 2 shorter. A runway that crosses a tile's edge is
+in both tiles, cut there: bit 6 says that the first point is an end of the
+runway itself, bit 7 says it of the second. The device draws the dotted lines
+of the approach only out of such ends, and only for size 0. It adds runways as
+it zooms in: size 0 at 150 km, size 1 at 75 km, all of them from 40 km.
 
 ### Names inside the tiles
 
@@ -143,7 +151,10 @@ high-resolution region, a new element type) needs only a change to the script:
 
 - [Natural Earth](https://www.naturalearthdata.com), public domain: land,
   water, borders, urban areas, cities, roads, railways.
-- [OurAirports](https://ourairports.com/data/), public domain: airports.
+- [OurAirports](https://ourairports.com/data/), public domain: airports, and
+  the runways whose two ends it knows (about a third of its list: most small
+  airfields have none). Closed runways, water runways and those whose ends do
+  not agree with the length given are left out.
 - [GeoNames](https://www.geonames.org), licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): the towns of the
   card's map (`cities500`). Whoever distributes that map must credit GeoNames.

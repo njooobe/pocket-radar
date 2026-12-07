@@ -15,6 +15,9 @@ same code as the device.
 
 - A map of the world on board (coasts, borders, rivers, lakes, urban areas,
   cities and airports), six zoom levels from 600 to 20 km across.
+- The runways of 17 000 airports and airfields, from 150 km across down, with
+  a dotted line five nautical miles out of each end of the long ones: where
+  aircraft line up to land (*Runways*, under *Map* in the menu).
 - Aircraft updated every few seconds and moved smoothly in between; a card for
   each flight with route, altitude, speed, track, climb or descent, distance,
   model and registration.
@@ -22,7 +25,7 @@ same code as the device.
   the path it has flown since the device first saw it, and a dashed line runs
   ahead of it to where it will be in the next minutes if it keeps going, with
   a mark at each minute. The others can have a short tail too, or dots behind
-  and a line ahead as on a radar screen (*Trails* in the menu).
+  and a line ahead as on a radar screen (*Trails*, under *Map* in the menu).
 - Two ways to get the data, chosen by itself: **Wi-Fi** when a known network is
   around, otherwise the **phone** over Bluetooth.
 - An Android app to choose the places to watch, give the device Wi-Fi networks
@@ -72,17 +75,24 @@ same code as the device.
 | Menu | previous / next item | changes the item | leaves |
 | SD card (from the menu) | previous / next action | does it (*Format* asks for a second OK) | back to the menu |
 | Moving the map (◀ and ▶ together) | turn the arrow | moves the map where the arrow points | back to the map |
+| What the map shows (*Map* in the menu) | previous / next thing | changes it | back to the map |
 
 Holding ● for three seconds switches the device off; pressing ● switches it on
-again. The menu changes the place, the brightness, the filter (all, airborne
-only, above FL200, below FL100), whose path the map draws (*Trails*: the
-selected aircraft's, a tail for all, or radar style), after how long the light dims (*Dim*), the
+again. The menu changes the place, the brightness, after how long the light dims (*Dim*), the
 display rests (*Sleep*) and the device switches itself off (*Auto off*), the
 units, how often to ask for aircraft, the volume, when to keep Bluetooth on (*Phone*: always, or when needed) and the language;
 *Info* shows the link, whether the phone is connected, the map in use and the
 SD card; *SD card* shows the space and lets you eject the card, mount it (also
 one put in while the device is on), format it and, with Wi-Fi, download the
 detailed map onto it. When the card holds a new firmware, *Update* appears too.
+
+*Map* in the menu chooses what the map shows, with the map itself in sight: a
+strip under it has one thing at a time, ◀ ▶ go from one to the next, ● changes
+it and the map above shows the change at once; ● held goes back to the map.
+The things are the filter (all, airborne only, above FL200, below FL100),
+whose path the map draws (*Trails*: the selected aircraft's, a tail for all,
+or radar style) and the runways (*Runways*: off, on, or with the dotted
+lines of the approach).
 
 ◀ and ▶ pressed together on the map, or *Move map* in the menu, move the view
 with the keys: an arrow from the middle shows where ● takes it,

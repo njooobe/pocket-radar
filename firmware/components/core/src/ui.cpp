@@ -263,9 +263,8 @@ int Ui::menuItems(MenuItem* out) const {
     out[n++] = MenuItem::Place;
     out[n++] = MenuItem::Move;
     if (moved_) out[n++] = MenuItem::SavePlace;
+    out[n++] = MenuItem::Look;
     out[n++] = MenuItem::Brightness;
-    out[n++] = MenuItem::Filter;
-    out[n++] = MenuItem::Trails;
     out[n++] = MenuItem::DimAfter;
     out[n++] = MenuItem::SleepAfter;
     out[n++] = MenuItem::OffAfter;
@@ -308,13 +307,9 @@ void Ui::menuAction() {
             host_.setBacklight(s_.brightness);
             changed(false);
             break;
-        case MenuItem::Filter:
-            s_.filter = Filter((uint8_t(s_.filter) + 1) % uint8_t(Filter::Count));
-            changed(false);
-            break;
-        case MenuItem::Trails:
-            s_.trails = Trails((uint8_t(s_.trails) + 1) % uint8_t(Trails::Count));
-            changed(false);
+        case MenuItem::Look:
+            screen_ = Screen::Look;
+            lookIndex_ = 0;  // from the first, every time, as the menu does
             break;
         case MenuItem::DimAfter:
             // Only the times before the display rests (or the device switches
@@ -423,6 +418,16 @@ void Ui::cardAction() {
     cardRow_ = 0;  // the choices change with the card
 }
 
+void Ui::lookAction() {
+    switch (LookItem(lookIndex_)) {
+        case LookItem::Filter: s_.filter = Filter((uint8_t(s_.filter) + 1) % uint8_t(Filter::Count)); break;
+        case LookItem::Trails: s_.trails = Trails((uint8_t(s_.trails) + 1) % uint8_t(Trails::Count)); break;
+        case LookItem::Runways: s_.runways = Runways((uint8_t(s_.runways) + 1) % uint8_t(Runways::Count)); break;
+        case LookItem::Count: break;
+    }
+    changed(false);
+}
+
 void Ui::key(Key k, uint32_t nowMs) {
     nowMs_ = nowMs;
     lastKeyMs_ = nowMs;
@@ -491,6 +496,13 @@ void Ui::key(Key k, uint32_t nowMs) {
         case Screen::Info:
             screen_ = Screen::Menu;
             break;
+        case Screen::Look: {
+            const uint8_t count = uint8_t(LookItem::Count);
+            if (k == Key::OkLong) screen_ = Screen::Map;
+            else if (k == Key::Ok) lookAction();
+            else lookIndex_ = uint8_t((lookIndex_ + (k == Key::Left ? count - 1 : 1)) % count);
+            break;
+        }
         case Screen::Move:
             if (k == Key::OkLong) endMove();
             else if (k == Key::Ok) moveStep();
@@ -602,7 +614,7 @@ uint32_t Ui::framePeriodMs() const {
     const uint32_t period = [&]() -> uint32_t {
         if (asleep_) return 1000;
         if (toastUntil_ || updating_) return 200;  // the toast has to go away on time, the percentage has to move
-        if (screen_ != Screen::Map && screen_ != Screen::Move) return 500;  // lists change with the data only
+        if (screen_ != Screen::Map && screen_ != Screen::Move && screen_ != Screen::Look) return 500;  // lists change with the data only
         // On the map only the aircraft move: the next frame is due when the
         // fastest one in the picture has covered half a pixel. With an empty
         // sky, or a slow one, the processor sleeps longer.
@@ -703,7 +715,8 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
     } else {
         switch (screen_) {
             case Screen::Map:
-            case Screen::Move: drawMap(fb, st); break;
+            case Screen::Move:
+            case Screen::Look: drawMap(fb, st); break;
             case Screen::Detail: drawDetail(fb); break;
             case Screen::Menu: drawMenu(fb, st); break;
             case Screen::Info: drawInfo(fb, st); break;

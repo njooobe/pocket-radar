@@ -31,7 +31,7 @@ const char kHelp[] =
     "  place <lat> <lon> [name]    sets the first place\n"
     "  place del <n>               removes place n (counted from 1, as status does)\n"
     "  zoom <0..5>\n"
-    "  set <brightness|dim|timeout|off|refresh|units|filter|trails|volume|alerts|phone|place|language> <value>\n"
+    "  set <brightness|dim|timeout|off|refresh|units|filter|trails|runways|volume|alerts|phone|place|language> <value>\n"
     "  tz <POSIX string>           time zone, e.g. CET-1CEST,M3.5.0,M10.5.0/3\n"
     "  lcd probe | peek | test | bgr | rgb | invert | flip | offset <x> <y> | reset | save\n"
     "  ble forget | off | on       forgets the paired phones; switches Bluetooth off, or on again\n"
@@ -175,7 +175,7 @@ void printStatus() {
     std::lock_guard<std::mutex> lock(st.mutex);
     const pr::LatLon c = st.ui->center();
     static const char* const kLink[] = {"none", "wifi", "phone"};
-    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card", "move"};  // as in Ui::Screen
+    static const char* const kScreen[] = {"map", "detail", "menu", "info", "card", "move", "look"};  // as in Ui::Screen
     printf("version       %s\n", version());
     printf("link          %s\n", kLink[int(sourcesLink())]);
     static const char* const kSleep[] = {"deep sleep", "light sleep", "no sleep"};
@@ -220,10 +220,11 @@ void printStatus() {
     printf("screen        %s, selected %06X, display %s\n", kScreen[int(st.ui->screen())],
            unsigned(st.ui->selected()), st.ui->displayOn() ? "on" : "off");
     printf("settings      brightness %d%% (now %d%%), dim after %d s, sleep after %d s, off after %d s, refresh %d s, "
-           "filter %d, trails %d, units %d, volume %d%%, language %s\n",
+           "filter %d, trails %d, runways %d, units %d, volume %d%%, language %s\n",
            st.settings.brightness, st.ui->backlightNow(), st.settings.dimAfterSec, st.settings.screenTimeoutSec,
            st.settings.offAfterSec,
-           st.settings.refreshSec, int(st.settings.filter), int(st.settings.trails), int(st.settings.units),
+           st.settings.refreshSec, int(st.settings.filter), int(st.settings.trails), int(st.settings.runways),
+           int(st.settings.units),
            st.settings.volume,
            pr::languageName(st.settings.language));
     const char* moved = st.ui->moved() ? ", the map moved away with the keys" : "";
@@ -429,7 +430,7 @@ void cmdCard(int argc, char** argv) {
 
 void cmdSet(int argc, char** argv) {
     if (argc < 3) {
-        printf("usage: set <brightness|dim|timeout|off|refresh|units|filter|trails|volume|alerts|phone|place|language> <value>\n");
+        printf("usage: set <brightness|dim|timeout|off|refresh|units|filter|trails|runways|volume|alerts|phone|place|language> <value>\n");
         return;
     }
     State& st = state();
@@ -443,6 +444,7 @@ void cmdSet(int argc, char** argv) {
     else if (!strcmp(argv[1], "units")) st.settings.units = pr::Units(v);
     else if (!strcmp(argv[1], "filter")) st.settings.filter = pr::Filter(v);
     else if (!strcmp(argv[1], "trails")) st.settings.trails = pr::Trails(v);  // 0 selected, 1 a tail for all, 2 radar style
+    else if (!strcmp(argv[1], "runways")) st.settings.runways = pr::Runways(v);  // 0 off, 1 on, 2 with the lines aircraft land along
     else if (!strcmp(argv[1], "volume")) st.settings.volume = uint8_t(v);
     else if (!strcmp(argv[1], "phone")) st.settings.phoneAlways = v != 0;  // 1: Bluetooth always on
     else if (!strcmp(argv[1], "place")) st.settings.activePlace = uint8_t(v);  // index from 0; 255 = follow the phone

@@ -31,6 +31,13 @@ enum class Trails : uint8_t {
     Radar,         // that, and for every other aircraft dots behind and a short line ahead
     Count
 };
+// The runways on the map, from the views close enough to see them.
+enum class Runways : uint8_t {
+    Off = 0,
+    On,        // every runway the map knows
+    Approach,  // that, and a dotted line out of each end of the long ones: where aircraft line up to land
+    Count
+};
 enum class Units : uint8_t {
     Aviation = 0,  // km, knots, feet
     Metric,        // km, km/h, metres
@@ -62,6 +69,7 @@ struct Settings {
     Filter filter = Filter::All;
     Units units = Units::Aviation;
     Trails trails = Trails::Selected;
+    Runways runways = Runways::Approach;
     // Without a key pressed for this long the device switches itself off, as
     // with its key: for a battery left on. 0 = never.
     uint16_t offAfterSec = 0;
@@ -117,6 +125,7 @@ constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)
 constexpr uint8_t kWifiRemove = 19;    // ssid of the network to forget
 constexpr uint8_t kOffAfter = 20;      // u16 seconds without keys before the device switches itself off; 0 = never
 constexpr uint8_t kTrails = 21;        // u8, a Trails
+constexpr uint8_t kRunways = 22;       // u8, a Runways
 }  // namespace tlv
 
 // Receives the Wi-Fi entries found in a configuration. Passwords never go back out.

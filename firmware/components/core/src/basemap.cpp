@@ -207,6 +207,7 @@ void Basemap::render(Canvas& canvas, const View& view, const MapStyle& style) {
     const int cx0 = canvas.clipX0(), cy0 = canvas.clipY0();
     const int cx1 = canvas.clipX1(), cy1 = canvas.clipY1();
     canvas.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0, style.water);
+    runways_.clear();
     if (!src_) return;
 
     const TileSpan s = span(canvas, view);
@@ -219,6 +220,35 @@ void Basemap::render(Canvas& canvas, const View& view, const MapStyle& style) {
             renderTile(canvas, lod, wrapped, ty, x0, y0, x1, y1, style);
         }
     }
+    drawRunways(canvas, style);
+}
+
+void Basemap::drawRunways(Canvas& canvas, const MapStyle& style) {
+    // The dotted lines first, under every runway: at an airport with crossing
+    // runways one's line passes over another.
+    if (style.approachPx > 0) {
+        constexpr float kFirstDot = 4, kDotEvery = 4;
+        for (const Runway& r : runways_) {
+            if (!r.isLong) continue;
+            const float len = std::hypot(r.bx - r.ax, r.by - r.ay);
+            if (len < 0.5f) continue;
+            const float ux = (r.bx - r.ax) / len, uy = (r.by - r.ay) / len;
+            for (float d = kFirstDot; d < style.approachPx; d += kDotEvery) {
+                if (r.aIsEnd) canvas.pixel(int(std::lround(r.ax - ux * d)), int(std::lround(r.ay - uy * d)), style.approach);
+                if (r.bIsEnd) canvas.pixel(int(std::lround(r.bx + ux * d)), int(std::lround(r.by + uy * d)), style.approach);
+            }
+        }
+    }
+    for (const Runway& r : runways_) canvas.line(r.ax, r.ay, r.bx, r.by, style.halo, style.runwayWidth + 2);
+    for (const Runway& r : runways_) canvas.line(r.ax, r.ay, r.bx, r.by, style.runway, style.runwayWidth);
+}
+
+bool Basemap::runwayNear(int x, int y, float px) const {
+    for (const Runway& r : runways_) {
+        const float mx = (r.ax + r.bx) / 2 - float(x), my = (r.ay + r.by) / 2 - float(y);
+        if (mx * mx + my * my <= px * px) return true;
+    }
+    return false;
 }
 
 void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x0, float y0,
@@ -286,6 +316,20 @@ void Basemap::renderTile(Canvas& canvas, const Lod& lod, int tx, int ty, float x
                     if (i) canvas.line(lx, ly, x, y, c);
                     lx = x;
                     ly = y;
+                }
+            }
+            if (type == uint8_t(MapFeature::RunwayLine) && n == 2 && int(rank & 3) <= style.maxRunwaySize &&
+                runways_.size() < kMaxRunways) {
+                Runway r;
+                r.ax = px(rd16(p)), r.ay = py(rd16(p + 2));
+                r.bx = px(rd16(p + 4)), r.by = py(rd16(p + 6));
+                r.aIsEnd = rank & 0x40, r.bIsEnd = rank & 0x80;
+                r.isLong = (rank & 3) == 0;
+                // Only those in the picture, or whose dotted lines reach it.
+                const float reach = style.approachPx + 4;
+                if (std::max(r.ax, r.bx) >= float(canvas.clipX0()) - reach && std::min(r.ax, r.bx) <= float(canvas.clipX1()) + reach &&
+                    std::max(r.ay, r.by) >= float(canvas.clipY0()) - reach && std::min(r.ay, r.by) <= float(canvas.clipY1()) + reach) {
+                    runways_.push_back(r);
                 }
             }
             // Names (drawn later, with the labels) and unknown feature types
@@ -403,7 +447,7 @@ void Basemap::collectNames(const Canvas& canvas, const View& view, const MapStyl
 
 bool Basemap::placeAirport(Canvas& canvas, int x, int y, const char* code, const MapStyle& style) {
     if (!placeLabel(canvas, x, y, code, style.airport, style.halo)) return false;
-    canvas.fillRect(x - 1, y - 1, 3, 3, style.airport);
+    if (!(style.runwayMarksPx > 0 && runwayNear(x, y, style.runwayMarksPx))) canvas.fillRect(x - 1, y - 1, 3, 3, style.airport);
     return true;
 }
 

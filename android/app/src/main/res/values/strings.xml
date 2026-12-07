@@ -109,6 +109,9 @@
     <string name="wifi_name_hint">Written exactly as it is, capitals included</string>
     <string name="wifi_password">Password</string>
 
+    <!-- Map -->
+    <string name="map_title">Map</string>
+
     <!-- Screen and data -->
     <string name="display_title">Screen and data</string>
     <string name="display_brightness">Brightness</string>
@@ -118,6 +121,7 @@
     <string name="display_zoom">Map width</string>
     <string name="display_filter">Aircraft shown</string>
     <string name="display_trails">Paths on the map</string>
+    <string name="display_runways">Runways</string>
     <string name="display_units">Units</string>
     <string name="display_language">Device language</string>
     <string name="display_refresh">Refresh</string>
@@ -208,6 +212,11 @@
         <item>Selected aircraft</item>
         <item>A tail for all</item>
         <item>Radar style</item>
+    </string-array>
+    <string-array name="runways_options">
+        <item>Hidden</item>
+        <item>Shown</item>
+        <item>With approach lines</item>
     </string-array>
     <string-array name="zoom_options" translatable="false">
         <item>600 km</item>

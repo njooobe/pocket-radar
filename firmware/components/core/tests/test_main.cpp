@@ -1,5 +1,6 @@
 // Unit tests for the portable core. No framework: each CHECK prints on failure
 // and the process exit code says whether everything passed.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1088,8 +1089,11 @@ static void testBasemap() {
 // close one whose single tile of land carries roads, a railway, towns and
 // airfields. `towns` extra towns are added on a grid, the more important the
 // lower their number. `broken` appends an element that claims more points
-// than the tile holds.
-static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false) {
+// than the tile holds. `runways` adds an airfield's worth of them away from
+// everything else, around the point (200, 200) from the middle of the tile:
+// a long one, a medium one, a short one, a long one the tile's edge would have
+// cut (its second point is not an end), and two airfields, one among them.
+static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false, bool runways = false) {
     std::vector<uint8_t> m(32 + 2 * 16 + 2 * 2 * 8, 0);
     auto p16 = [&](size_t at, uint16_t v) { put16(&m[at], v); };
     auto p32 = [&](size_t at, uint32_t v) { put32(&m[at], v); };
@@ -1151,6 +1155,23 @@ static std::vector<uint8_t> detailedMap(int towns = 0, bool broken = false) {
         char name[16];
         std::snprintf(name, sizeof name, "T%02d", i);
         named(MapFeature::TownName, uint8_t(10 + i), (i % 5 - 2) * 12, 34 - (i / 5) * 9, name);
+    }
+    if (runways) {
+        auto runway = [&](uint8_t importance, int du0, int dv0, int du1, int dv1) {
+            element(uint8_t(MapFeature::RunwayLine), importance, 2);
+            point(du0, dv0);
+            point(du1, dv1);
+        };
+        runway(0 | 0xC0, 190, 200, 210, 200);
+        runway(1 | 0xC0, 200, 180, 200, 190);
+        runway(2 | 0xC0, 220, 212, 226, 212);
+        runway(0 | 0x40, 176, 230, 186, 230);
+        element(uint8_t(MapFeature::RunwayLine), 0 | 0xC0, 3);  // not a runway as this reader knows them: left out
+        point(190, 220);
+        point(200, 220);
+        point(210, 222);
+        named(MapFeature::AirfieldCode, 6, 200, 206, "LIRW");
+        named(MapFeature::AirfieldCode, 6, 215, 185, "LIFA");
     }
     if (broken) {
         element(uint8_t(MapFeature::TownName), 0, 60000);
@@ -1884,22 +1905,51 @@ static void testUi() {
         ui.key(Key::Left, now += 100);
     }
 
-    ui.key(Key::Right, now += 100);  // brightness
+    // What the map shows is chosen with the map in sight: a strip under it
+    // has one thing at a time, the side keys go from one to the next, OK
+    // changes it and OK held leaves, to the map.
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.screen() == Ui::Screen::Look && !ui.doorOpen());
+    {
+        const int savesBefore = host.saves, viewsBefore = host.viewChanges;
+        s.filter = Filter::All;
+        ui.key(Key::Ok, now += 100);     // the filter first
+        CHECK(s.filter == Filter::Airborne && host.saves == savesBefore + 1);
+        ui.key(Key::Right, now += 100);  // whose path the map draws
+        CHECK(s.trails == Trails::Selected);  // as it starts: the selected aircraft's alone
+        for (Trails next : {Trails::All, Trails::Radar, Trails::Selected}) {
+            ui.key(Key::Ok, now += 100);
+            CHECK(s.trails == next);
+        }
+        ui.key(Key::Right, now += 100);  // the runways
+        CHECK(s.runways == Runways::Approach);  // as they start: with the dotted lines aircraft land along
+        for (Runways next : {Runways::Off, Runways::On, Runways::Approach}) {
+            ui.key(Key::Ok, now += 100);
+            CHECK(s.runways == next);
+        }
+        ui.key(Key::Right, now += 100);  // round to the first, and back to the last
+        ui.key(Key::Left, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.runways == Runways::Off && s.filter == Filter::Airborne);
+        ui.key(Key::Ok, now += 100);
+        ui.key(Key::Ok, now += 100);
+        ui.key(Key::Sides, now += 100);  // moving the map is asked from the map itself
+        CHECK(ui.screen() == Ui::Screen::Look && s.runways == Runways::Approach);
+        CHECK(host.viewChanges == viewsBefore);  // the same aircraft, shown another way: none to ask for
+        ui.key(Key::OkLong, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Map && s.zoom == 2);
+        ui.key(Key::Right, now += 100);  // the keys are the map's again
+        CHECK(s.zoom == 3);
+        ui.key(Key::Left, now += 100);
+    }
+    ui.key(Key::OkLong, now += 100);  // the menu, from its first row
+    for (int i = 0; i < 3; ++i) ui.key(Key::Right, now += 100);  // brightness
     s.brightness = 70;
     ui.key(Key::Ok, now += 100);
     CHECK(s.brightness == 100 && host.backlight == 100);
     ui.key(Key::Ok, now += 100);
     CHECK(s.brightness == 30);
-    ui.key(Key::Right, now += 100);  // filter
-    s.filter = Filter::All;
-    ui.key(Key::Ok, now += 100);
-    CHECK(s.filter == Filter::Airborne);
-    ui.key(Key::Right, now += 100);  // whose path the map draws
-    CHECK(s.trails == Trails::Selected);  // as it starts: the selected aircraft's alone
-    for (Trails next : {Trails::All, Trails::Radar, Trails::Selected}) {
-        ui.key(Key::Ok, now += 100);
-        CHECK(s.trails == next);
-    }
     ui.key(Key::Right, now += 100);  // lower the light after a while
     s.dimAfterSec = 30;
     s.screenTimeoutSec = 0;
@@ -2293,7 +2343,7 @@ static void testCardDownload() {
     uint32_t now = 1000;
     ui.render(fb, st, now);
     ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 14; ++i) ui.key(Key::Right, now += 100);
+    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
     ui.key(Key::Ok, now += 100);      // ...and its card row
     CHECK(ui.screen() == Ui::Screen::Card);
     ui.render(fb, st, now += 100);
@@ -2370,7 +2420,7 @@ static void testCardDownload() {
     CHECK(std::strcmp(ui.toastText(), tr(Str::MapUpdated)) == 0);
     now += 2000;
     ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 14; ++i) ui.key(Key::Right, now += 100);
+    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
     ui.key(Key::Ok, now += 100);      // ...and its card row
     CHECK(ui.screen() == Ui::Screen::Card && shows(Str::MapUpdated));
 
@@ -2387,6 +2437,141 @@ static void testCardDownload() {
 
 // The map's place names follow the language at once, wherever the change comes
 // from: the frame after a change is the frame of a device started in it.
+// Runways: only the sizes the style asks for, each over a dark edge; a dotted
+// line out of the ends of the long ones, and only out of the ends that are
+// ends; no square for the airport they belong to.
+static void testRunways() {
+    const std::vector<uint8_t> bytes = detailedMap(0, false, true);
+    MemoryMapSource src(bytes.data(), uint32_t(bytes.size()));
+    Basemap map;
+    CHECK(map.open(&src));
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas c(px.data(), kScreenW, kScreenH);
+    MapStyle style;
+    style.runway = hex(0xFF00FF);  // unlike anything else in the picture, the codes of the airports too
+    style.approach = hex(0x00FF00);
+    // Where a point of the tile is in the world. The tile's points count from
+    // its edges: its middle falls between two of them.
+    const double unit = 180.0 / 65535.0;
+    auto where = [&](int du, int dv) { return LatLon{-(dv + 0.5) * unit, 90 + (du + 0.5) * unit}; };
+    View v;
+    v.center = where(200, 200);  // the middle of the long runway
+    v.widthKm = 20;
+    auto at = [&](int du, int dv, int& x, int& y) {
+        float fx, fy;
+        v.toScreen(where(du, dv), fx, fy);
+        x = int(std::lround(fx));
+        y = int(std::lround(fy));
+    };
+    auto is = [&](int du, int dv, int dx, int dy, Color col) {  // dx, dy: pixels from that point
+        int x, y;
+        at(du, dv, x, y);
+        return px[(y + dy) * kScreenW + x + dx] == col;
+    };
+    auto count = [&](Color col) { return int(std::count(px.begin(), px.end(), col)); };
+
+    map.render(c, v, style);
+    CHECK(count(style.runway) == 0 && count(style.approach) == 0);  // not unless asked for
+    style.maxRunwaySize = 0;
+    map.render(c, v, style);
+    CHECK(is(200, 200, 0, 0, style.runway) && is(181, 230, 0, 0, style.runway));
+    CHECK(!is(200, 185, 0, 0, style.runway) && !is(223, 212, 0, 0, style.runway));
+    CHECK(is(200, 200, 0, -1, style.halo) && is(200, 200, 0, 1, style.halo));  // a dark edge: seen on land and on a town
+    CHECK(!is(200, 220, 0, 0, style.runway));  // the element with three points
+    style.maxRunwaySize = 1;
+    map.render(c, v, style);
+    CHECK(is(200, 185, 0, 0, style.runway) && !is(223, 212, 0, 0, style.runway));
+    style.maxRunwaySize = 2;
+    map.render(c, v, style);
+    CHECK(is(200, 185, 0, 0, style.runway) && is(223, 212, 0, 0, style.runway));
+    const int thin = count(style.runway);
+    style.runwayWidth = 2;
+    map.render(c, v, style);
+    CHECK(count(style.runway) > thin * 3 / 2);
+    style.runwayWidth = 1;
+
+    // The dotted lines: a dot every four pixels as far as asked, out of both
+    // ends of the long runway; of the one cut by the tile's edge, only out of
+    // the end that is one; none for the shorter runways.
+    CHECK(count(style.approach) == 0);
+    style.approachPx = 20;
+    map.render(c, v, style);
+    CHECK(is(210, 200, 8, 0, style.approach) && is(190, 200, -8, 0, style.approach));
+    CHECK(is(210, 200, 16, 0, style.approach) && !is(210, 200, 24, 0, style.approach));
+    CHECK(!is(210, 200, 6, 0, style.approach));
+    CHECK(is(176, 230, -8, 0, style.approach) && !is(186, 230, 8, 0, style.approach));
+    CHECK(!is(200, 180, 0, -8, style.approach) && !is(200, 190, 0, 8, style.approach));
+    CHECK(count(style.approach) == 3 * 4);
+
+    // An airport's code has its square, unless its runways are there to say where it is.
+    style.maxAirportRank = 6;
+    auto squares = [&](float marksPx, bool& among, bool& apart) {
+        style.runwayMarksPx = marksPx;
+        map.render(c, v, style);
+        map.renderLabels(c, v, style);
+        among = is(200, 206, 0, 0, style.airport);
+        apart = is(215, 185, 0, 0, style.airport);
+        int x, y;
+        at(200, 206, x, y);
+        return !map.labelAreaFree(x, y, x + 1, y + 1);  // the code is there either way
+    };
+    bool among, apart;
+    CHECK(squares(0, among, apart) && among && apart);
+    CHECK(squares(16, among, apart) && !among && apart);
+    style.maxRunwaySize = -1;  // no runways drawn: the square again
+    CHECK(squares(16, among, apart) && among && apart);
+
+    // On the device: the setting chooses, and a change made in the strip under
+    // the map is in the next frame.
+    Settings s;
+    s.setDefaults();
+    s.places[0].pos = where(200, 184);  // to the north: the place's mark is not on the runway
+    s.zoom = kZoomCount - 1;
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, &map, host);
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+    uint32_t now = 1000;
+    v = ui.view();
+    const MapStyle shown;
+    auto frame = [&]() { ui.render(c, st, now += 100); };
+    frame();
+    CHECK(s.runways == Runways::Approach);
+    CHECK(is(205, 200, 0, 0, shown.runway) && is(210, 200, 8, 0, shown.approach));
+    CHECK(!is(200, 206, 0, 0, shown.airport) && is(215, 185, 0, 0, shown.airport));
+    ui.key(Key::OkLong, now += 100);
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Right, now += 100);
+    ui.key(Key::Ok, now += 100);     // the strip, on the filter
+    ui.key(Key::Left, now += 100);   // round to its last: the runways
+    CHECK(ui.screen() == Ui::Screen::Look);
+    ui.key(Key::Ok, now += 100);
+    frame();
+    CHECK(s.runways == Runways::Off);
+    CHECK(!is(205, 200, 0, 0, shown.runway) && !is(210, 200, 8, 0, shown.approach) && is(200, 206, 0, 0, shown.airport));
+    ui.key(Key::Ok, now += 100);
+    frame();
+    CHECK(s.runways == Runways::On);
+    CHECK(is(205, 200, 0, 0, shown.runway) && !is(210, 200, 8, 0, shown.approach) && !is(200, 206, 0, 0, shown.airport));
+    // From the app or the console too.
+    s.runways = Runways::Approach;
+    ui.invalidate();
+    frame();
+    CHECK(is(210, 200, 8, 0, shown.approach));
+    // Wider, the short runway is left out; the long one stays, with its lines.
+    ui.key(Key::OkLong, now += 100);
+    ui.key(Key::Left, now += 100);
+    ui.key(Key::Left, now += 100);
+    frame();
+    v = ui.view();
+    CHECK(s.zoom == 3 && is(205, 200, 0, 0, shown.runway) && !is(223, 212, 0, 0, shown.runway));
+    CHECK(is(210, 200, 8, 0, shown.approach) && is(200, 206, 0, 0, shown.airport));  // and the square: the runway is a few pixels
+    setLanguage(Language::English);
+}
+
 static void testMapLanguage() {
     const std::vector<uint8_t> bytes = detailedMap();
     MemoryMapSource src(bytes.data(), uint32_t(bytes.size()));
@@ -3180,6 +3365,24 @@ static void testTextFits() {
         s.activePlace = 0;
         st.updateVersion = "";
 
+        // What the map shows: each thing in the strip, with each of its values.
+        ui.key(Key::OkLong, now += 100);  // back to the map...
+        ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.screen() == Ui::Screen::Look);
+        for (int item = 0; item < 3; ++item) {
+            for (int value = 0; value < 4; ++value) {  // as many as the longest list
+                look("what the map shows");
+                ui.key(Key::Ok, now += 100);
+            }
+            ui.key(Key::Right, now += 100);
+        }
+        s.filter = Filter::All;
+        s.trails = Trails::Selected;
+        s.runways = Runways::Approach;
+
         // Moving the map, with the arrow each way; then the menu of a moved map.
         ui.key(Key::OkLong, now += 100);  // back to the map...
         ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
@@ -3207,7 +3410,7 @@ static void testTextFits() {
         // Info, in each state of what it shows.
         ui.key(Key::OkLong, now += 100);  // back to the map...
         ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
-        for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
+        for (int i = 0; i < 12; ++i) ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Info);
         for (LinkKind link : {LinkKind::Wifi, LinkKind::Phone, LinkKind::None}) {
@@ -3346,6 +3549,7 @@ int main() {
     testFileReceiver();
     testBasemap();
     testDetailedMap();
+    testRunways();
     testMapFile();
     testUi();
     testCardDownload();

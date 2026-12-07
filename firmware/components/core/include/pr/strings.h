@@ -43,6 +43,11 @@ enum class Str : uint8_t {
     TrailsSelected, // ... the selected aircraft's
     TrailsAll,      // ... a short one for all of them too
     TrailsRadar,    // ... dots behind and a line ahead, as on a controller's screen
+    MapLook,        // menu: what the map shows, chosen with the map in sight
+    RunwaysLabel,   // the runways on the map...
+    RunwaysOff,
+    RunwaysOn,
+    RunwaysApproach, // ... with a dotted line out of each end of the long ones
     Never,
     UnitsLabel,
     UnitsAviation,

@@ -10,7 +10,7 @@ Lo script fa due mappe con lo stesso formato:
 
 | Comando | File | Dove va | Cosa contiene |
 |---|---|---|---|
-| `build_basemap.py` | `out/basemap.prmap` (6 MB) | nella flash (`idf.py basemap-flash`) | terre, laghi, fiumi, confini, aree urbane; 7 300 città, 5 300 aeroporti |
+| `build_basemap.py` | `out/basemap.prmap` (6 MB) | nella flash (`idf.py basemap-flash`) | terre, laghi, fiumi, confini, aree urbane; 7 300 città, 5 300 aeroporti, 17 000 piste |
 | `build_basemap.py --card` | `out/basemap-card.prmap` (22 MB) | sulla scheda SD, come `pocket-radar/basemap.prmap` | lo stesso, più un terzo livello con strade, ferrovie, 227 000 centri abitati e 6 300 campi di volo minori |
 
 Le due mappe sono identiche fino a 150 km di larghezza della vista; quella per
@@ -63,7 +63,7 @@ di elementi:
 
 | Tipo | Contenuto |
 |---|---|
-| u8 | tipo: 1 terra, 2 area urbana, 3 lago, 4 fiume, 5 confine, 6 strada, 7 ferrovia, 8 centro abitato, 9 campo di volo |
+| u8 | tipo: 1 terra, 2 area urbana, 3 lago, 4 fiume, 5 confine, 6 strada, 7 ferrovia, 8 centro abitato, 9 campo di volo, 10 pista |
 | u8 | importanza: più basso il numero, più importante l'elemento |
 | u16 | numero di punti *n* |
 | n × (u16, u16) | punti: x da ovest a est, y da nord a sud |
@@ -76,6 +76,15 @@ Gli elementi stanno nel riquadro nell'ordine in cui vanno disegnati.
 Strade (tipo 6): l'importanza è 0 per autostrade e superstrade, 1 per le strade
 principali, 2 per le altre. Il dispositivo le aggiunge avvicinandosi: solo le
 autostrade a 75 km, tutte a 20 km.
+
+Le piste (tipo 10) stanno nei livelli con riquadri di 2° o meno. Ognuna è due
+punti, una testata e l'altra. I bit 0-1 dell'importanza danno la misura: 0 da
+2400 m, 1 da 1200 m, 2 più corta. Una pista che attraversa il bordo di un
+riquadro sta in tutti e due, tagliata lì: il bit 6 dice che il primo punto è
+una testata della pista stessa, il bit 7 lo dice del secondo. Il dispositivo
+disegna le linee a puntini dell'avvicinamento solo da queste testate, e solo
+per la misura 0. Aggiunge le piste avvicinandosi: misura 0 a 150 km, misura 1
+a 75 km, tutte da 40 km.
 
 ### Nomi dentro i riquadri
 
@@ -144,7 +153,10 @@ per la scheda.
 
 - [Natural Earth](https://www.naturalearthdata.com), pubblico dominio: terre,
   acque, confini, aree urbane, città, strade, ferrovie.
-- [OurAirports](https://ourairports.com/data/), pubblico dominio: aeroporti.
+- [OurAirports](https://ourairports.com/data/), pubblico dominio: aeroporti, e
+  le piste di cui conosce le due testate (circa un terzo del suo elenco: quasi
+  tutti i campi piccoli non le hanno). Restano fuori le piste chiuse, quelle
+  sull'acqua e quelle le cui testate non tornano con la lunghezza dichiarata.
 - [GeoNames](https://www.geonames.org), licenza
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): i centri abitati
   della mappa per la scheda (`cities500`). Chi distribuisce quella mappa deve

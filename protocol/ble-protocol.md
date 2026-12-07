@@ -240,6 +240,7 @@ The same form is used to save the settings in the device's memory.
 | 19 | text | forgets the network with this name |
 | 20 | u16 | the device switches itself off after n seconds without keys (the menu offers 300, 600, 900, 1200, 1800), 0 = never. |
 | 21 | u8 | whose path the map draws: 0 = the selected aircraft's (as the device starts), 1 = that and a short tail for every other aircraft, 2 = that and, for the others, dots behind and a line ahead (radar style). An unknown value counts as 0 |
+| 22 | u8 | the runways on the map: 0 = none, 1 = drawn, 2 = drawn, with a dotted line 5 NM long out of each end of the long ones (as the device starts). An unknown value counts as 2 |
 
 Order matters: to replace the places, send 8, then a 9 for each place, then 7.
 At most 6 places and 5 networks can be saved.

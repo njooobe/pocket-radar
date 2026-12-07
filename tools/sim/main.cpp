@@ -23,6 +23,8 @@
 //                    most aircraft and with a turn for some
 //   --trails N       whose path is drawn: 0 the selected aircraft's (default),
 //                    1 a tail for all, 2 radar style
+//   --runways N      the runways: 0 off, 1 on, 2 with the dotted lines aircraft
+//                    land along (default)
 //   --scale N        enlargement of the saved image (default 3)
 //   --out FILE       single screenshot
 //   --sheet FILE     contact sheet with every screen
@@ -102,6 +104,7 @@ struct Options {
     float advance = 0;
     float history = 600;
     int trails = -1;
+    int runways = -1;
     bool verbose = false;
     bool card = false;
 };
@@ -161,6 +164,7 @@ struct World {
         if (o.zoom >= 0) settings.zoom = uint8_t(o.zoom);
         settings.language = o.language;
         if (o.trails >= 0) settings.trails = Trails(o.trails);
+        if (o.runways >= 0) settings.runways = Runways(o.runways);
         settings.sanitize();
         if (!o.map.empty() && o.card) {
             mapFile.reset(new FileMapSource());
@@ -251,14 +255,15 @@ const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
     {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
     {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
-    {"detail-noroute", "ORO", 2, ""}, {"menu", "H", 2, ""},  {"menu-filter", "HRRRO", 2, ""},
-    {"menu-down", "HRRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
+    {"detail-noroute", "ORO", 2, ""}, {"menu", "H", 2, ""},  {"look", "HRRO", 4, ""},
+    {"look-runways", "HRROL", 4, ""},
+    {"menu-down", "HRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
     {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
     {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
-    {"card", "HRRRRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRRRRORO", 2, ""},
-    {"card-incoming", "HRRRRRRRRRRRRRRO", 2, "incoming"},
-    {"card-download", "HRRRRRRRRRRRRRRO", 2, "download"},
-    {"card-failed", "HRRRRRRRRRRRRRRO", 2, "failed"},
+    {"card", "HRRRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRRRORO", 2, ""},
+    {"card-incoming", "HRRRRRRRRRRRRRO", 2, "incoming"},
+    {"card-download", "HRRRRRRRRRRRRRO", 2, "download"},
+    {"card-failed", "HRRRRRRRRRRRRRO", 2, "failed"},
     {"move", "BROOR", 2, ""},     {"menu-moved", "BOBH", 2, ""},
     {"trails-all", "", 3, "tails"}, {"trails-radar", "", 3, "radar"}, {"trail", "O", 3, ""},
 };
@@ -366,6 +371,7 @@ int main(int argc, char** argv) {
         else if (a == "--advance") o.advance = float(std::atof(next()));
         else if (a == "--history") o.history = float(std::atof(next()));
         else if (a == "--trails") o.trails = std::atoi(next());
+        else if (a == "--runways") o.runways = std::atoi(next());
         else if (a == "--verbose") o.verbose = true;
         else if (a == "--card") o.card = true;
         else if (a == "--lang") {

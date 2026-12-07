@@ -27,6 +27,23 @@ const int kAirportRank[kZoomCount] = {2, 3, 4, 6, 9, 10};
 // closest level: 0 motorways, 1 main roads too, 2 every road, -1 none.
 const int kRoadRank[kZoomCount] = {-1, -1, -1, 0, 1, 2};
 const bool kRail[kZoomCount] = {false, false, false, false, true, true};
+// Runways, from the view in which a long one is a couple of pixels: the long
+// ones (0), the medium ones too (1), all of them (2); -1 none.
+const int kRunwaySize[kZoomCount] = {-1, -1, 0, 1, 2, 2};
+const int kRunwayWidth[kZoomCount] = {1, 1, 1, 1, 1, 2};
+// The dotted line out of a long runway's ends: five nautical miles, about
+// where an aircraft on its way down is lined up with it.
+constexpr float kApproachKm = 9.26f;
+constexpr int kApproachFromZoom = 3;
+// From the view in which runways are long enough to say where the airport is,
+// its code has no square when they are drawn this near.
+constexpr float kRunwayMarksKm = 2.5f;
+constexpr int kRunwayMarksFromZoom = 4;
+
+// The names of a setting's values, in the order of its enum.
+const Str kFilterNames[] = {Str::FilterAll, Str::FilterAirborne, Str::FilterHigh, Str::FilterLow};
+const Str kTrailNames[] = {Str::TrailsSelected, Str::TrailsAll, Str::TrailsRadar};
+const Str kRunwayNames[] = {Str::RunwaysOff, Str::RunwaysOn, Str::RunwaysApproach};
 
 void haloText(Canvas& c, int x, int y, const char* s, Color col, Align a = Align::Left) {
     c.text(x + 1, y + 1, s, kBar, kFontRegular, a);
@@ -152,6 +169,13 @@ MapStyle Ui::mapStyle() const {
     style.maxRoadRank = kRoadRank[s_.zoom];
     style.showRail = kRail[s_.zoom];
     style.language = s_.language;
+    if (s_.runways != Runways::Off) {
+        const float pxPerKm = view().pxPerKm();
+        style.maxRunwaySize = kRunwaySize[s_.zoom];
+        style.runwayWidth = kRunwayWidth[s_.zoom];
+        if (s_.zoom >= kRunwayMarksFromZoom) style.runwayMarksPx = kRunwayMarksKm * pxPerKm;
+        if (s_.runways == Runways::Approach && s_.zoom >= kApproachFromZoom) style.approachPx = kApproachKm * pxPerKm;
+    }
     return style;
 }
 
@@ -170,7 +194,7 @@ void Ui::nameOfCenter(char* out, size_t cap) {
 
 void Ui::refreshBackground() {
     const View v = view();
-    if (bgValid_ && bgZoom_ == s_.zoom && bgLanguage_ == s_.language) {
+    if (bgValid_ && bgZoom_ == s_.zoom && bgLanguage_ == s_.language && bgRunways_ == s_.runways) {
         // Re-render only when the centre moved by at least half a pixel.
         const double dy = std::fabs(v.center.lat - bgCenter_.lat) * v.pxPerDegLat();
         const double dx = std::fabs(wrap180(v.center.lon - bgCenter_.lon)) * v.pxPerDegLon();
@@ -192,6 +216,7 @@ void Ui::refreshBackground() {
     bgCenter_ = v.center;
     bgZoom_ = s_.zoom;
     bgLanguage_ = s_.language;
+    bgRunways_ = s_.runways;
 }
 
 // ---- paths: where an aircraft has been, and where it is going ---------------
@@ -369,7 +394,8 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
     if (sel) plane(*sel, true);
 
     if (labelAll) {
-        const int lowest = screen_ == Screen::Move ? H - 15 : H - 10;  // above the scale, or the keys' hints
+        // Above the scale, or the keys' hints, or the strip of what the map shows.
+        const int lowest = screen_ == Screen::Look ? H - kStripH - 2 : screen_ == Screen::Move ? H - 15 : H - 10;
         auto overlaps = [](const Box& p, const Box& q) {
             return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
         };
@@ -450,6 +476,22 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         }
     } else if (screen_ == Screen::Move) {
         hints(fb, tr(Str::HintTurn), tr(Str::HintGo));  // where the scale goes
+    } else if (screen_ == Screen::Look) {
+        // One thing the map shows and how it is now, over the keys' hints: the
+        // map above is the answer to every change.
+        const char* label = "";
+        const char* value = "";
+        switch (LookItem(lookIndex_)) {
+            case LookItem::Filter: label = tr(Str::FilterLabel), value = tr(kFilterNames[uint8_t(s_.filter)]); break;
+            case LookItem::Trails: label = tr(Str::TrailsLabel), value = tr(kTrailNames[uint8_t(s_.trails)]); break;
+            case LookItem::Runways: label = tr(Str::RunwaysLabel), value = tr(kRunwayNames[uint8_t(s_.runways)]); break;
+            case LookItem::Count: break;
+        }
+        fb.fillRect(0, H - kStripH, W, kStripH, kBar);
+        fb.hline(0, H - kStripH, W, kAmber);
+        fb.text(4, H - 16, label, kDim);
+        fb.text(W - 4, H - 16, value, kWhite, kFontRegular, Align::Right);
+        hints(fb, tr(Str::HintItem), tr(Str::HintChange));
     } else {
         const bool nm = s_.units == Units::Nautical;
         const int bar = zoomScaleBarKm(s_.zoom);
@@ -572,9 +614,7 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
     if (menuIndex_ >= count) menuIndex_ = count - 1;
     constexpr int kRows = 6, kPitch = 15, kTopY = 42;
     if (menuTop_ > count - kRows) menuTop_ = std::max(0, count - kRows);
-    static const Str kFilterNames[] = {Str::FilterAll, Str::FilterAirborne, Str::FilterHigh, Str::FilterLow};
     static const Str kUnitNames[] = {Str::UnitsAviation, Str::UnitsMetric, Str::UnitsNautical};
-    static const Str kTrailNames[] = {Str::TrailsSelected, Str::TrailsAll, Str::TrailsRadar};
     for (int row = 0; row < kRows && menuTop_ + row < count; ++row) {
         const int i = menuTop_ + row;
         char value[24] = "";
@@ -596,14 +636,7 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
                 label = tr(Str::Screen);
                 std::snprintf(value, sizeof value, "%d%%", s_.brightness);
                 break;
-            case MenuItem::Filter:
-                label = tr(Str::FilterLabel);
-                std::snprintf(value, sizeof value, "%s", tr(kFilterNames[uint8_t(s_.filter)]));
-                break;
-            case MenuItem::Trails:
-                label = tr(Str::TrailsLabel);
-                std::snprintf(value, sizeof value, "%s", tr(kTrailNames[uint8_t(s_.trails)]));
-                break;
+            case MenuItem::Look: label = tr(Str::MapLook); break;
             case MenuItem::DimAfter:
                 label = tr(Str::DimAfter);
                 after(s_.dimAfterSec);

@@ -112,6 +112,17 @@ struct MapStyle {
     int maxPlaceRank = 4;    // show populated places with rank <= this
     int maxAirportRank = 4;  // same for airports
     int maxRoadRank = -1;    // 0 motorways, 1 main roads too, 2 every road; -1 none
+    // Runways are what the map is for: as light as an airport's code, over the roads.
+    Color runway = hex(0xC9D6DD);
+    Color approach = hex(0x6F8794);
+    int maxRunwaySize = -1;  // 0 the long ones, 1 the medium ones too, 2 every runway; -1 none
+    int runwayWidth = 1;     // pixels
+    // A dotted line this long out of each end of the long runways, along the
+    // runway: where aircraft line up to land. 0 = none.
+    float approachPx = 0;
+    // An airport whose runways are drawn within this many pixels has its code
+    // without the square: the runways say where it is. 0 = the square always.
+    float runwayMarksPx = 0;
     bool showRail = false;
     bool showRivers = true;
     bool showUrban = true;
@@ -130,6 +141,10 @@ enum class MapFeature : uint8_t {
     RailLine = 7,
     TownName = 8,      // first point: the position; the following ones: the names, four bytes each
     AirfieldCode = 9,  // the same, with the code of a minor airfield
+    // Two points. Importance: bits 0-1 the size (0 long, 1 medium, 2 short);
+    // bit 6, bit 7: the first, the last point is an end of the runway itself,
+    // not where the tile's edge cut it.
+    RunwayLine = 10,
 };
 
 struct MapAirport {
@@ -181,6 +196,18 @@ private:
         int txMin, txMax, tyMin, tyMax;
         double ppLat, ppLon;
     };
+    // A runway found in a tile (or the part of it there), in screen pixels:
+    // drawn when every tile has had its land, since its dotted lines go
+    // beyond its own.
+    struct Runway {
+        float ax, ay, bx, by;
+        bool aIsEnd, bIsEnd;
+        bool isLong;
+    };
+    // In one picture. Four times the most that the world's list puts in one (37, counted when this was written).
+    static constexpr size_t kMaxRunways = 160;
+    void drawRunways(Canvas& canvas, const MapStyle& style);
+    bool runwayNear(int x, int y, float px) const;
     // A name found in a tile, waiting for its turn to be placed.
     struct Named {
         uint8_t rank;
@@ -213,6 +240,7 @@ private:
     PolyFill fill_;
     std::vector<LabelBox> boxes_;
     std::vector<LabelBox> reserved_;
+    std::vector<Runway> runways_;  // of the latest render()
     Named towns_[kMaxNamed];
     Named fields_[kMaxNamed];
     int townCount_ = 0, fieldCount_ = 0;

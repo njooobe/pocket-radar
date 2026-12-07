@@ -45,14 +45,20 @@ HERE = Path(__file__).resolve().parent
 CACHE = HERE / "cache"
 NE_URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/"
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
+RUNWAYS_URL = "https://davidmegginson.github.io/ourairports-data/runways.csv"
 GEONAMES_URL = "https://download.geonames.org/export/dump/cities500.zip"
 
 # Kinds of element in a tile.
 LAND, URBAN, LAKE, RIVER, BORDER = 1, 2, 3, 4, 5
 ROAD, RAIL, PLACE, AIRFIELD = 6, 7, 8, 9   # only in the map for the card
-LINES = (RIVER, BORDER, ROAD, RAIL)
+RUNWAY = 10
+LINES = (RIVER, BORDER, ROAD, RAIL, RUNWAY)
 # The order the device draws them in: the order they have in the tile.
-DRAW_ORDER = {LAND: 0, URBAN: 1, LAKE: 2, RIVER: 3, BORDER: 4, RAIL: 5, ROAD: 6, AIRFIELD: 7, PLACE: 8}
+DRAW_ORDER = {LAND: 0, URBAN: 1, LAKE: 2, RIVER: 3, BORDER: 4, RAIL: 5, ROAD: 6, RUNWAY: 7, AIRFIELD: 8, PLACE: 9}
+# A runway's importance says its size, and which of its two points are ends of
+# the runway itself: a tile's edge cuts the few that cross it.
+RUNWAY_LONG_M, RUNWAY_MEDIUM_M = 2400, 1200   # sizes 0, 1 and (shorter) 2
+RUNWAY_FIRST_IS_END, RUNWAY_LAST_IS_END = 0x40, 0x80
 
 # Levels of detail, from the widest to the finest. The device uses the first
 # whose min_mpp (metres per pixel) is not above the scale of the view.
@@ -205,6 +211,24 @@ class Tiler:
                         out.append((kind, int(rank), q))
                 elif tid == 7:  # GeometryCollection left by the cutting
                     self._emit(np.array([part], dtype=object), [rank], tx, ty, kind, polygons)
+
+    def add_runway(self, size: int, a: tuple[float, float], b: tuple[float, float]):
+        """A runway from `a` to `b` (lon, lat), in every tile it touches."""
+        line = shapely.LineString([a, b])
+        tx0, tx1 = sorted(int((p[0] + 180.0) // self.tile) for p in (a, b))
+        ty0, ty1 = sorted(int((90.0 - p[1]) // self.tile) for p in (a, b))
+        for ty in range(max(0, ty0), min(self.rows - 1, ty1) + 1):
+            for tx in range(max(0, tx0), min(self.cols - 1, tx1) + 1):
+                part = shapely.clip_by_rect(line, self.lon(tx), self.lat(ty + 1), self.lon(tx + 1), self.lat(ty))
+                if shapely.get_type_id(part) != 1 or part.is_empty:
+                    continue
+                ends = np.asarray(part.coords)[[0, -1], :2]
+                q = self._quantize(ends, tx, ty)
+                if len(q) < 2:
+                    continue
+                first, last = (any(np.allclose(e, p, rtol=0, atol=1e-9) for p in (a, b)) for e in ends)
+                flags = (RUNWAY_FIRST_IS_END if first else 0) | (RUNWAY_LAST_IS_END if last else 0)
+                self.features.setdefault((tx, ty), []).append((RUNWAY, size | flags, q))
 
     def add_point(self, kind: int, rank: int, lat: float, lon: float, text: bytes):
         """A point with a name (a town, an airfield) in the tile that holds it."""
@@ -420,6 +444,34 @@ def build_airports() -> bytes:
     return bytes(out)
 
 
+def add_runways(tiler: Tiler) -> None:
+    """The runways whose two ends OurAirports knows, each a line from one to the other."""
+    with open(fetch(AIRPORTS_URL, "airports.csv"), newline="", encoding="utf-8") as f:
+        kinds = {r["ident"]: r.get("type") for r in csv.DictReader(f)}
+    count = 0
+    with open(fetch(RUNWAYS_URL, "runways.csv"), newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            if (r.get("closed") or "0") == "1" or "WATER" in (r.get("surface") or "").upper():
+                continue
+            if kinds.get(r.get("airport_ident")) not in ("large_airport", "medium_airport", "small_airport"):
+                continue  # closed, or for seaplanes, helicopters, balloons
+            try:
+                a = (float(r["le_longitude_deg"]), float(r["le_latitude_deg"]))
+                b = (float(r["he_longitude_deg"]), float(r["he_latitude_deg"]))
+            except (KeyError, ValueError):
+                continue  # most small airfields: the list has no ends for them
+            mid = math.radians((a[1] + b[1]) / 2)
+            length = math.hypot((b[0] - a[0]) * math.cos(mid), b[1] - a[1]) * 111_195
+            # A wrong end makes a line across the map: the length the list
+            # gives says which ones to leave out.
+            declared = float(r.get("length_ft") or 0) * 0.3048
+            if not 100 <= length <= 6500 or (declared and not declared / 2 <= length <= declared * 2):
+                continue
+            tiler.add_runway(0 if length >= RUNWAY_LONG_M else 1 if length >= RUNWAY_MEDIUM_M else 2, a, b)
+            count += 1
+    log(f"runways: {count}")
+
+
 # The screen is 128 pixels wide: a name over 18 characters finds no room.
 TOWN_NAME_CHARS = 18
 SAINTS = [("SANT'", "S."), ("SANTA ", "S. "), ("SANTO ", "S. "), ("SAN ", "S. "), ("SAO ", "S. "),
@@ -569,6 +621,8 @@ def main() -> None:
 
     tilers = [build_lod(cfg) for cfg in lods]
     for cfg, t in zip(lods, tilers):
+        if cfg["tile_deg"] <= 2:  # where the view is close enough to see one
+            add_runways(t)
         if cfg.get("names"):
             add_towns(t)
             add_airfields(t)

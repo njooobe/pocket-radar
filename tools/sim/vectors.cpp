@@ -197,10 +197,11 @@ std::string build() {
     s.dimAfterSec = 300;
     s.offAfterSec = 1800;
     s.trails = Trails::Radar;
+    s.runways = Runways::On;
     s.language = Language::Italian;
     const size_t n = encodeSettings(s, buf, sizeof buf);
     o << "  \"settings\": {\"brightness\": 30, \"screenTimeoutSec\": 1200, \"refreshSec\": 10, \"volume\": 30, "
-         "\"alertOverhead\": false, \"alertEmergency\": true, \"phoneAlways\": true, \"dimAfterSec\": 300, \"offAfterSec\": 1800, \"trails\": 2, \"language\": 1, "
+         "\"alertOverhead\": false, \"alertEmergency\": true, \"phoneAlways\": true, \"dimAfterSec\": 300, \"offAfterSec\": 1800, \"trails\": 2, \"runways\": 1, \"language\": 1, "
          "\"units\": 1, "
          "\"filter\": 1, \"zoom\": 4, \"timezone\": \"GMT0BST,M3.5.0/1,M10.5.0\", \"activePlace\": 1, "
          "\"places\": [{\"name\": \"MILANO\", \"lat\": 45.4642, \"lon\": 9.19}, "

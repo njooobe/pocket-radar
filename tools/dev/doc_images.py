@@ -31,6 +31,7 @@ DEVICE = [
     ("lcd-selection", "select", False),
     ("lcd-detail", "detail", False),
     ("lcd-menu", "menu", False),
+    ("lcd-look", "look-runways", True),
     ("lcd-move", "move", False),
     ("lcd-info", "info", False),
     ("lcd-sd-card", "card", True),
@@ -40,7 +41,7 @@ DEVICE = [
     ("lcd-no-link", "nolink", False),
 ]
 # The app's pictures the docs show.
-APP = ["app-home", "app-first-start", "app-resting", "app-display", "app-sound", "app-card"]
+APP = ["app-home", "app-first-start", "app-resting", "app-display", "app-map", "app-sound", "app-card"]
 
 
 def file_name(base: str, language: str) -> str:

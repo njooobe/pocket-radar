@@ -107,6 +107,9 @@
     <string name="wifi_name_hint">Scritto esattamente com\'è, maiuscole comprese</string>
     <string name="wifi_password">Password</string>
 
+    <!-- Map -->
+    <string name="map_title">Mappa</string>
+
     <!-- Screen and data -->
     <string name="display_title">Schermo e dati</string>
     <string name="display_brightness">Luminosità</string>
@@ -116,6 +119,7 @@
     <string name="display_zoom">Larghezza della mappa</string>
     <string name="display_filter">Aerei mostrati</string>
     <string name="display_trails">Tracce sulla mappa</string>
+    <string name="display_runways">Piste</string>
     <string name="display_units">Unità</string>
     <string name="display_language">Lingua del dispositivo</string>
     <string name="display_refresh">Aggiornamento</string>
@@ -203,6 +207,11 @@
         <item>Aereo selezionato</item>
         <item>Una scia per tutti</item>
         <item>Stile radar</item>
+    </string-array>
+    <string-array name="runways_options">
+        <item>Nascoste</item>
+        <item>Visibili</item>
+        <item>Con linee di avvicinamento</item>
     </string-array>
     <string-array name="filter_options">
         <item>Tutti</item>
