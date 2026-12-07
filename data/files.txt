@@ -3,3 +3,4 @@ pocket-radar-data 1
 # download: see docs/sd-card.md. Written by tools/dev/data_list.py.
 # name format size crc32 url
 basemap.prmap 2 22269652 f7976dcb https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07/basemap.prmap
+aircraft.prair 1 259104 37248719 https://github.com/njooobe/pocket-radar/releases/download/aircraft-2026-12-07/aircraft.prair
