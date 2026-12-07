@@ -194,6 +194,100 @@ void Ui::refreshBackground() {
     bgLanguage_ = s_.language;
 }
 
+// ---- paths: where an aircraft has been, and where it is going ---------------
+
+namespace {
+
+// From the newest quarter of a path to the oldest: it fades as it ages.
+constexpr Color kTrailShade[4] = {hex(0xFFC233), hex(0xD9A630), hex(0xB0892E), hex(0x86692A)};
+// How far ahead the selected aircraft's line reaches at each zoom, in minutes
+// of flight, so that it is a good piece of the screen at an airliner's speed;
+// and every how many minutes it has a mark across.
+constexpr float kAheadMin[kZoomCount] = {15, 8, 5, 3, 2, 1};
+constexpr int kMarkEveryMin[kZoomCount] = {5, 2, 1, 1, 1, 1};
+// The paths go back in proportion: the selected aircraft's for one and a half
+// times as long as its line reaches ahead, a tail for a third of it; the dots
+// of the radar style are four, the line ahead of them a third as well.
+constexpr float kTrailSecPerMin = 90, kTailSecPerMin = 20, kDotSecPerMin = 8;
+constexpr int kDots = 4;
+
+// Only what is flying has a path worth drawing: on the ground, or with no
+// heading known, there is nothing to say about where it goes.
+bool flying(const Aircraft& a) {
+    return a.hasTrack && !a.onGround && a.gsKt >= 30;
+}
+
+// `edged`: with a dark edge, as the icons have, so that it stands out from
+// the roads and the rivers it runs along and from whatever it crosses.
+void drawTrail(Canvas& fb, const View& v, const Traffic& traffic, const Aircraft& a, float seconds, bool edged) {
+    TrailSample s[Traffic::kTrailSamples];
+    const int n = traffic.trail(a, seconds, s, Traffic::kTrailSamples);
+    if (n < 2) return;
+    float x0, y0;
+    v.toScreen(s[0].pos, x0, y0);
+    for (int i = 1; edged && i < n; ++i) {  // the whole edge first: no stretch darkens the one before
+        float x1, y1;
+        v.toScreen(s[i].pos, x1, y1);
+        fb.line(x0, y0, x1, y1, kBar, 3);
+        x0 = x1, y0 = y1;
+    }
+    v.toScreen(s[0].pos, x0, y0);
+    const float quarter = seconds / 4;
+    for (int i = 1; i < n; ++i) {
+        float x1, y1;
+        v.toScreen(s[i].pos, x1, y1);
+        // A stretch is drawn in pieces, one for each shade it crosses: a long
+        // straight one fades like a winding one.
+        const float a0 = s[i - 1].ageSec, a1 = s[i].ageSec;
+        for (int q = std::min(3, int(a0 / quarter)); q <= std::min(3, int(a1 / quarter)); ++q) {
+            const float from = std::max(a0, float(q) * quarter), to = q == 3 ? a1 : std::min(a1, float(q + 1) * quarter);
+            if (to <= from || a1 <= a0) continue;
+            const float f0 = (from - a0) / (a1 - a0), f1 = (to - a0) / (a1 - a0);
+            fb.line(x0 + (x1 - x0) * f0, y0 + (y1 - y0) * f0, x0 + (x1 - x0) * f1, y0 + (y1 - y0) * f1, kTrailShade[q]);
+        }
+        x0 = x1, y0 = y1;
+    }
+}
+
+void drawDots(Canvas& fb, const View& v, const Traffic& traffic, const Aircraft& a, float everySec) {
+    for (int k = 1; k <= kDots; ++k) {
+        LatLon p;
+        if (!traffic.trailAt(a, float(k) * everySec, p)) break;
+        float x, y;
+        v.toScreen(p, x, y);
+        fb.pixel(int(std::lround(x)), int(std::lround(y)), kTrailShade[k - 1]);
+    }
+}
+
+// Straight on at this speed for `minutes`: dashed, because it is a guess, from
+// `startPx` away (clear of the icon), with a mark across every `markEveryMin`
+// minutes (0: none). `edged` as for a trail.
+void drawAhead(Canvas& fb, const View& v, const Aircraft& a, float minutes, int markEveryMin, float startPx, Color c,
+               bool edged) {
+    float x0, y0, x1, y1;
+    v.toScreen(a.pos, x0, y0);
+    v.toScreen(advance(a.pos, a.trackDeg, double(a.gsKt) * kKmPerNm / 60.0 * double(minutes)), x1, y1);
+    const float len = std::hypot(x1 - x0, y1 - y0);
+    if (len <= startPx) return;
+    const float ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+    for (int pass = edged ? 0 : 1; pass < 2; ++pass) {  // the edge, then the line over it
+        const Color ink = pass ? c : kBar;
+        const int width = pass ? 1 : 3;
+        for (float d = startPx; d < len; d += 5) {
+            const float e = std::min(len, d + 3);
+            fb.line(x0 + ux * d, y0 + uy * d, x0 + ux * e, y0 + uy * e, ink, width);
+        }
+        for (int m = markEveryMin; markEveryMin > 0 && float(m) <= minutes + 0.01f; m += markEveryMin) {
+            const float d = len * float(m) / minutes;
+            if (d <= startPx) continue;
+            const float mx = x0 + ux * d, my = y0 + uy * d;
+            fb.line(mx - uy * 3, my + ux * 3, mx + uy * 3, my - ux * 3, ink, width);
+        }
+    }
+}
+
+}  // namespace
+
 void Ui::drawMap(Canvas& fb, const Status& st) {
     refreshBackground();
     fb.copyFrom(bg_);
@@ -243,9 +337,34 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         // The selected aircraft has its name in the strip below: here it only keeps its place.
         if (spotCount < kMaxLabels) spots[spotCount++] = {x, y, selected ? nullptr : &a};
     };
+    // The others' paths first, under every icon: what the setting gives them.
+    const int zoom = std::max(0, std::min(kZoomCount - 1, int(s_.zoom)));
+    const float ahead = kAheadMin[zoom];
+    if (s_.trails != Trails::Selected) {
+        for (int i = 0; i < traffic_.count(); ++i) {
+            const Aircraft& a = traffic_.at(i);
+            if (!passes(a) || a.hex == sel_ || !flying(a)) continue;
+            float fx, fy;
+            v.toScreen(a.pos, fx, fy);
+            if (fx < -8 || fx > W + 8 || fy < kBarH - 8 || fy > H + 8) continue;
+            if (s_.trails == Trails::All) {
+                drawTrail(fb, v, traffic_, a, ahead * kTailSecPerMin, false);
+            } else {
+                drawDots(fb, v, traffic_, a, ahead * kDotSecPerMin);
+                drawAhead(fb, v, a, ahead / 3, 0, 7, kTrailShade[2], false);
+            }
+        }
+    }
     for (int i = 0; i < traffic_.count(); ++i) {
         const Aircraft& a = traffic_.at(i);
         if (passes(a) && a.hex != sel_) plane(a, false);
+    }
+    // The selected aircraft always has its path, whole, and over the other
+    // aircraft: it is the one being followed, and a path broken by every icon
+    // it passes is hard to follow. Only its own icon is above it.
+    if (sel && flying(*sel)) {
+        drawTrail(fb, v, traffic_, *sel, ahead * kTrailSecPerMin, true);
+        drawAhead(fb, v, *sel, ahead, kMarkEveryMin[zoom], 10, kWhite, true);
     }
     if (sel) plane(*sel, true);
 
@@ -263,7 +382,25 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
             const char* text = spots[n].a->label(buf, sizeof buf);
             const int w = Canvas::textWidth(text);
             // Right of the icon, else left, above, below. {left edge, text baseline}
-            const int tries[4][2] = {{x + 8, y + 3}, {x - 8 - w, y + 3}, {x - w / 2, y - 8}, {x - w / 2, y + 15}};
+            int tries[4][2] = {{x + 8, y + 3}, {x - 8 - w, y + 3}, {x - w / 2, y - 8}, {x - w / 2, y + 15}};
+            // The sides where this aircraft's own path is drawn come last:
+            // behind it a tail or the dots, ahead of it the radar style's line.
+            if (s_.trails != Trails::Selected && flying(*spots[n].a)) {
+                const float rad = spots[n].a->trackDeg * float(kPi) / 180.0f;
+                const float dx = std::sin(rad), dy = -std::cos(rad);  // on the screen, where it is going
+                const bool aheadToo = s_.trails == Trails::Radar;
+                auto busy = [&](float along) { return along < -0.5f || (aheadToo && along > 0.5f); };
+                const bool taken[4] = {busy(dx), busy(-dx), busy(-dy), busy(dy)};  // right, left, above, below
+                int order[4], k = 0;
+                for (int pass = 0; pass < 2; ++pass) {
+                    for (int i = 0; i < 4; ++i) {
+                        if (taken[i] == (pass == 1)) order[k++] = i;
+                    }
+                }
+                int sorted[4][2];
+                for (int i = 0; i < 4; ++i) sorted[i][0] = tries[order[i]][0], sorted[i][1] = tries[order[i]][1];
+                std::memcpy(tries, sorted, sizeof tries);
+            }
             for (const auto& t : tries) {
                 const Box b{t[0] - 1, t[1] - 6, t[0] + w + 1, t[1] + 2};
                 if (b.x0 < 0 || b.x1 > W || b.y0 < mapTop_ || b.y1 > lowest) continue;
@@ -437,6 +574,7 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
     if (menuTop_ > count - kRows) menuTop_ = std::max(0, count - kRows);
     static const Str kFilterNames[] = {Str::FilterAll, Str::FilterAirborne, Str::FilterHigh, Str::FilterLow};
     static const Str kUnitNames[] = {Str::UnitsAviation, Str::UnitsMetric, Str::UnitsNautical};
+    static const Str kTrailNames[] = {Str::TrailsSelected, Str::TrailsAll, Str::TrailsRadar};
     for (int row = 0; row < kRows && menuTop_ + row < count; ++row) {
         const int i = menuTop_ + row;
         char value[24] = "";
@@ -461,6 +599,10 @@ void Ui::drawMenu(Canvas& fb, const Status& st) {
             case MenuItem::Filter:
                 label = tr(Str::FilterLabel);
                 std::snprintf(value, sizeof value, "%s", tr(kFilterNames[uint8_t(s_.filter)]));
+                break;
+            case MenuItem::Trails:
+                label = tr(Str::TrailsLabel);
+                std::snprintf(value, sizeof value, "%s", tr(kTrailNames[uint8_t(s_.trails)]));
                 break;
             case MenuItem::DimAfter:
                 label = tr(Str::DimAfter);

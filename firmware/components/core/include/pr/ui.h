@@ -156,7 +156,7 @@ private:
     uint32_t sel_ = 0;
     // The menu is a list that depends on what is there (a firmware to install).
     enum class MenuItem : uint8_t {
-        Place, Move, SavePlace, Brightness, Filter, DimAfter, SleepAfter, OffAfter, Units, DataEvery, Sound, Phone, Language,
+        Place, Move, SavePlace, Brightness, Filter, Trails, DimAfter, SleepAfter, OffAfter, Units, DataEvery, Sound, Phone, Language,
         Info, Card, Update, PowerOff
     };
     static constexpr int kMenuMax = int(MenuItem::PowerOff) + 1;  // each item at most once

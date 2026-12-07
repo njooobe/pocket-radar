@@ -65,7 +65,7 @@ computer. It holds everything that decides *what you see*:
 | `canvas`, `font`, `sprites`, `theme` | drawing on an RGB565 picture in memory, text, aircraft shapes, colors |
 | `geo` | projection, distances, moving along a track |
 | `basemap` | reading and drawing the map ([format](../tools/basemap/FORMAT.md)) |
-| `traffic` | the table of aircraft and of the routes already asked for |
+| `traffic` | the table of aircraft, the path each has flown since it was first seen, and the routes already asked for |
 | `adsb_json` | reads the services' answer by walking through the text, without building a copy of it in memory |
 | `gzip` | the answer comes compressed, a quarter of the text: this finds the compressed bytes and the checksum, and the chip's ROM inflates them |
 | `protocol`, `settings` | Bluetooth messages and settings ([protocol](../protocol/ble-protocol.md)) |

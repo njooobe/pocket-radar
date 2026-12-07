@@ -168,6 +168,19 @@ class ScreensTest(private val language: String) {
         assertEquals(listOf(600, 300, 120), listOf(after.offAfterSec, after.screenTimeoutSec, after.dimAfterSec))
     }
 
+    /** Whose path the map draws: the selected aircraft's as it starts, another style when chosen. */
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp-xhdpi")
+    fun pathsOnTheMap() {
+        Radar.startDemo()
+        val config = Radar.state.value.config!!
+        show { Column(Modifier.padding(16.dp)) { DisplayCard(config) } }
+        val styles = ApplicationProvider.getApplicationContext<Context>().resources.getStringArray(R.array.trails_options)
+        compose.onNodeWithText(styles[0]).performClick()
+        compose.onNodeWithText(styles[2]).performClick()
+        assertEquals(2, Radar.state.value.config!!.trails)
+    }
+
     /** The row shows the time the device has, and the display's rest can only come before it. */
     @Test
     @Config(qualifiers = "w360dp-h1600dp-xhdpi")

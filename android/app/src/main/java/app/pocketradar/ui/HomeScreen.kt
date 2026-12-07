@@ -528,6 +528,13 @@ internal fun DisplayCard(config: DeviceConfig) {
             selected = config.filter,
             onSelect = { Radar.configure { filter(it) } },
         )
+        // Where an aircraft has been and where it is going: the selected one's always, the others' as chosen here.
+        MenuRow(
+            label = stringResource(R.string.display_trails),
+            options = stringArrayResource(R.array.trails_options).toList(),
+            selected = config.trails,
+            onSelect = { Radar.configure { trails(it) } },
+        )
         MenuRow(
             label = stringResource(R.string.display_units),
             options = stringArrayResource(R.array.units_options).toList(),

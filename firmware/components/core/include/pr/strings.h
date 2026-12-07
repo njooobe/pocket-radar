@@ -39,6 +39,10 @@ enum class Str : uint8_t {
     DimAfter,       // menu: lower the light after a while without keys
     SleepAfter,     // menu: the display goes dark after...
     OffAfter,       // menu: the device switches itself off after...
+    TrailsLabel,    // menu: whose path the map draws, behind and ahead
+    TrailsSelected, // ... the selected aircraft's
+    TrailsAll,      // ... a short one for all of them too
+    TrailsRadar,    // ... dots behind and a line ahead, as on a controller's screen
     Never,
     UnitsLabel,
     UnitsAviation,

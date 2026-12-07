@@ -65,7 +65,7 @@ tutto ciò che decide *cosa si vede*:
 | `canvas`, `font`, `sprites`, `theme` | disegno su un'immagine RGB565 in memoria, testo, sagome degli aerei, colori |
 | `geo` | proiezione, distanze, spostamento lungo una rotta |
 | `basemap` | lettura e disegno della mappa ([formato](../tools/basemap/FORMAT.it.md)) |
-| `traffic` | tabella degli aerei e delle tratte già chieste |
+| `traffic` | tabella degli aerei, del percorso che ognuno ha fatto da quando è stato visto, e delle tratte già chieste |
 | `adsb_json` | lettura della risposta dei servizi scorrendo il testo, senza costruirne una copia in memoria |
 | `gzip` | la risposta arriva compressa, un quarto del testo: qui si trovano i byte compressi e la somma di controllo, e la ROM del chip li espande |
 | `protocol`, `settings` | messaggi Bluetooth e impostazioni ([protocollo](../protocol/ble-protocol.it.md)) |

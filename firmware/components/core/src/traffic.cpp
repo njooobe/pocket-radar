@@ -2,8 +2,10 @@
 
 #include "pr/strings.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 namespace pr {
 
@@ -52,6 +54,7 @@ void Traffic::add(const Aircraft& report, float ageSec) {
     if (i < 0) {
         if (n_ >= kMax) return;
         i = n_++;
+        if (trails_) trails_[i] = Trail();
     }
     Aircraft& a = items_[i];
     a = report;
@@ -61,13 +64,17 @@ void Traffic::add(const Aircraft& report, float ageSec) {
     if (ageSec > 0 && ageSec < 30 && a.hasTrack && !a.onGround && a.gsKt > 0) {
         a.pos = pr::advance(a.pos, a.trackDeg, double(a.gsKt) * kKmPerNm * ageSec / 3600.0);
     }
+    record(i);
 }
 
 void Traffic::endSnapshot() {
     int w = 0;
     for (int r = 0; r < n_; ++r) {
         if (!seen_[r]) continue;
-        if (w != r) items_[w] = items_[r];
+        if (w != r) {
+            items_[w] = items_[r];
+            if (trails_) trails_[w] = trails_[r];
+        }
         ++w;
     }
     n_ = w;
@@ -76,6 +83,7 @@ void Traffic::endSnapshot() {
 
 void Traffic::advance(float dtSec) {
     if (dtSec <= 0) return;
+    clockSec_ += double(dtSec);
     for (int i = 0; i < n_; ++i) {
         Aircraft& a = items_[i];
         if (a.coastSec >= kMaxCoastSec) continue;
@@ -84,6 +92,96 @@ void Traffic::advance(float dtSec) {
         a.pos = pr::advance(a.pos, a.trackDeg, double(a.gsKt) * kKmPerNm * dtSec / 3600.0);
         if (!a.onGround) a.altFt += int32_t(float(a.vrateFpm) * dtSec / 60.0f);
     }
+}
+
+// ------------------------------------------------------------- paths -------
+
+namespace {
+
+float turnBetween(float aDeg, float bDeg) {
+    return std::fabs(std::remainder(aDeg - bDeg, 360.0f));
+}
+
+}  // namespace
+
+// Called with the report just stored in items_[i], brought to the present.
+void Traffic::record(int i) {
+    if (!trails_) {
+        if (trailsTried_) return;
+        trailsTried_ = true;
+        trails_.reset(new (std::nothrow) Trail[kMax]);
+        if (!trails_) return;
+    }
+    const Aircraft& a = items_[i];
+    Trail& t = trails_[i];
+    const uint32_t nowDs = uint32_t(clockSec_ * 10.0);
+    if (t.hasLatest && nowDs - t.latest.ds > uint32_t(kTrailGapSec * 10)) t = Trail();
+    auto keep = [&t](const TrailPoint& p, float trackDeg) {
+        t.kept[t.head] = p;
+        t.head = uint8_t((t.head + 1) % kTrailPoints);
+        if (t.count < kTrailPoints) ++t.count;
+        t.keptTrackDeg = trackDeg;
+    };
+    if (t.hasLatest) {
+        // The report before this one is where the path bends when the heading
+        // there, or the heading now, is no longer the one of the last point
+        // kept: kept too, the line bends where the aircraft did (also when it
+        // turns and turns back). The first report of a path is kept as it is.
+        const TrailPoint& newest = t.kept[(t.head + kTrailPoints - 1) % kTrailPoints];
+        const bool turned = turnBetween(t.latestTrackDeg, t.keptTrackDeg) >= kTrailTurnDeg ||
+                            (a.hasTrack && turnBetween(a.trackDeg, t.keptTrackDeg) >= kTrailTurnDeg);
+        if (t.count == 0 || turned || t.latest.ds - newest.ds >= uint32_t(kTrailEverySec * 10)) {
+            keep(t.latest, t.latestTrackDeg);
+        }
+    }
+    t.latest = {float(a.pos.lat), float(a.pos.lon), nowDs};
+    t.latestTrackDeg = a.trackDeg;
+    t.hasLatest = true;
+}
+
+int Traffic::path(int i, TrailSample* out) const {
+    const Aircraft& a = items_[i];
+    int n = 0;
+    out[n++] = {a.pos, 0};
+    if (!trails_ || !trails_[i].hasLatest) return n;
+    const Trail& t = trails_[i];
+    const uint32_t nowDs = uint32_t(clockSec_ * 10.0);
+    auto sample = [&](const TrailPoint& p) {
+        out[n++] = {LatLon{double(p.lat), double(p.lon)}, float(nowDs - p.ds) / 10.0f};
+    };
+    sample(t.latest);
+    for (int k = 1; k <= t.count; ++k) sample(t.kept[(t.head + kTrailPoints - k) % kTrailPoints]);
+    return n;
+}
+
+int Traffic::trail(const Aircraft& a, float maxAgeSec, TrailSample* out, int cap) const {
+    const int i = int(&a - items_);
+    if (i < 0 || i >= n_ || cap < 1) return 0;
+    TrailSample all[kTrailSamples];
+    const int total = path(i, all);
+    int n = 0;
+    for (int k = 0; k < total && n < cap; ++k) {
+        if (all[k].ageSec <= maxAgeSec) {
+            out[n++] = all[k];
+            continue;
+        }
+        // Past the limit: the stretch that crosses it is cut there.
+        const TrailSample& newer = all[k - 1];  // k > 0: the first sample is the present
+        const float f = (maxAgeSec - newer.ageSec) / (all[k].ageSec - newer.ageSec);
+        out[n++] = {LatLon{newer.pos.lat + (all[k].pos.lat - newer.pos.lat) * double(f),
+                           newer.pos.lon + wrap180(all[k].pos.lon - newer.pos.lon) * double(f)},
+                    maxAgeSec};
+        break;
+    }
+    return n;
+}
+
+bool Traffic::trailAt(const Aircraft& a, float ageSec, LatLon& out) const {
+    TrailSample s[kTrailSamples];
+    const int n = trail(a, ageSec, s, kTrailSamples);
+    if (n < 1 || s[n - 1].ageSec < ageSec) return false;
+    out = s[n - 1].pos;
+    return true;
 }
 
 // ------------------------------------------------------------- routes ------

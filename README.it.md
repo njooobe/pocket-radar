@@ -18,6 +18,12 @@ codice del dispositivo.
 - Aerei aggiornati ogni pochi secondi e mossi in modo fluido tra un
   aggiornamento e l'altro; scheda di ogni volo con tratta, quota, velocità,
   rotta, salita o discesa, distanza, modello e marche.
+- Dove un aereo è stato e dove sta andando: quello selezionato si porta
+  dietro il percorso fatto da quando il dispositivo l'ha visto, e davanti ha
+  una linea tratteggiata fin dove sarà nei prossimi minuti se continua così,
+  con un segno a ogni minuto. Gli altri possono avere una scia corta, oppure
+  punti dietro e una linea davanti come su uno schermo radar (*Tracce* nel
+  menu).
 - Due modi di ricevere i dati, scelti da solo: **Wi-Fi** quando c'è una rete
   conosciuta, altrimenti il **telefono** via Bluetooth.
 - App Android per scegliere i luoghi da osservare, dargli le reti Wi-Fi e
@@ -71,7 +77,8 @@ codice del dispositivo.
 
 Tenendo ● per tre secondi il dispositivo si spegne; si riaccende premendo ●.
 Dal menu si cambiano il luogo, la luminosità, il filtro (tutti, in volo, sopra
-FL200, sotto FL100), dopo quanto la luce si abbassa (*Attenua*), il display va
+FL200, sotto FL100), di chi la mappa disegna il percorso (*Tracce*: dell'aereo
+selezionato, una scia per tutti, o stile radar), dopo quanto la luce si abbassa (*Attenua*), il display va
 a riposo (*Riposo*) e il dispositivo si spegne da solo (*Spegni dopo*), le
 unità di misura, ogni quanto chiedere gli aerei, il volume, quando tenere acceso il Bluetooth (*Telefono*: sempre, o
 solo se serve) e la lingua; *Info* mostra il collegamento, se il telefono è

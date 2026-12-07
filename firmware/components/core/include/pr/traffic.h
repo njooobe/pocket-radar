@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
 #include "pr/geo.h"
 
@@ -31,10 +32,29 @@ struct Aircraft {
     const char* label(char* buf, int cap) const;
 };
 
+// A point of the path an aircraft has flown, and how long ago it was there.
+struct TrailSample {
+    LatLon pos;
+    float ageSec = 0;
+};
+
 class Traffic {
 public:
     static constexpr int kMax = 800;  // the widest view over the busiest airspace is 600-1000
     static constexpr float kMaxCoastSec = 90;  // stop extrapolating after this long
+
+    // The path of each aircraft is kept as the reports draw it: the services
+    // say only where an aircraft is now. A point is kept where the aircraft
+    // turns, and one every kTrailEverySec while it flies straight, so that
+    // kTrailPoints of them go back a quarter of an hour of cruise and still
+    // follow every bend of an approach.
+    static constexpr int kTrailPoints = 32;
+    static constexpr float kTrailEverySec = 45;
+    static constexpr float kTrailTurnDeg = 5;
+    // An aircraft not heard of for this long starts a new path: what it did
+    // in between is not known (the display rested, or it flew out and back).
+    static constexpr float kTrailGapSec = 120;
+    static constexpr int kTrailSamples = kTrailPoints + 2;  // the most trail() gives: now, the latest report, the points
 
     void clear();
     // A snapshot replaces the whole picture: aircraft missing from it are dropped.
@@ -51,13 +71,46 @@ public:
     const Aircraft* find(uint32_t hex) const;
     uint32_t generation() const { return generation_; }  // bumped by every snapshot
 
+    // Where `a` (one of this store's aircraft) has been, newest first: from
+    // where it is now back to `maxAgeSec` ago, the last sample cut at exactly
+    // that age when the path goes further back. Returns how many samples, at
+    // most `cap` (kTrailSamples are always enough); 1 when no path is known.
+    int trail(const Aircraft& a, float maxAgeSec, TrailSample* out, int cap) const;
+    // Where it was `ageSec` ago along that path; false when the path does not
+    // go back that far.
+    bool trailAt(const Aircraft& a, float ageSec, LatLon& out) const;
+
 private:
+    struct TrailPoint {
+        float lat = 0, lon = 0;
+        uint32_t ds = 0;  // when, in tenths of a second of this store's clock
+    };
+    // The points kept, in a ring, and the latest report: that one is kept
+    // only if the next shows a turn after it, or enough time has passed.
+    struct Trail {
+        TrailPoint kept[kTrailPoints];
+        TrailPoint latest;
+        float keptTrackDeg = 0;    // the heading at the newest point kept
+        float latestTrackDeg = 0;
+        uint8_t head = 0;          // where the next point kept goes
+        uint8_t count = 0;         // points kept
+        bool hasLatest = false;
+    };
+
     int indexOf(uint32_t hex) const;
+    void record(int i);
+    int path(int i, TrailSample* out) const;  // the whole of it, newest first
 
     Aircraft items_[kMax];
     bool seen_[kMax] = {};
     int n_ = 0;
     uint32_t generation_ = 0;
+    double clockSec_ = 0;  // runs with advance()
+    // Not part of the object: a third of a megabyte, which on the device must
+    // come from the external memory. Made at the first report; without it
+    // (no memory) there are no paths, and everything else works.
+    std::unique_ptr<Trail[]> trails_;
+    bool trailsTried_ = false;
 };
 
 struct Route {

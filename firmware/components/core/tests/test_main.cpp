@@ -348,6 +348,7 @@ static void testSettings() {
     // As a new device starts: the app finds it at any time, and it never
     // rests or switches off by itself until someone chooses so.
     CHECK(s.phoneAlways && s.dimAfterSec == 30 && s.screenTimeoutSec == 0 && s.offAfterSec == 0);
+    CHECK(s.trails == Trails::Selected);
     s.placeCount = 2;
     std::strcpy(s.places[1].name, "LAVORO");
     s.places[1].pos = {45.4642, 9.19};
@@ -359,6 +360,7 @@ static void testSettings() {
     s.screenTimeoutSec = 1200;
     s.dimAfterSec = 300;
     s.offAfterSec = 1800;
+    s.trails = Trails::Radar;
     s.refreshSec = 12;
     s.language = Language::Italian;
     std::strcpy(s.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
@@ -372,6 +374,12 @@ static void testSettings() {
     CHECK(t.placeCount == 2 && t.activePlace == 1 && t.zoom == 4 && t.brightness == 30);
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
     CHECK(t.screenTimeoutSec == 1200 && t.refreshSec == 12 && t.dimAfterSec == 300 && t.offAfterSec == 1800);
+    CHECK(t.trails == Trails::Radar);
+    {
+        Settings odd = t;
+        const uint8_t unknown[] = {tlv::kTrails, 1, 9};  // a style from a newer app: the usual one
+        CHECK(applySettings(odd, unknown, sizeof unknown) && odd.trails == Trails::Selected);
+    }
     t.offAfterSec = 0;
     {
         // No two places with one name: the later takes the first free number,
@@ -1886,6 +1894,12 @@ static void testUi() {
     s.filter = Filter::All;
     ui.key(Key::Ok, now += 100);
     CHECK(s.filter == Filter::Airborne);
+    ui.key(Key::Right, now += 100);  // whose path the map draws
+    CHECK(s.trails == Trails::Selected);  // as it starts: the selected aircraft's alone
+    for (Trails next : {Trails::All, Trails::Radar, Trails::Selected}) {
+        ui.key(Key::Ok, now += 100);
+        CHECK(s.trails == next);
+    }
     ui.key(Key::Right, now += 100);  // lower the light after a while
     s.dimAfterSec = 30;
     s.screenTimeoutSec = 0;
@@ -2279,7 +2293,7 @@ static void testCardDownload() {
     uint32_t now = 1000;
     ui.render(fb, st, now);
     ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
+    for (int i = 0; i < 14; ++i) ui.key(Key::Right, now += 100);
     ui.key(Key::Ok, now += 100);      // ...and its card row
     CHECK(ui.screen() == Ui::Screen::Card);
     ui.render(fb, st, now += 100);
@@ -2356,7 +2370,7 @@ static void testCardDownload() {
     CHECK(std::strcmp(ui.toastText(), tr(Str::MapUpdated)) == 0);
     now += 2000;
     ui.key(Key::OkLong, now += 100);  // the menu...
-    for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
+    for (int i = 0; i < 14; ++i) ui.key(Key::Right, now += 100);
     ui.key(Key::Ok, now += 100);      // ...and its card row
     CHECK(ui.screen() == Ui::Screen::Card && shows(Str::MapUpdated));
 
@@ -2664,6 +2678,244 @@ static void testKeys() {
 
 // Without a connection the map stays in use: a line under the status bar says
 // so, and the rest is as it was.
+// The path an aircraft has flown, as the store keeps it from one report to the next.
+static void testTrails() {
+    struct Flight {
+        uint32_t hex;
+        LatLon pos;
+        float trackDeg;
+        std::vector<LatLon> was;  // where it was at each report, oldest first
+    };
+    constexpr float kEvery = 8;   // seconds between reports
+    constexpr float kKt = 360;    // 0.1 NM a second
+    Traffic t;
+    Flight one{1, {42, 12}, 90, {}}, two{2, {43, 13}, 180, {}};
+    auto report = [&](std::initializer_list<Flight*> flights) {
+        t.beginSnapshot();
+        for (Flight* f : flights) {
+            t.add(plane(f->hex, f->pos.lat, f->pos.lon, kKt, f->trackDeg), 0);
+            f->was.push_back(f->pos);
+        }
+        t.endSnapshot();
+    };
+    // `turnDeg` at each report is for the first of them: the others fly straight on.
+    auto fly = [&](std::initializer_list<Flight*> flights, int reports, float turnDeg = 0) {
+        for (int i = 0; i < reports; ++i) {
+            t.advance(kEvery);
+            (*flights.begin())->trackDeg += turnDeg;
+            for (Flight* f : flights) {
+                f->pos = advance(f->pos, f->trackDeg, double(kKt) * kKmPerNm * kEvery / 3600.0);
+            }
+            report(flights);
+        }
+    };
+    // Where it really was `reportsAgo` reports ago.
+    auto was = [](const Flight& f, int reportsAgo) { return f.was[f.was.size() - 1 - size_t(reportsAgo)]; };
+    TrailSample out[Traffic::kTrailSamples];
+
+    // No path yet: only where it is.
+    report({&one, &two});
+    CHECK(t.trail(*t.find(1), 600, out, Traffic::kTrailSamples) == 2 && out[1].ageSec == 0);
+    LatLon p;
+    CHECK(!t.trailAt(*t.find(1), 10, p));
+
+    // Straight for 320 seconds: a point every 45 is enough, and any moment of
+    // it is found along the line.
+    fly({&one, &two}, 40);
+    const Aircraft* a = t.find(1);
+    int n = t.trail(*a, 1e6f, out, Traffic::kTrailSamples);
+    CHECK(n >= 8 && n <= 11);
+    CHECK(out[0].ageSec == 0 && distanceKm(out[0].pos, a->pos) == 0);
+    for (int i = 1; i < n; ++i) CHECK(out[i].ageSec >= out[i - 1].ageSec);
+    CHECK_NEAR(out[n - 1].ageSec, 320, 0.2);
+    CHECK(t.trailAt(*a, 120, p) && distanceKm(p, was(one, 15)) < 0.02);
+    CHECK(t.trailAt(*a, 100, p) && distanceKm(p, advance(was(one, 12), 90 + 180, double(kKt) * kKmPerNm * 4 / 3600)) < 0.02);
+    CHECK(t.trailAt(*a, 319, p) && !t.trailAt(*a, 330, p));
+    // Cut at a minute: the last sample is where it was then, exactly a minute old.
+    n = t.trail(*a, 60, out, Traffic::kTrailSamples);
+    CHECK(n >= 3 && out[n - 1].ageSec == 60 && distanceKm(out[n - 1].pos, advance(was(one, 7), 90 + 180, double(kKt) * kKmPerNm * 4 / 3600)) < 0.02);
+    CHECK(t.trail(*a, 60, out, 2) == 2);  // no more than there is room for
+
+    // A turn, half a circle at three degrees a second, then straight again:
+    // every report of it is a point, so that the line bends where it did.
+    fly({&one, &two}, 8, 22.5f);
+    fly({&one, &two}, 4);
+    a = t.find(1);
+    for (int ago = 1; ago <= 13; ++ago) {
+        CHECK(t.trailAt(*a, float(ago) * kEvery, p) && distanceKm(p, was(one, ago)) < 0.02);
+    }
+    // ... and the other one, straight all along, has not gained a point from it.
+    CHECK(t.trail(*t.find(2), 1e6f, out, Traffic::kTrailSamples) <= 13);
+
+    // An aircraft leaves the picture: the paths stay with their own aircraft.
+    report({&two});
+    CHECK(t.count() == 1 && t.find(1) == nullptr);
+    CHECK(t.trailAt(*t.find(2), 96, p) && distanceKm(p, was(two, 13)) < 0.02);  // (13: this report came with no time passed)
+    // Back in the picture at once, it starts a new one.
+    one.was.clear();
+    report({&two, &one});
+    CHECK(!t.trailAt(*t.find(1), 5, p));
+    CHECK(t.trailAt(*t.find(2), 96, p));
+
+    // More bends than there are points: the oldest are forgotten, the newest stay right.
+    // (A turn and a turn back between one report and the next are two bends, not none.)
+    for (int i = 0; i < 30; ++i) {
+        fly({&one, &two}, 1, 20);
+        fly({&one, &two}, 1, -20);
+    }
+    a = t.find(1);
+    n = t.trail(*a, 1e6f, out, Traffic::kTrailSamples);
+    CHECK(n == Traffic::kTrailSamples);
+    for (int ago : {1, 2, 3, 20, 32}) CHECK(t.trailAt(*a, float(ago) * kEvery, p) && distanceKm(p, was(one, ago)) < 0.02);
+    CHECK(!t.trailAt(*a, 33 * kEvery, p));
+
+    // Not heard of for more than two minutes (the display rested): what it
+    // did meanwhile is not known, and no line is drawn across it.
+    t.advance(Traffic::kTrailGapSec + 10);
+    one.pos = advance(one.pos, 0, 30);
+    report({&one, &two});
+    CHECK(t.trail(*t.find(1), 1e6f, out, Traffic::kTrailSamples) == 2 && !t.trailAt(*t.find(1), 5, p));
+    // A minute's silence is not that: the path goes on.
+    fly({&one, &two}, 3);
+    t.advance(60 - kEvery);
+    fly({&one, &two}, 1);
+    CHECK(t.trailAt(*t.find(1), 70, p));
+
+    // An emptied store forgets them all.
+    t.clear();
+    report({&one});
+    CHECK(!t.trailAt(*t.find(1), 5, p));
+}
+
+// The paths on the map: the selected aircraft's always, the others' as the setting says.
+static void testTrailsOnTheMap() {
+    using namespace theme;
+    Settings s;
+    s.setDefaults();
+    s.zoom = 3;  // 75 km across: 360 kt are 19 pixels a minute
+    Traffic t;
+    RouteCache routes;
+    RecordingHost host;
+    Ui ui(s, t, routes, nullptr, host);
+    std::vector<Color> px(kScreenW * kScreenH, 0);
+    Canvas fb(px.data(), kScreenW, kScreenH);
+    uint32_t now = 1000;
+    Status st;
+    st.link = LinkKind::Wifi;
+    st.hasData = true;
+
+    // One flies east just north of the place, the other is parked further north.
+    const LatLon home = s.places[0].pos;
+    constexpr int kReports = 38;  // five minutes of them, ending 10 km west of the place and 6 north
+    LatLon pos = advance(advance(home, 0, 6), 270, 10 + 360 * kKmPerNm * 8 * (kReports - 1) / 3600);
+    const Aircraft parked = [&] {
+        Aircraft g = plane(0xB2, home.lat + 0.15, home.lon, 0, 0);
+        g.onGround = true;
+        return g;
+    }();
+    for (int i = 0; i < kReports; ++i) {
+        if (i) {
+            t.advance(8);
+            pos = advance(pos, 90, 360 * kKmPerNm * 8 / 3600);
+        }
+        t.beginSnapshot();
+        t.add(plane(0xB1, pos.lat, pos.lon, 360, 90), 0);
+        t.add(parked, 0);
+        t.endSnapshot();
+    }
+    const Color kOlder[] = {hex(0xD9A630), hex(0xB0892E), hex(0x86692A)};  // the shades only a path has
+    auto older = [&] {
+        int n = 0;
+        for (Color c : px) n += c == kOlder[0] || c == kOlder[1] || c == kOlder[2];
+        return n;
+    };
+    const View v = ui.view();
+    float fx, fy;
+    v.toScreen(pos, fx, fy);
+    const int x = int(std::lround(fx)), y = int(std::lround(fy));
+    auto whiteAhead = [&](int from, int to) {
+        int n = 0;
+        for (int d = from; d <= to; ++d) n += px[y * kScreenW + x + d] == kWhite;
+        return n;
+    };
+
+    // As it starts: nothing is drawn until an aircraft is selected.
+    ui.render(fb, st, now += 100);
+    CHECK(older() == 0 && whiteAhead(10, 50) == 0);
+    // A tail for every aircraft that flies: a minute of it here, 19 pixels.
+    s.trails = Trails::All;
+    ui.render(fb, st, now += 100);
+    const int tail = older();
+    CHECK(tail >= 12 && tail <= 16 && whiteAhead(10, 50) == 0);
+    // Radar style: four dots behind, 24 seconds apart, each of its shade,
+    // and a short dashed line ahead, a minute long.
+    s.trails = Trails::Radar;
+    ui.render(fb, st, now += 100);
+    CHECK(older() >= 3 + 6 && older() <= 3 + 12 && whiteAhead(10, 50) == 0);
+    CHECK(px[y * kScreenW + x - 8] == kAmber && px[y * kScreenW + x - 15] == kOlder[0]);
+    CHECK(px[y * kScreenW + x - 23] == kOlder[1] && px[y * kScreenW + x - 30] == kOlder[2]);
+    // (Its name is written above, clear of both: beside it in the other styles.)
+    CHECK(px[y * kScreenW + x + 8] == kOlder[1] && px[y * kScreenW + x + 18] == kOlder[1]);
+    CHECK(px[y * kScreenW + x + 21] != kOlder[1]);
+
+    // Selected: its whole path behind (longer than a tail) and, in white, the
+    // line ahead: three minutes of dashes, with a mark across at each.
+    s.trails = Trails::Selected;
+    ui.key(Key::Ok, now += 100);
+    CHECK(ui.selected() == 0xB1);
+    ui.render(fb, st, now += 100);
+    CHECK(older() > tail + 5);
+    CHECK(whiteAhead(10, 57) >= 34 && whiteAhead(10, 57) <= 44 && whiteAhead(59, 70) == 0);
+    for (int minute = 1; minute <= 3; ++minute) {
+        const int mx = x + int(std::lround(float(minute) * 360 * float(kKmPerNm) / 60 * v.pxPerKm()));
+        CHECK(px[(y - 3) * kScreenW + mx] == kWhite && px[(y + 3) * kScreenW + mx] == kWhite);
+        CHECK(px[(y - 3) * kScreenW + mx + 4] != kWhite);
+    }
+    // The same in the other styles: the selected aircraft loses nothing.
+    const std::vector<Color> selected = px;
+    s.trails = Trails::All;
+    ui.render(fb, st, now += 100);
+    CHECK(px == selected);
+
+    // Another aircraft crosses the path a minute and a half back: the path
+    // of the selected one goes over it, a tail of its own stays under it.
+    {
+        LatLon behind;
+        CHECK(t.trailAt(*t.find(0xB1), 90, behind));
+        float bx, by;
+        v.toScreen(behind, bx, by);
+        const int cx = int(std::lround(bx)), cy = int(std::lround(by));
+        t.beginSnapshot();
+        t.add(plane(0xB1, pos.lat, pos.lon, 360, 90), 0);
+        t.add(parked, 0);
+        t.add(plane(0xB3, behind.lat, behind.lon, 250, 0), 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(px[cy * kScreenW + cx] == kOlder[0]);      // the path, in the shade of its second quarter
+        CHECK(px[(cy - 2) * kScreenW + cx] == kAmber);   // ... over the icon
+        CHECK(px[(cy + 1) * kScreenW + cx + 12] == kBar && px[(cy - 1) * kScreenW + cx + 12] == kBar);  // its dark edge
+        ui.key(Key::OkLong, now += 100);
+        ui.render(fb, st, now += 100);
+        CHECK(px[cy * kScreenW + cx] == kAmber);         // nobody selected: the icon is whole
+        ui.key(Key::Ok, now += 100);
+        t.beginSnapshot();
+        t.add(plane(0xB1, pos.lat, pos.lon, 360, 90), 0);
+        t.add(parked, 0);
+        t.endSnapshot();
+    }
+
+    // The one on the ground goes nowhere that can be told.
+    s.trails = Trails::Selected;
+    ui.key(Key::Right, now += 100);
+    CHECK(ui.selected() == 0xB2);
+    ui.render(fb, st, now += 100);
+    CHECK(older() == 0);
+    int white = 0;
+    for (Color c : px) white += c == kWhite;
+    ui.key(Key::OkLong, now += 100);
+    CHECK(white > 0);  // (its ring)
+}
+
 static void testNoLinkNotice() {
     using namespace theme;
     Settings s;
@@ -2907,6 +3159,7 @@ static void testTextFits() {
         };
         for (const Variant& v : variants) {
             s.filter = v.filter;
+            s.trails = Trails((&v - variants) % int(Trails::Count));
             s.volume = v.volume;
             s.dimAfterSec = v.dimAfterSec;
             s.screenTimeoutSec = v.sleepSec;
@@ -2917,7 +3170,7 @@ static void testTextFits() {
             st.updateVersion = v.update;
             for (Units u : {Units::Aviation, Units::Metric, Units::Nautical}) {
                 s.units = u;
-                for (int row = 0; row < 18; ++row) {  // more than there are: every row comes round
+                for (int row = 0; row < 20; ++row) {  // more than there are: every row comes round
                     look("menu");
                     ui.key(Key::Right, now += 100);
                 }
@@ -2954,7 +3207,7 @@ static void testTextFits() {
         // Info, in each state of what it shows.
         ui.key(Key::OkLong, now += 100);  // back to the map...
         ui.key(Key::OkLong, now += 100);  // ...and into the menu from its first row
-        for (int i = 0; i < 12; ++i) ui.key(Key::Right, now += 100);
+        for (int i = 0; i < 13; ++i) ui.key(Key::Right, now += 100);
         ui.key(Key::Ok, now += 100);
         CHECK(ui.screen() == Ui::Screen::Info);
         for (LinkKind link : {LinkKind::Wifi, LinkKind::Phone, LinkKind::None}) {
@@ -3085,6 +3338,8 @@ int main() {
     testCanvas();
     testJson();
     testTraffic();
+    testTrails();
+    testTrailsOnTheMap();
     testSettings();
     testProtocol();
     testFileMessages();

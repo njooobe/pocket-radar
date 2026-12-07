@@ -18,6 +18,11 @@ same code as the device.
 - Aircraft updated every few seconds and moved smoothly in between; a card for
   each flight with route, altitude, speed, track, climb or descent, distance,
   model and registration.
+- Where an aircraft has been and where it is going: the selected one trails
+  the path it has flown since the device first saw it, and a dashed line runs
+  ahead of it to where it will be in the next minutes if it keeps going, with
+  a mark at each minute. The others can have a short tail too, or dots behind
+  and a line ahead as on a radar screen (*Trails* in the menu).
 - Two ways to get the data, chosen by itself: **Wi-Fi** when a known network is
   around, otherwise the **phone** over Bluetooth.
 - An Android app to choose the places to watch, give the device Wi-Fi networks
@@ -70,7 +75,8 @@ same code as the device.
 
 Holding ● for three seconds switches the device off; pressing ● switches it on
 again. The menu changes the place, the brightness, the filter (all, airborne
-only, above FL200, below FL100), after how long the light dims (*Dim*), the
+only, above FL200, below FL100), whose path the map draws (*Trails*: the
+selected aircraft's, a tail for all, or radar style), after how long the light dims (*Dim*), the
 display rests (*Sleep*) and the device switches itself off (*Auto off*), the
 units, how often to ask for aircraft, the volume, when to keep Bluetooth on (*Phone*: always, or when needed) and the language;
 *Info* shows the link, whether the phone is connected, the map in use and the

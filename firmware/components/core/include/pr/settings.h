@@ -24,6 +24,13 @@ struct Place {
 void uniquePlaceName(char* name, const Place* places, int count);
 
 enum class Filter : uint8_t { All = 0, Airborne, High, Low, Count };
+// Whose path the map draws: where it has been, and where it will be if it keeps going.
+enum class Trails : uint8_t {
+    Selected = 0,  // the selected aircraft's: a line behind, a dashed one ahead with a mark at each minute
+    All,           // that, and a short tail behind every other aircraft
+    Radar,         // that, and for every other aircraft dots behind and a short line ahead
+    Count
+};
 enum class Units : uint8_t {
     Aviation = 0,  // km, knots, feet
     Metric,        // km, km/h, metres
@@ -54,6 +61,7 @@ struct Settings {
     uint8_t brightness = 70;       // percent
     Filter filter = Filter::All;
     Units units = Units::Aviation;
+    Trails trails = Trails::Selected;
     // Without a key pressed for this long the device switches itself off, as
     // with its key: for a battery left on. 0 = never.
     uint16_t offAfterSec = 0;
@@ -108,6 +116,7 @@ constexpr uint8_t kWifiAdd = 17;       // u8 ssidLen, ssid, password
 constexpr uint8_t kWifiSsid = 18;      // ssid (device -> phone listing only)
 constexpr uint8_t kWifiRemove = 19;    // ssid of the network to forget
 constexpr uint8_t kOffAfter = 20;      // u16 seconds without keys before the device switches itself off; 0 = never
+constexpr uint8_t kTrails = 21;        // u8, a Trails
 }  // namespace tlv
 
 // Receives the Wi-Fi entries found in a configuration. Passwords never go back out.

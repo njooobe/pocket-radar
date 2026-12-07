@@ -265,6 +265,7 @@ int Ui::menuItems(MenuItem* out) const {
     if (moved_) out[n++] = MenuItem::SavePlace;
     out[n++] = MenuItem::Brightness;
     out[n++] = MenuItem::Filter;
+    out[n++] = MenuItem::Trails;
     out[n++] = MenuItem::DimAfter;
     out[n++] = MenuItem::SleepAfter;
     out[n++] = MenuItem::OffAfter;
@@ -309,6 +310,10 @@ void Ui::menuAction() {
             break;
         case MenuItem::Filter:
             s_.filter = Filter((uint8_t(s_.filter) + 1) % uint8_t(Filter::Count));
+            changed(false);
+            break;
+        case MenuItem::Trails:
+            s_.trails = Trails((uint8_t(s_.trails) + 1) % uint8_t(Trails::Count));
             changed(false);
             break;
         case MenuItem::DimAfter:

@@ -17,6 +17,12 @@
 //   --link wifi|phone|none
 //   --lang en|it     language of the interface (default en)
 //   --advance SEC    dead-reckon the traffic forward before drawing
+//   --history SEC    how long the aircraft have been watched (default 600, 0 for
+//                    a device just switched on). The traffic file holds one
+//                    moment: the paths that led to it are made up, straight for
+//                    most aircraft and with a turn for some
+//   --trails N       whose path is drawn: 0 the selected aircraft's (default),
+//                    1 a tail for all, 2 radar style
 //   --scale N        enlargement of the saved image (default 3)
 //   --out FILE       single screenshot
 //   --sheet FILE     contact sheet with every screen
@@ -94,6 +100,8 @@ struct Options {
     bool hasCenter = false;
     int zoom = -1, scale = 3;
     float advance = 0;
+    float history = 600;
+    int trails = -1;
     bool verbose = false;
     bool card = false;
 };
@@ -101,6 +109,40 @@ struct Options {
 struct World {
     Settings settings;
     Traffic traffic;
+
+    // Gives the aircraft in the store the reports that would have led to
+    // where they are, one every 8 seconds for `seconds`: the store keeps
+    // their paths from them, as it does on the device. Made up: each flew
+    // straight to where it is, except that one in three (by its address)
+    // turned through a quarter of a circle a minute or two before.
+    void watchedFor(float seconds) {
+        constexpr float kEvery = 8;
+        const int steps = int(seconds / kEvery);
+        std::vector<Aircraft> now;
+        for (int i = 0; i < traffic.count(); ++i) now.push_back(traffic.at(i));
+        // then[k][i]: aircraft i, k reports ago.
+        std::vector<std::vector<Aircraft>> then(size_t(steps) + 1, now);
+        for (size_t i = 0; i < now.size(); ++i) {
+            const float turn = now[i].hex % 3 == 0 ? (now[i].hex % 2 ? 1.0f : -1.0f) : 0.0f;  // degrees a second
+            Aircraft a = now[i];
+            for (int k = 1; k <= steps; ++k) {
+                if (a.hasTrack && a.gsKt > 0) {
+                    a.pos = advance(a.pos, a.trackDeg + 180, double(a.gsKt) * kKmPerNm * kEvery / 3600.0);
+                    const float ago = float(k) * kEvery;
+                    if (ago > 40 && ago <= 130) a.trackDeg -= turn * kEvery;
+                }
+                then[size_t(k)][i] = a;
+            }
+        }
+        traffic.clear();
+        for (int k = steps; k >= 0; --k) {
+            traffic.beginSnapshot();
+            for (const Aircraft& a : then[size_t(k)]) traffic.add(a, 0);
+            traffic.endSnapshot();
+            if (k > 0) traffic.advance(kEvery);
+        }
+    }
+
     RouteCache routes;
     std::vector<uint8_t> mapBytes;
     std::unique_ptr<MemoryMapSource> mapSource;
@@ -118,6 +160,7 @@ struct World {
         }
         if (o.zoom >= 0) settings.zoom = uint8_t(o.zoom);
         settings.language = o.language;
+        if (o.trails >= 0) settings.trails = Trails(o.trails);
         settings.sanitize();
         if (!o.map.empty() && o.card) {
             mapFile.reset(new FileMapSource());
@@ -140,6 +183,7 @@ struct World {
             if (n < 0) std::fprintf(stderr, "warning: %s is not a valid traffic file\n", o.traffic.c_str());
             else if (o.verbose) std::fprintf(stderr, "%d aircraft loaded\n", n);
             status.hasData = n >= 0;
+            if (n > 0 && o.history > 0) watchedFor(o.history);
         }
         if (o.advance > 0) traffic.advance(o.advance);
         host.verbose = o.verbose;
@@ -201,21 +245,22 @@ struct Scene {
     const char* keys;
     int zoom;
     const char* mode;  // "", "route", "pair", "nolink", "wificonn", "loading", "stale", "update", "emergency",
-                       // "incoming", "download", "failed"
+                       // "incoming", "download", "failed", "tails", "radar"
 };
 const Scene kScenes[] = {
     {"zoom0", "", 0, ""},         {"zoom1", "", 1, ""},      {"zoom2", "", 2, ""},
     {"zoom3", "", 3, ""},         {"zoom4", "", 4, ""},      {"zoom5", "", 5, ""},
     {"select", "O", 2, "route"},  {"select2", "OR", 2, ""},  {"detail", "OO", 2, "route"},
     {"detail-noroute", "ORO", 2, ""}, {"menu", "H", 2, ""},  {"menu-filter", "HRRRO", 2, ""},
-    {"menu-down", "HRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
+    {"menu-down", "HRRRRRRRRRRR", 2, ""}, {"info", "HRRRRRRRRRRRRRO", 2, ""}, {"pairing", "", 2, "pair"},
     {"nolink", "", 2, "nolink"},  {"wifi-connecting", "", 2, "wificonn"}, {"loading", "", 2, "loading"},
     {"stale", "", 2, "stale"},    {"emergency", "", 2, "emergency"}, {"update", "", 2, "update"},
-    {"card", "HRRRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRRRORO", 2, ""},
-    {"card-incoming", "HRRRRRRRRRRRRRO", 2, "incoming"},
-    {"card-download", "HRRRRRRRRRRRRRO", 2, "download"},
-    {"card-failed", "HRRRRRRRRRRRRRO", 2, "failed"},
+    {"card", "HRRRRRRRRRRRRRRO", 2, ""}, {"card-format", "HRRRRRRRRRRRRRRORO", 2, ""},
+    {"card-incoming", "HRRRRRRRRRRRRRRO", 2, "incoming"},
+    {"card-download", "HRRRRRRRRRRRRRRO", 2, "download"},
+    {"card-failed", "HRRRRRRRRRRRRRRO", 2, "failed"},
     {"move", "BROOR", 2, ""},     {"menu-moved", "BOBH", 2, ""},
+    {"trails-all", "", 3, "tails"}, {"trails-radar", "", 3, "radar"}, {"trail", "O", 3, ""},
 };
 const int kSceneCount = int(sizeof(kScenes) / sizeof(kScenes[0]));
 
@@ -235,6 +280,8 @@ Frame sceneFrame(const Options& o, const Scene& scene) {
     if (mode == "wificonn" || mode == "loading") so.traffic.clear();
     World w(so);
     Ui ui(w.settings, w.traffic, w.routes, &w.map, w.host);
+    if (mode == "tails") w.settings.trails = Trails::All;
+    if (mode == "radar") w.settings.trails = Trails::Radar;
     if (mode == "pair") w.status.passkey = 482913;
     if (mode == "nolink") {
         w.status.link = LinkKind::None;
@@ -317,6 +364,8 @@ int main(int argc, char** argv) {
         else if (a == "--zoom") o.zoom = std::atoi(next());
         else if (a == "--scale") o.scale = std::max(1, std::atoi(next()));
         else if (a == "--advance") o.advance = float(std::atof(next()));
+        else if (a == "--history") o.history = float(std::atof(next()));
+        else if (a == "--trails") o.trails = std::atoi(next());
         else if (a == "--verbose") o.verbose = true;
         else if (a == "--card") o.card = true;
         else if (a == "--lang") {

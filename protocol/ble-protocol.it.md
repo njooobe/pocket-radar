@@ -240,6 +240,7 @@ nella memoria del dispositivo.
 | 18 | testo | nome di una rete salvata (solo in Config) |
 | 19 | testo | dimentica la rete con questo nome |
 | 20 | u16 | il dispositivo si spegne da solo dopo n secondi senza tasti (il menu offre 300, 600, 900, 1200, 1800), 0 = mai. |
+| 21 | u8 | di chi la mappa disegna il percorso: 0 = dell'aereo selezionato (come parte il dispositivo), 1 = quello e una scia corta per ogni altro aereo, 2 = quello e, per gli altri, punti dietro e una linea davanti (stile radar). Un valore sconosciuto vale 0 |
 
 L'ordine conta: per sostituire i luoghi si invia 8, poi un 9 per ogni luogo,
 poi 7. Si possono salvare al massimo 6 luoghi e 5 reti.

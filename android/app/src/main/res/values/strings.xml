@@ -117,6 +117,7 @@
     <string name="display_off">Switch the device off after</string>
     <string name="display_zoom">Map width</string>
     <string name="display_filter">Aircraft shown</string>
+    <string name="display_trails">Paths on the map</string>
     <string name="display_units">Units</string>
     <string name="display_language">Device language</string>
     <string name="display_refresh">Refresh</string>
@@ -202,6 +203,11 @@
         <item>20 minutes</item>
         <item>30 minutes</item>
         <item>Never</item>
+    </string-array>
+    <string-array name="trails_options">
+        <item>Selected aircraft</item>
+        <item>A tail for all</item>
+        <item>Radar style</item>
     </string-array>
     <string-array name="zoom_options" translatable="false">
         <item>600 km</item>
