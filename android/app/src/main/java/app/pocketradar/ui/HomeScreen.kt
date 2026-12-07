@@ -117,7 +117,9 @@ fun HomeScreen(state: RadarState) {
                 item { DisplayCard(config) }
                 item { SoundCard(config) }
                 item { BatteryCard(config) }
-                state.card?.let { card -> item { CardSection(card, state.cardTransfer, cardFiles, state.status?.firmware) } }
+                state.card?.let { card ->
+                    item { CardSection(card, state.cardTransfer, cardFiles, state.status?.firmware, deviceWifi = state.status?.wifiUp == true) }
+                }
             } else {
                 item {
                     Text(
@@ -540,7 +542,13 @@ internal fun SoundCard(config: DeviceConfig) {
  * version the device runs, so as not to offer the one it has already.
  */
 @Composable
-internal fun CardSection(card: CardInfo, transfer: CardTransfer?, files: List<CardAssetInfo>, deviceFirmware: String?) {
+internal fun CardSection(
+    card: CardInfo,
+    transfer: CardTransfer?,
+    files: List<CardAssetInfo>,
+    deviceFirmware: String?,
+    deviceWifi: Boolean = false,
+) {
     val context = LocalContext.current
     var confirmFormat by rememberSaveable { mutableStateOf(false) }
     var confirmInstall by rememberSaveable { mutableStateOf(false) }
@@ -590,6 +598,8 @@ internal fun CardSection(card: CardInfo, transfer: CardTransfer?, files: List<Ca
                             FilledTonalButton(onClick = { Radar.sendToCard(CardAsset.MAP) }) {
                                 Text(stringResource(R.string.card_map_copy, Formatter.formatShortFileSize(context, map.size)))
                             }
+                            // Minutes over Bluetooth: with Wi-Fi the device fetches it from the project's releases.
+                            if (deviceWifi) Explain(stringResource(R.string.card_map_wifi))
                         }
                     }
                     if (card.firmware.isNotEmpty()) {

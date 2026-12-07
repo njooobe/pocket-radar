@@ -144,6 +144,7 @@
     <string name="card_asset_firmware">il firmware</string>
     <string name="card_map_present">La mappa dettagliata è sulla scheda.</string>
     <string name="card_map_copy">Copia la mappa dettagliata (%1$s)</string>
+    <string name="card_map_wifi">Più veloce col Wi-Fi: il dispositivo la scarica da solo in un minuto e mezzo, dal suo menu (Scheda SD, Scarica mappa).</string>
     <string name="card_firmware_copy">Copia il firmware %1$s</string>
     <string name="card_firmware_ready">Il firmware %1$s aspetta sulla scheda.</string>
     <string name="card_install">Installa</string>

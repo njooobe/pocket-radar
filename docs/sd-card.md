@@ -27,7 +27,9 @@ how much space is left and which files are on it, and lets you:
   computer. The 22 MB map takes 7–8 minutes over Bluetooth, the firmware half
   a minute; meanwhile the device keeps showing the aircraft, the app's
   notification says how far along it is, and a line under the display's top
-  bar does the same;
+  bar does the same. When the device has Wi-Fi, the section points to the
+  quicker way for the map: *Download map* in the device's menu (below), a
+  minute and a half;
 - **install** the firmware waiting on the card (the device restarts, with the
   same settings);
 - **delete** a file, **eject** the card before taking it out and **mount** it

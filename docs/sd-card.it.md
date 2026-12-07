@@ -27,7 +27,9 @@ scheda, quanto spazio resta e quali file ci sono, e permette di:
   computer. La mappa da 22 MB passa via Bluetooth in 7-8 minuti, il firmware
   in mezzo minuto; intanto il dispositivo continua a mostrare gli aerei, la
   notifica dell'app segna a che punto è e una riga sotto la barra in alto del
-  display fa lo stesso;
+  display fa lo stesso. Quando il dispositivo ha il Wi-Fi, la sezione indica la
+  via più veloce per la mappa: *Scarica mappa* nel menu del dispositivo (più
+  sotto), un minuto e mezzo;
 - **installare** il firmware che aspetta sulla scheda (il dispositivo si
   riavvia, con le stesse impostazioni);
 - **eliminare** un file, **smontare** la scheda prima di toglierla e

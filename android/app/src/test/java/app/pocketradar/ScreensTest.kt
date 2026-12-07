@@ -158,6 +158,24 @@ class ScreensTest(private val language: String) {
         compose.onNodeWithText(text(R.string.connect_now)).assertExists()
     }
 
+    /** Without the map on the card: with Wi-Fi the device downloads it faster, and the section says so. */
+    @Test
+    fun cardMapOverWifi() {
+        Radar.startDemo()
+        val card = Radar.state.value.card!!
+        val noMap = card.copy(files = card.files.drop(1))
+        val files = listOf(CardAssetInfo(CardAsset.MAP, 21_659_900, null))
+        show {
+            Column {
+                CardSection(noMap, null, files, deviceFirmware = "0.2.0", deviceWifi = true)
+                CardSection(noMap, null, files, deviceFirmware = "0.2.0", deviceWifi = false)
+            }
+        }
+        val copy = text(R.string.card_map_copy, "").substringBefore("(")  // the size is the formatter's business
+        compose.onAllNodesWithText(copy, substring = true).assertCountEquals(2)
+        compose.onAllNodesWithText(text(R.string.card_map_wifi)).assertCountEquals(1)
+    }
+
     /** The card as the device describes it: ready, while the map is copied, and unreadable. */
     @Test
     @Config(qualifiers = "w360dp-h1600dp-xhdpi")
