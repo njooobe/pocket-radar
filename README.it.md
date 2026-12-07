@@ -48,7 +48,7 @@ codice del dispositivo.
 | Bluetooth (abbinamento con codice, dati dal telefono, impostazioni) | provato con un telefono Android e con il «telefono finto» sul PC |
 | App Android | compila, test automatici verdi (comprese le schermate, disegnate sul PC), usata con un telefono vero; le sezioni nuove (suono, batteria, scheda SD) **da provare** sul telefono |
 | Risparmio di energia | attivo; le quote di tempo sono misurate, i milliampere sono una stima da confermare con uno strumento |
-| Bluetooth acceso solo quando serve | sul dispositivo provato, anche con il telefono vero; nell'app l'avviso «fa da solo» e *Collega adesso* sono **da provare** sul telefono |
+| Bluetooth acceso solo quando serve | provato sul dispositivo e con il telefono vero: il Bluetooth si spegne da solo due minuti e mezzo dopo l'ultimo messaggio del telefono, l'app mostra l'avviso «fa da solo» e aprendo l'app il collegamento c'è in un secondo e mezzo. *Collega adesso* è **da provare** sul telefono |
 | Luce del display che si abbassa da sola | provata sulla scheda, con il transistor sul GPIO 7 ([hardware/wiring.it.md](hardware/wiring.it.md)) |
 | Aggiornamento del firmware dalla scheda SD | provato sulla scheda, compreso il ritorno da solo al firmware di prima quando quello nuovo non parte |
 | Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display, anche scaricando la mappa dettagliata via Wi-Fi (21 MB in 80 s) e togliendo il Wi-Fi a metà, che lascia la mappa che c'era. La sezione dell'app è **da provare** sul telefono |

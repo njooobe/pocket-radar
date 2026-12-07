@@ -47,7 +47,7 @@ same code as the device.
 | Bluetooth (pairing with a code, data from the phone, settings) | tested with an Android phone and with the "fake phone" on the computer |
 | Android app | builds, automatic tests pass (including its screens, drawn on the computer), used with a real phone; the newer sections (sound, battery, SD card) are **still to try** on the phone |
 | Power saving | on; the shares of time are measured, the milliamps are an estimate to confirm with a meter |
-| Bluetooth on only when needed | tested on the device, also with the real phone; in the app the "on its own" notice and *Connect now* are **still to try** on the phone |
+| Bluetooth on only when needed | tested on the device and with the real phone: Bluetooth goes off by itself two and a half minutes after the phone's last message, the app shows the "on its own" notice, and on opening the app the link is up in a second and a half. *Connect now* is **still to try** on the phone |
 | Display light that dims by itself | tested on the board, with the transistor on GPIO 7 ([hardware/wiring.md](hardware/wiring.md)) |
 | Firmware update from the SD card | tested on the board, including the automatic return to the previous firmware when the new one does not start |
 | SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display, also downloading the detailed map over Wi-Fi (21 MB in 80 s) and cutting Wi-Fi halfway, which leaves the map that was there. The app's section is **still to try** on the phone |
