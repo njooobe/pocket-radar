@@ -15,8 +15,12 @@ namespace pr {
 
 namespace {
 
-// Short reads (an index entry is 8 bytes) are widened to a whole block: the
-// neighbours are wanted next, and a card reads 512 bytes at a time anyway.
+// Short reads (an index entry is 8 bytes) are widened to a whole block, or to
+// two when they cross from one into the next: the neighbours are wanted next,
+// and a card reads 512 bytes at a time anyway. So no piece is smaller than a
+// block, but the file's last: on the device small pieces would come out of
+// the internal memory, which is the scarce one, and a file of many small
+// tiles (the relief) would have dozens of them.
 constexpr uint32_t kBlock = 8192;
 constexpr uint32_t kMaxPieces = 96;
 
@@ -135,11 +139,8 @@ const uint8_t* FileMapSource::read(uint32_t offset, uint32_t len) {
         uint32_t from = offset, n = len;
         if (len < kBlock) {
             from = offset - offset % kBlock;
-            n = size_ - from < kBlock ? size_ - from : kBlock;
-            if (uint64_t(offset) + len > uint64_t(from) + n) {  // straddles two blocks
-                from = offset;
-                n = len;
-            }
+            const uint32_t blocks = uint64_t(offset) + len > uint64_t(from) + kBlock ? 2 * kBlock : kBlock;
+            n = size_ - from < blocks ? size_ - from : blocks;
         }
         p = load(from, n, false);
         if (!p) return nullptr;

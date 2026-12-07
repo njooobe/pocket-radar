@@ -1622,6 +1622,25 @@ static void testMapFile() {
         const uint8_t* again = src.read(77, 9);
         CHECK(again && std::memcmp(again, bytes.data() + 77, 9) == 0);
     }
+    {
+        // A short read takes its whole block, and the two it lies across when
+        // it crosses from one to the next: never a small piece of its own.
+        const uint32_t block = 8192, tail = uint32_t(bytes.size()) % block;
+        FileMapSource src(256 * 1024, 0);
+        CHECK(src.open(path) && src.read(77, 9));
+        CHECK(src.fileBytes() == block && src.bytesInMemory() == block);
+        const uint8_t* across = src.read(3 * block - 100, 700);
+        CHECK(across && std::memcmp(across, bytes.data() + 3 * block - 100, 700) == 0);
+        CHECK(src.fileBytes() == 3 * block && src.bytesInMemory() == 3 * block);
+        const uint32_t reads = src.fileReads();
+        CHECK(src.read(2 * block + 5, 10) && src.read(3 * block + 5, 10) && src.read(3 * block - 3, 6));  // all inside it
+        CHECK(src.fileReads() == reads);
+        // ... and at the end of the file, what there is of them.
+        const uint32_t last = uint32_t(bytes.size()) - tail;
+        const uint8_t* end = src.read(last - 10, 20);
+        CHECK(tail != 0 && end && std::memcmp(end, bytes.data() + last - 10, 20) == 0);
+        CHECK(src.bytesInMemory() == 3 * block + block + tail);
+    }
 
     // A real map, small: the same picture from memory and from the file.
     const std::vector<uint8_t> map = tinyMap();
