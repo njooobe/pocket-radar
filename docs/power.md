@@ -90,6 +90,12 @@ the repeats cost a little more.
 - **How often aircraft are asked for** (*Data every* in the menu): each
   request keeps Wi-Fi awake for about a fifth of a second (the answer comes
   compressed, a quarter of its size).
+- **The network**: between requests Wi-Fi still wakes for the router's
+  beacons and for what the other devices on the network send to everyone.
+  On the night of 7 December "Wi-Fi, Bluetooth resting, display on" measured
+  10.4 mA instead of 7.7: Wi-Fi stayed awake 6% of the time even without
+  requests (8.5% with one every 8 seconds, 6.8% every 30, still a fifth of a
+  second each). A quieter network is worth a few milliamps.
 - **The zoom**: in narrow views the aircraft move more on the screen and the
   display is redrawn up to five times a second; in wide views, or with an
   empty sky, once a second.

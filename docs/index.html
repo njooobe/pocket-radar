@@ -222,7 +222,7 @@ ol.steps b{font-weight:600}
       <h3>Display</h3>
       <p>1.8" 128×160 SPI TFT (ST7735S). Panels that look "the same" differ in color order and margins: the <code>lcd test</code> command shows a test picture, and <code>lcd bgr</code>, <code>lcd offset</code>, <code>lcd save</code> correct it without rebuilding.</p>
       <h3>Battery</h3>
-      <p>The suggestion is a 3.7 V 2000 mAh LiPo cell (103450 size) with a TP4056 charger and a low-dropout 3.3 V regulator. <strong>An estimate, not a measurement:</strong> about 37 hours on Wi-Fi with the display always on at full brightness, 34 away from home with the phone, about 130 with the display resting. The chip went from 49 down to 8 mA; the rest is the backlight (assumed 30 mA) and the board. The light, switched by a transistor on GPIO 7, dims by itself after half a minute without keys, and the 37 hours become about 72.</p>
+      <p>The suggestion is a 3.7 V 2000 mAh LiPo cell (103450 size) with a TP4056 charger and a low-dropout 3.3 V regulator. <strong>An estimate, not a measurement:</strong> about 37 hours on Wi-Fi with the display always on at full brightness, 34 away from home with the phone, about 130 with the display resting. The chip went from 49 down to 8 mA (10 on a busier network, where Wi-Fi wakes more often); the rest is the backlight (assumed 30 mA) and the board. The light, switched by a transistor on GPIO 7, dims by itself after half a minute without keys, and the 37 hours become about 72.</p>
       <h3>Speaker</h3>
       <p>Planned: a MAX98357A digital amplifier with a 4–8 Ω speaker. The firmware already plays at power-on and for the alerts; never tried, the part is not there yet.</p>
     </div>

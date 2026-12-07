@@ -91,6 +91,13 @@ le ripetizioni costano qualcosa in più.
 - **Ogni quanto si chiedono gli aerei** (*Dati ogni* nel menu): ogni richiesta
   tiene sveglio il Wi-Fi per circa un quinto di secondo (la risposta arriva
   compressa, un quarto della sua dimensione).
+- **La rete**: tra una richiesta e l'altra il Wi-Fi si sveglia comunque per i
+  beacon del router e per quello che gli altri dispositivi della rete mandano
+  a tutti. La notte del 7 dicembre «Wi-Fi, Bluetooth a riposo, display acceso»
+  ha misurato 10,4 mA invece di 7,7: il Wi-Fi è rimasto sveglio il 6% del
+  tempo anche senza richieste (8,5% con una ogni 8 secondi, 6,8% ogni 30,
+  sempre un quinto di secondo ciascuna). Una rete più tranquilla vale qualche
+  milliampere.
 - **Lo zoom**: nelle viste strette gli aerei si muovono di più sullo schermo e
   il display viene ridisegnato fino a cinque volte al secondo; nelle viste
   larghe, o con il cielo vuoto, una volta al secondo.
