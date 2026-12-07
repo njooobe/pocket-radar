@@ -227,7 +227,7 @@ The same form is used to save the settings in the device's memory.
 | 6 | u8 | zoom, 0 (600 km) – 5 (20 km) |
 | 7 | u8 | active place: index in the list, 255 = follow the phone |
 | 8 | — | empties the list of places |
-| 9 | i32, i32, text | adds a place: latitude, longitude, name (1–22 bytes of UTF-8, as long as a name on the map) |
+| 9 | i32, i32, text | adds a place: latitude, longitude, name (1–22 bytes of UTF-8, as long as a name on the map). No two places keep one name: the device gives the later one a number ("ROME 2"), cutting the name to make room for it |
 | 10 | text | time zone as a POSIX string, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | 11 | u8 | volume of the sound alerts in percent; 0 = silent |
 | 12 | u8 | alerts on, as bits: 1 = an aircraft passing close by, 2 = an aircraft in an emergency |

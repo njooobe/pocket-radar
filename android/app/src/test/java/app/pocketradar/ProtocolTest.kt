@@ -28,6 +28,7 @@ import app.pocketradar.ble.textField
 import app.pocketradar.data.AdsbApi
 import app.pocketradar.ui.dimBefore
 import app.pocketradar.ui.dimChoices
+import app.pocketradar.ui.placeNameTaken
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -308,6 +309,15 @@ class ProtocolTest {
         val places = listOf(Place("UNA CASA IN RIVA AL MARE", 1.0, 2.0), Place("A".repeat(21) + "É", 3.0, 4.0))
         val config = decodeConfig(ConfigWriter().places(places, 0).build(), 1)
         assertEquals(listOf("UNA CASA IN RIVA AL MA", "A".repeat(21)), config.places.map { it.name })
+    }
+
+    @Test
+    fun aNameAnotherPlaceHas() {
+        val taken = listOf("ROME", "Palermo")
+        assertTrue(placeNameTaken("ROME", taken))
+        assertTrue(placeNameTaken("PALERMO", taken))  // the display has one case
+        assertFalse(placeNameTaken("ROME 2", taken))
+        assertFalse(placeNameTaken("", listOf("")))
     }
 
     @Test

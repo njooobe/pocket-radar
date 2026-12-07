@@ -87,6 +87,7 @@
     <string name="place_rename">Rinomina luogo</string>
     <string name="place_name">Nome</string>
     <string name="place_name_hint">Fino a 22 lettere, come comparirà sul display</string>
+    <string name="place_name_taken">Un altro luogo ha già questo nome</string>
     <string name="place_search">Cerca la città</string>
     <string name="place_use_mine">Sono qui</string>
     <string name="place_lat">Latitudine</string>

@@ -52,14 +52,28 @@ import kotlin.coroutines.resume
 internal fun placeName(text: String): String =
     String(utf8Prefix(text.trim().uppercase(Locale.ROOT), Proto.PLACE_NAME_BYTES), Charsets.UTF_8).trimEnd()
 
+/**
+ * Whether another place is called [name] already: two rows alike could not be told apart. The
+ * display has one case, so capitals and small letters are the same name. (The device would give
+ * the second a number, as it does to the places it saves itself; here one can choose another name.)
+ */
+internal fun placeNameTaken(name: String, taken: List<String>): Boolean =
+    name.isNotEmpty() && taken.any { it.equals(name, ignoreCase = true) }
+
 /** A place's name, typed in capitals as the display shows it. */
 @Composable
-private fun PlaceNameField(value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit, modifier: Modifier = Modifier) {
+private fun PlaceNameField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    taken: Boolean,  // another place has this name: the field says so, in place of its hint
+    modifier: Modifier = Modifier,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = { onValueChange(it.copy(text = it.text.take(40))) },
         label = { Text(stringResource(R.string.place_name)) },
-        supportingText = { Text(stringResource(R.string.place_name_hint)) },
+        supportingText = { Text(stringResource(if (taken) R.string.place_name_taken else R.string.place_name_hint)) },
+        isError = taken,
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
         modifier = modifier.fillMaxWidth(),
@@ -70,7 +84,7 @@ internal fun parseCoordinate(text: String, limit: Double): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in -limit..limit }
 
 @Composable
-fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
+fun AddPlaceDialog(taken: List<String>, onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // What was typed survives turning the phone. `busy` does not: the search it stands for is cancelled.
@@ -102,13 +116,14 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
     }
     val latValue = parseCoordinate(lat, 85.0)
     val lonValue = parseCoordinate(lon, 180.0)
+    val nameTaken = placeNameTaken(placeName(name.text), taken)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.places_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlaceNameField(name, { name = it })
+                PlaceNameField(name, { name = it }, nameTaken)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         enabled = !busy && name.text.isNotBlank(),
@@ -160,7 +175,7 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
         },
         confirmButton = {
             TextButton(
-                enabled = placeName(name.text).isNotEmpty() && latValue != null && lonValue != null,
+                enabled = placeName(name.text).isNotEmpty() && !nameTaken && latValue != null && lonValue != null,
                 onClick = { onAdd(Place(placeName(name.text), latValue!!, lonValue!!)) },
             ) { Text(stringResource(R.string.add)) }
         },
@@ -170,23 +185,24 @@ fun AddPlaceDialog(onDismiss: () -> Unit, onAdd: (Place) -> Unit) {
 
 /** Another name for a saved place, which stays where it is. */
 @Composable
-fun RenamePlaceDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+fun RenamePlaceDialog(current: String, taken: List<String>, onDismiss: () -> Unit, onRename: (String) -> Unit) {
     // The old name starts selected, so what is typed replaces it.
     var name by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(current, TextRange(0, current.length)))
     }
     val focus = remember { FocusRequester() }
     val result = placeName(name.text)
+    val nameTaken = placeNameTaken(result, taken)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.place_rename)) },
         text = {
-            PlaceNameField(name, { name = it }, Modifier.focusRequester(focus))
+            PlaceNameField(name, { name = it }, nameTaken, Modifier.focusRequester(focus))
             LaunchedEffect(Unit) { focus.requestFocus() }  // here, once the field is in the dialog
         },
         confirmButton = {
-            TextButton(enabled = result.isNotEmpty() && result != current, onClick = { onRename(result) }) {
+            TextButton(enabled = result.isNotEmpty() && result != current && !nameTaken, onClick = { onRename(result) }) {
                 Text(stringResource(R.string.rename))
             }
         },

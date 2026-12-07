@@ -17,6 +17,12 @@ struct Place {
     LatLon pos;
 };
 
+// Makes `name` (a buffer of Place::kNameMax + 1 bytes) unlike the names of the
+// first `count` of `places`: "ROME" taken, it becomes "ROME 2", then "ROME 3",
+// cut to leave room for the number. Capitals and small letters are the same
+// name: the display writes them alike.
+void uniquePlaceName(char* name, const Place* places, int count);
+
 enum class Filter : uint8_t { All = 0, Airborne, High, Low, Count };
 enum class Units : uint8_t {
     Aviation = 0,  // km, knots, feet

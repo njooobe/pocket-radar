@@ -573,6 +573,7 @@ void Ui::savePlace() {
     Place& p = s_.places[s_.placeCount];
     p = Place();
     nameOfCenter(p.name, sizeof p.name);
+    uniquePlaceName(p.name, s_.places, s_.placeCount);  // a second place near the same town: "ROME 2"
     // As the settings keep it: the same place after a trip through the phone.
     p.pos = {std::round(movedTo_.lat * 1e5) / 1e5, std::round(movedTo_.lon * 1e5) / 1e5};
     s_.activePlace = s_.placeCount++;

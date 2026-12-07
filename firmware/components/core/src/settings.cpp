@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #include "pr/font.h"
@@ -37,6 +38,42 @@ int zoomScaleBarKm(int zoom) {
     return kZoomBarKm[std::max(0, std::min(kZoomCount - 1, zoom))];
 }
 
+namespace {
+
+// The same name on the display, which has one case only.
+bool sameName(const char* a, const char* b) {
+    for (;; ++a, ++b) {
+        const char x = *a >= 'a' && *a <= 'z' ? char(*a - 32) : *a;
+        const char y = *b >= 'a' && *b <= 'z' ? char(*b - 32) : *b;
+        if (x != y) return false;
+        if (!x) return true;
+    }
+}
+
+bool nameTaken(const char* name, const Place* places, int count) {
+    for (int i = 0; i < count; ++i) {
+        if (sameName(name, places[i].name)) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+void uniquePlaceName(char* name, const Place* places, int count) {
+    if (!name[0] || !nameTaken(name, places, count)) return;  // no name: nothing to tell apart
+    char base[Place::kNameMax + 1];
+    std::strcpy(base, name);
+    for (int n = 2;; ++n) {  // one of the first count + 1 numbers is free
+        char number[8];
+        const int digits = std::snprintf(number, sizeof number, " %d", n);
+        size_t len = utf8Fit(base, std::strlen(base), Place::kNameMax - size_t(digits));
+        while (len > 0 && base[len - 1] == ' ') --len;
+        std::memcpy(name, base, len);
+        std::strcpy(name + len, number);
+        if (!nameTaken(name, places, count)) return;
+    }
+}
+
 void Settings::setDefaults() {
     *this = Settings();
     placeCount = 1;
@@ -58,6 +95,9 @@ void Settings::sanitize() {
         p.pos.lat = std::max(-kMaxLat, std::min(kMaxLat, p.pos.lat));
         p.pos.lon = wrap180(p.pos.lon);
     }
+    // Two places with one name could not be told apart in the menu or the app:
+    // the later one takes a number, wherever the list comes from.
+    for (int i = 1; i < placeCount; ++i) uniquePlaceName(places[i].name, places, i);
     if (activePlace != kFollowPhone && activePlace >= placeCount) activePlace = 0;
     if (zoom >= kZoomCount) zoom = kZoomCount - 1;
     if (brightness > 100) brightness = 100;

@@ -89,6 +89,7 @@
     <string name="place_rename">Rename place</string>
     <string name="place_name">Name</string>
     <string name="place_name_hint">Up to 22 letters, as it will appear on the display</string>
+    <string name="place_name_taken">Another place already has this name</string>
     <string name="place_search">Find the city</string>
     <string name="place_use_mine">I\'m here</string>
     <string name="place_lat">Latitude</string>

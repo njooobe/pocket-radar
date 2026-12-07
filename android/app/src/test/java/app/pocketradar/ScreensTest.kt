@@ -241,12 +241,29 @@ class ScreensTest(private val language: String) {
         assertEquals(before.activePlace, after.activePlace)
     }
 
+    /** A name another place has cannot be given: the field says so, and Rename waits for another. */
+    @Test
+    @Config(qualifiers = WITH_DIALOG)
+    fun renamePlaceLikeAnother() {
+        Radar.startDemo()
+        val before = Radar.state.value.config!!
+        show { Column(Modifier.padding(16.dp)) { PlacesCard(before, locationNeeded = false) } }
+        compose.onAllNodesWithContentDescription(text(R.string.rename))[1].performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("rome")
+        compose.onNodeWithText(text(R.string.place_name_taken)).assertExists()
+        compose.onNodeWithText(text(R.string.rename)).assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextReplacement("rome est")
+        compose.onNodeWithText(text(R.string.place_name_taken)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.rename)).performClick()
+        assertEquals(listOf("ROME", "ROME EST"), Radar.state.value.config!!.places.map { it.name })
+    }
+
     /** A place typed by hand: Add waits for a name and coordinates that exist; the name comes in capitals. */
     @Test
     @Config(qualifiers = WITH_DIALOG)
     fun addPlace() {
         var added: Place? = null
-        show { AddPlaceDialog(onDismiss = {}, onAdd = { added = it }) }
+        show { AddPlaceDialog(taken = listOf("LAVORO"), onDismiss = {}, onAdd = { added = it }) }
         val add = compose.onNodeWithText(text(R.string.add))
         val lon = compose.onNode(hasSetTextAction() and hasText(text(R.string.place_lon)))
         compose.onNode(hasSetTextAction() and hasText(text(R.string.place_name))).performTextInput("casa ")
@@ -255,6 +272,11 @@ class ScreensTest(private val language: String) {
         lon.performTextInput("190")
         add.assertIsNotEnabled()  // there is no such longitude
         lon.performTextReplacement("12.5")
+        val name = compose.onNode(hasSetTextAction() and hasText(text(R.string.place_name)))
+        name.performTextReplacement("lavoro")
+        add.assertIsNotEnabled()  // another place has that name
+        compose.onNodeWithText(text(R.string.place_name_taken)).assertExists()
+        name.performTextReplacement("casa ")
         add.performClick()
         assertEquals(Place("CASA", 41.9, 12.5), added)
     }

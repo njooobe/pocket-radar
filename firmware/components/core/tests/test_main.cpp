@@ -369,6 +369,43 @@ static void testSettings() {
     CHECK(t.filter == Filter::High && t.units == Units::Metric);
     CHECK(t.screenTimeoutSec == 1200 && t.refreshSec == 12 && t.dimAfterSec == 300);
     {
+        // No two places with one name: the later takes the first free number,
+        // and a name too long for it is cut by whole letters. The display has
+        // one case, so capitals and small letters are the same name.
+        Place taken[4];
+        std::strcpy(taken[0].name, "ROME");
+        std::strcpy(taken[1].name, "Palermo");
+        std::strcpy(taken[2].name, "ROME 2");
+        std::strcpy(taken[3].name, "WWWWWWWWWWWWWWWWWWWWÀ");  // 22 bytes, the last letter two of them
+        char name[Place::kNameMax + 1] = "MILAN";
+        uniquePlaceName(name, taken, 4);
+        CHECK(!std::strcmp(name, "MILAN"));
+        std::strcpy(name, "ROME");
+        uniquePlaceName(name, taken, 4);
+        CHECK(!std::strcmp(name, "ROME 3"));
+        uniquePlaceName(name, taken, 1);  // unlike the first only: it may stay
+        CHECK(!std::strcmp(name, "ROME 3"));
+        std::strcpy(name, "PALERMO");
+        uniquePlaceName(name, taken, 4);
+        CHECK(!std::strcmp(name, "PALERMO 2"));
+        std::strcpy(name, taken[3].name);
+        uniquePlaceName(name, taken, 4);
+        CHECK(!std::strcmp(name, "WWWWWWWWWWWWWWWWWWWW 2"));
+        std::strcpy(name, "");
+        Place unnamed[1];
+        uniquePlaceName(name, unnamed, 1);
+        CHECK(!name[0]);
+
+        // Whoever sends the list (the app, an older one, saved settings).
+        Settings twice;
+        twice.setDefaults();
+        twice.placeCount = 3;
+        for (Place& p : twice.places) std::strcpy(p.name, "HOME");
+        twice.sanitize();
+        CHECK(!std::strcmp(twice.places[0].name, "HOME") && !std::strcmp(twice.places[1].name, "HOME 2"));
+        CHECK(!std::strcmp(twice.places[2].name, "HOME 3"));
+    }
+    {
         // The light is lowered before the display rests: whoever sets the two
         // times (the phone, saved settings), one that is not the shorter gives
         // way to the longest that is, or to none.
@@ -397,7 +434,9 @@ static void testSettings() {
         Settings big;
         big.setDefaults();
         big.placeCount = Settings::kMaxPlaces;
-        for (Place& place : big.places) std::strcpy(place.name, "REGGIO NELL'EMILIA 123");  // 22 bytes
+        for (int i = 0; i < Settings::kMaxPlaces; ++i) {  // 22 bytes each, and no two alike
+            std::snprintf(big.places[i].name, sizeof big.places[i].name, "REGGIO NELL'EMILIA 12%d", i);
+        }
         std::memset(big.timezone, 'X', sizeof big.timezone - 1);
         big.timezone[sizeof big.timezone - 1] = 0;
         uint8_t room[kSettingsMaxBytes];
@@ -406,7 +445,7 @@ static void testSettings() {
         Settings back;
         back.setDefaults();
         CHECK(applySettings(back, room, used) && back.placeCount == Settings::kMaxPlaces);
-        CHECK(!std::strcmp(back.places[5].name, "REGGIO NELL'EMILIA 123"));
+        CHECK(!std::strcmp(back.places[5].name, "REGGIO NELL'EMILIA 125"));
 
         // 21 letters, then À (two bytes) across the limit.
         const char tooLong[] = "AAAAAAAAAAAAAAAAAAAAAÀ";
@@ -1784,6 +1823,23 @@ static void testUi() {
         std::snprintf(coordinates, sizeof coordinates, "%.2fN %.2fE", there.lat, there.lon);
         CHECK(!std::strcmp(s.places[2].name, coordinates));
         CHECK(ui.screen() == Ui::Screen::Menu && !std::strcmp(ui.toastText(), tr(Str::PlaceSaved)));
+        now += 2000;
+        ui.key(Key::OkLong, now += 100);
+
+        // Another place has the name this one would get: it takes a number.
+        moveEast();
+        const LatLon again = ui.center();
+        char sameName[24], hadName[24];
+        std::snprintf(sameName, sizeof sameName, "%.2fN %.2fE", again.lat, again.lon);
+        std::strcpy(hadName, s.places[1].name);
+        std::strcpy(s.places[1].name, sameName);
+        ui.key(Key::OkLong, now += 100);
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Right, now += 100);
+        ui.key(Key::Ok, now += 100);
+        std::strcat(sameName, " 2");
+        CHECK(s.placeCount == 4 && !std::strcmp(s.places[3].name, sameName));
+        std::strcpy(s.places[1].name, hadName);
         now += 2000;
         ui.key(Key::OkLong, now += 100);
 

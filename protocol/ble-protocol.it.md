@@ -228,7 +228,7 @@ nella memoria del dispositivo.
 | 6 | u8 | zoom, 0 (600 km) – 5 (20 km) |
 | 7 | u8 | luogo attivo: indice nella lista, 255 = segui il telefono |
 | 8 | — | svuota la lista dei luoghi |
-| 9 | i32, i32, testo | aggiunge un luogo: latitudine, longitudine, nome (1–22 byte di UTF-8, lungo quanto un nome sulla mappa) |
+| 9 | i32, i32, testo | aggiunge un luogo: latitudine, longitudine, nome (1–22 byte di UTF-8, lungo quanto un nome sulla mappa). Due luoghi non tengono lo stesso nome: il dispositivo dà un numero al secondo («ROME 2»), accorciando il nome per fargli posto |
 | 10 | testo | fuso orario come stringa POSIX, es. `CET-1CEST,M3.5.0,M10.5.0/3` |
 | 11 | u8 | volume degli avvisi sonori in percento; 0 = muto |
 | 12 | u8 | avvisi attivi, a bit: 1 = aereo che passa vicino, 2 = aereo in emergenza |

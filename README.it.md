@@ -86,8 +86,8 @@ suo zoom. Una croce segna il centro di una mappa spostata: resta lì, con gli
 aerei intorno, finché non si sceglie di nuovo un luogo (dall'app, o dal menu:
 è la sua prima voce, quindi ● tenuto e poi ● riporta la mappa indietro). *Salva luogo* la tiene
 poi tra i luoghi (al massimo sei), con il nome della città o del paese più
-vicino tra quelli della mappa, o con le coordinate se non ce n'è; l'app può
-rinominarlo.
+vicino tra quelli della mappa, o con le coordinate se non ce n'è, e con un
+numero se un altro luogo ha già quel nome («ROME 2»); l'app può rinominarlo.
 
 ![La mappa spostata: una croce al centro con una freccia verso est, Roma in basso a sinistra, e in fondo cosa fanno i tasti](docs/img/lcd-move.it.png)
 

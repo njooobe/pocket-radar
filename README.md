@@ -84,7 +84,8 @@ cross marks the middle of a moved map: it stays there, with the aircraft
 around it, until a place is chosen again (from the app, or from the menu: its
 first row, so ● held and then ● brings the map back). *Save place* then
 keeps it among the places (at most six), named after the nearest city or town
-the map shows, or by its coordinates when there is none; the app can rename it.
+the map shows, or by its coordinates when there is none, with a number when
+another place has that name already ("ROME 2"); the app can rename it.
 
 ![Moving the map: a cross in the middle with an arrow to the east, Rome below to the left, and at the bottom what the keys do](docs/img/lcd-move.png)
 

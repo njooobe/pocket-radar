@@ -372,6 +372,7 @@ internal fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
 
     if (adding) {
         AddPlaceDialog(
+            taken = config.places.map { it.name },
             onDismiss = { adding = false },
             onAdd = { place: Place ->
                 adding = false
@@ -382,6 +383,7 @@ internal fun PlacesCard(config: DeviceConfig, locationNeeded: Boolean) {
     config.places.getOrNull(renaming)?.let { place ->
         RenamePlaceDialog(
             current = place.name,
+            taken = config.places.filterIndexed { i, _ -> i != renaming }.map { it.name },
             onDismiss = { renaming = -1 },
             onRename = { name ->
                 val renamed = config.places.mapIndexed { i, p -> if (i == renaming) p.copy(name = name) else p }
