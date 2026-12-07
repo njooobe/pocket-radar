@@ -94,7 +94,7 @@ card's `pocket-radar/` folder, with a card reader or with `sd put` (below); or
 have the device fetch any address, from the computer:
 
 ```sh
-tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07/basemap.prmap basemap.prmap f7976dcb
+tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07b/basemap.prmap basemap.prmap c36f5884
 ```
 
 The last word is the file's checksum: if what arrives does not match it, the

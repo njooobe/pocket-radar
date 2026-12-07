@@ -100,7 +100,7 @@ schede o con `sd put` (più sotto); oppure si fa scaricare al dispositivo un
 indirizzo qualsiasi, dal computer:
 
 ```sh
-tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07/basemap.prmap basemap.prmap f7976dcb
+tools/dev/radarctl.py sd fetch https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07b/basemap.prmap basemap.prmap c36f5884
 ```
 
 L'ultima parola è il codice di controllo del file: se quello che arriva non
