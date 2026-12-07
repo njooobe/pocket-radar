@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Writes data/files.txt: the list of the files the device and the app download
+(its format: firmware/components/core/include/pr/data_list.h).
+
+  tools/dev/data_list.py --tag map-2026-12-07    the list for the files built here,
+                                                 as attached to that release
+  tools/dev/data_list.py --check                 the list as it is: every line
+                                                 well formed, and equal to the
+                                                 file built here when there is one
+
+The files themselves go on the release by hand (docs/sd-card.md says how): the
+list is pushed after them, since devices read it from the main branch.
+"""
+import argparse
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LIST = ROOT / "data" / "files.txt"
+RELEASES = "https://github.com/njooobe/pocket-radar/releases/download"
+# name on the card, the file built here.
+FILES = [("basemap.prmap", ROOT / "out" / "basemap-card.prmap")]
+HEADER = """pocket-radar-data 1
+# The files the device keeps on its SD card, for the device and the app to
+# download: see docs/sd-card.md. Written by tools/dev/data_list.py.
+# name format size crc32 url
+"""
+
+
+def map_format(data: bytes) -> int:
+    if data[:4] != b"PRBM":
+        raise SystemExit("not a map")
+    return struct.unpack_from("<H", data, 4)[0]
+
+
+def describe(path: Path) -> tuple[int, int, int]:
+    data = path.read_bytes()
+    return map_format(data), len(data), zlib.crc32(data)
+
+
+def parse(text: str) -> list[tuple[str, int, int, int, str]]:
+    lines = text.splitlines()
+    if not lines or lines[0].split() != ["pocket-radar-data", "1"]:
+        raise SystemExit(f"{LIST.relative_to(ROOT)}: the first line must be 'pocket-radar-data 1'")
+    out = []
+    for n, line in enumerate(lines[1:], 2):
+        if not line.strip() or line.startswith("#"):
+            continue
+        w = line.split()
+        if len(w) < 5 or len(w[3]) != 8 or not w[4].startswith("https://") or len(w[0]) > 16 or len(w[4]) > 159:
+            raise SystemExit(f"{LIST.relative_to(ROOT)}:{n}: not 'name format size crc32 url'")
+        out.append((w[0], int(w[1]), int(w[2]), int(w[3], 16), w[4]))
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--tag", help="the release the files are attached to")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    if args.check:
+        entries = parse(LIST.read_text(encoding="utf-8"))
+        if not entries:
+            raise SystemExit("the list has no files")
+        for name, path in FILES:
+            mine = [e for e in entries if e[0] == name]
+            if not mine:
+                raise SystemExit(f"the list has no {name}")
+            if path.exists():
+                fmt, size, crc = describe(path)
+                if not any(e[1:4] == (fmt, size, crc) for e in mine):
+                    print(f"note: {path.relative_to(ROOT)} is not the {name} of the list (a newer build?)")
+        print(f"data list: {len(entries)} file(s), well formed")
+        return 0
+    if not args.tag:
+        ap.error("--tag or --check")
+    lines = [HEADER]
+    for name, path in FILES:
+        if not path.exists():
+            raise SystemExit(f"missing {path.relative_to(ROOT)}")
+        fmt, size, crc = describe(path)
+        lines.append(f"{name} {fmt} {size} {crc:08x} {RELEASES}/{args.tag}/{name}\n")
+    LIST.parent.mkdir(exist_ok=True)
+    LIST.write_text("".join(lines), encoding="utf-8")
+    print(LIST.read_text(encoding="utf-8"), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Every document has its Italian twin, every link leads to a file
         run: python3 tools/dev/check_docs.py
+      - name: The list of the files to download is well formed
+        run: python3 tools/dev/data_list.py --check
 
   changes:
     runs-on: ubuntu-latest

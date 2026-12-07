@@ -1,0 +1,5 @@
+pocket-radar-data 1
+# The files the device keeps on its SD card, for the device and the app to
+# download: see docs/sd-card.md. Written by tools/dev/data_list.py.
+# name format size crc32 url
+basemap.prmap 2 22269652 f7976dcb https://github.com/njooobe/pocket-radar/releases/download/map-2026-12-07/basemap.prmap
