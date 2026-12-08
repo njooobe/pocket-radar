@@ -245,7 +245,7 @@ ol.steps b{font-weight:600}
             <tr><td>Display RESET</td><td class="mono">8</td><td></td></tr>
             <tr><td>Display LED</td><td class="mono">GPIO 7</td><td>attraverso un transistor PNP (BC557) che lo alimenta da 3V3: la luce assorbe più di quanto un pin possa dare</td></tr>
             <tr><td>Tasti ◀ ● ▶</td><td class="mono">15 · 5 · 6</td><td>ciascuno verso GND, senza resistenze</td></tr>
-            <tr><td>Scheda SD</td><td class="mono">13 · 14</td><td>MISO e CS; clock e dati in comune con il display (12 e 11)</td></tr>
+            <tr><td>Scheda SD</td><td class="mono">40 · 41 · 13 · 14</td><td>SCK, MOSI, MISO e CS: fili suoi, nessuno in comune con il display</td></tr>
             <tr><td>Altoparlante</td><td class="mono">16 · 17 · 18 · 21</td><td>BCLK, LRC, DIN e spegnimento dell'amplificatore</td></tr>
             <tr><td>Batteria</td><td class="mono">1</td><td>lettura della tensione, con due resistenze da 1 MΩ</td></tr>
             <tr><td>Alimentazione</td><td class="mono">2</td><td>tiene acceso il regolatore dopo che il tasto ● lo ha avviato (progettato, da costruire)</td></tr>

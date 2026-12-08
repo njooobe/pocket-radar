@@ -38,6 +38,7 @@ ITALIAN = {
     "Regulator": "Regolatore",
     "ESP32-S3 board": "Scheda ESP32-S3",
     "1.8 in, 128×160": "1,8 pollici, 128×160",
+    "J1 bridged": "J1 chiuso",
     "microSD": "Adattatore",
     "adapter": "microSD",
     "(card reader)": "(lettore)",
@@ -61,8 +62,10 @@ ITALIAN = {
     "display RESET": "RESET del display",
     "display A0": "A0 del display",
     "display CS": "CS del display",
-    "display SDA and card MOSI": "SDA del display e MOSI della scheda",
-    "display SCK and card SCK": "SCK del display e della scheda",
+    "display SDA": "SDA del display",
+    "display SCK": "SCK del display",
+    "card MOSI": "MOSI della scheda",
+    "card SCK": "SCK della scheda",
     "card MISO": "MISO della scheda",
     "card CS": "CS della scheda",
     "leave free": "lasciare libero",
@@ -376,6 +379,7 @@ def board(italian: bool) -> str:
     d.text(52, 200, "Display", "t-b")
     d.text(52, 215, "MSP1803", "t-m")
     d.text(52, 230, d.tr("1.8 in, 128×160"), "t-m")
+    d.text(52, 245, d.tr("J1 bridged"), "t-m")
     for y, pin, gpio, cls in ((70, "VCC", "3V3", "v3"), (100, "GND", "GND", ""), (130, "CS", "GPIO 10", ""),
                               (160, "RESET", "GPIO 8", ""), (190, "A0", "GPIO 9", ""), (220, "SDA", "GPIO 11", ""),
                               (250, "SCK", "GPIO 12", "")):
@@ -406,11 +410,12 @@ def board(italian: bool) -> str:
     d.text(52, 596, d.tr("microSD"), "t-b")
     d.text(52, 611, d.tr("adapter"), "t-b")
     d.text(52, 626, d.tr("(card reader)"), "t-m")
-    for y, pin, gpio in ((520, "1 CS", "GPIO 14"), (550, "7 MISO", "GPIO 13")):
+    for y, pin, gpio in ((520, "1 CS", "GPIO 14"), (550, "7 MISO", "GPIO 13"), (580, "2 MOSI", "GPIO 41"),
+                         (610, "5 SCK", "GPIO 40")):
         d.text(192, y + 4, pin, "t-mono", "end")
         d.line(200, y, left, y)
         on_left(y, gpio)
-    for y, pin, net, cls in ((580, "2 MOSI", "GPIO 11", ""), (610, "5 SCK", "GPIO 12", ""), (640, "4 VDD", "3V3", "v3")):
+    for y, pin, net, cls in ((640, "4 VDD", "3V3", "v3"),):
         d.text(192, y + 4, pin, "t-mono", "end")
         d.line(200, y, 250, y, cls)
         d.leaves(250, y, net, "right", cls)
@@ -467,10 +472,10 @@ ROW_LEFT = [("3V3", "regulator VOUT; display, card reader, backlight", 1), ("3V3
             ("4", "", 0), ("5", "● key, through D2", 1), ("6", "▶ key", 1), ("7", "backlight transistor, through 1 kΩ", 1),
             ("15", "◀ key", 1), ("16", "amplifier BCLK", 2), ("17", "amplifier LRC", 2), ("18", "amplifier DIN", 2),
             ("8", "display RESET", 1), ("3", "", 0), ("46", "", 0), ("9", "display A0", 1), ("10", "display CS", 1),
-            ("11", "display SDA and card MOSI", 1), ("12", "display SCK and card SCK", 1), ("13", "card MISO", 1),
+            ("11", "display SDA", 1), ("12", "display SCK", 1), ("13", "card MISO", 1),
             ("14", "card CS", 1), ("5V", "leave free", 0), ("G", "GND", 1)]
 ROW_RIGHT = [("G", "GND", 1), ("TX", "", 0), ("RX", "", 0), ("1", "battery reading, between R4 and R5", 1),
-             ("2", "D3, keeps the power on", 1), ("42", "", 0), ("41", "", 0), ("40", "", 0), ("39", "", 0), ("38", "", 0),
+             ("2", "D3, keeps the power on", 1), ("42", "", 0), ("41", "card MOSI", 1), ("40", "card SCK", 1), ("39", "", 0), ("38", "", 0),
              ("37", "taken by the module's memory", 0), ("36", "taken by the module's memory", 0),
              ("35", "taken by the module's memory", 0), ("0", "", 0), ("45", "", 0), ("48", "", 0), ("47", "", 0),
              ("21", "amplifier SD", 2), ("20", "USB", 0), ("19", "USB", 0), ("G", "GND", 1), ("G", "GND", 1)]

@@ -261,7 +261,8 @@ void busUp() {
     bus.sclk_io_num = CONFIG_PR_LCD_PIN_SCK;
     bus.mosi_io_num = CONFIG_PR_LCD_PIN_MOSI;
 #ifdef CONFIG_PR_SD_ENABLE
-    bus.miso_io_num = CONFIG_PR_SD_PIN_MISO;  // the SD card answers here; the panel never does
+    // A card on these wires answers here; the panel never does.
+    bus.miso_io_num = kSdOwnWires ? -1 : CONFIG_PR_SD_PIN_MISO;
 #else
     bus.miso_io_num = -1;
 #endif

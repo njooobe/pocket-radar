@@ -11,6 +11,7 @@
 <text class="t-b" x="52" y="200" text-anchor="start">Display</text>
 <text class="t-m" x="52" y="215" text-anchor="start">MSP1803</text>
 <text class="t-m" x="52" y="230" text-anchor="start">1,8 pollici, 128×160</text>
+<text class="t-m" x="52" y="245" text-anchor="start">J1 chiuso</text>
 <text class="t-mono" x="192" y="74" text-anchor="end">VCC</text>
 <text class="t-mono" x="438" y="74" text-anchor="start">3V3</text>
 <line class="w v3" x1="200" y1="70" x2="430" y2="70"/>
@@ -72,13 +73,11 @@
 <line class="w " x1="200" y1="550" x2="430" y2="550"/>
 <text class="t-mono" x="438" y="554" text-anchor="start">GPIO 13</text>
 <text class="t-mono" x="192" y="584" text-anchor="end">2 MOSI</text>
-<line class="w " x1="200" y1="580" x2="250" y2="580"/>
-<polygon class="w " points="250,575 258,580 250,585"/>
-<text class="t-b" x="264" y="584" text-anchor="start">GPIO 11</text>
+<line class="w " x1="200" y1="580" x2="430" y2="580"/>
+<text class="t-mono" x="438" y="584" text-anchor="start">GPIO 41</text>
 <text class="t-mono" x="192" y="614" text-anchor="end">5 SCK</text>
-<line class="w " x1="200" y1="610" x2="250" y2="610"/>
-<polygon class="w " points="250,605 258,610 250,615"/>
-<text class="t-b" x="264" y="614" text-anchor="start">GPIO 12</text>
+<line class="w " x1="200" y1="610" x2="430" y2="610"/>
+<text class="t-mono" x="438" y="614" text-anchor="start">GPIO 40</text>
 <text class="t-mono" x="192" y="644" text-anchor="end">4 VDD</text>
 <line class="w v3" x1="200" y1="640" x2="250" y2="640"/>
 <polygon class="w v3" points="250,635 258,640 250,645"/>

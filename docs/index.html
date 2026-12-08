@@ -245,7 +245,7 @@ ol.steps b{font-weight:600}
             <tr><td>Display RESET</td><td class="mono">8</td><td></td></tr>
             <tr><td>Display LED</td><td class="mono">GPIO 7</td><td>through a PNP transistor (BC557) that feeds it from 3V3: the light draws more than a pin can give</td></tr>
             <tr><td>Keys ◀ ● ▶</td><td class="mono">15 · 5 · 6</td><td>each to GND, no resistors</td></tr>
-            <tr><td>SD card</td><td class="mono">13 · 14</td><td>MISO and CS; clock and data shared with the display (12 and 11)</td></tr>
+            <tr><td>SD card</td><td class="mono">40 · 41 · 13 · 14</td><td>SCK, MOSI, MISO and CS: its own wires, none shared with the display</td></tr>
             <tr><td>Speaker</td><td class="mono">16 · 17 · 18 · 21</td><td>BCLK, LRC, DIN and the amplifier's shutdown</td></tr>
             <tr><td>Battery</td><td class="mono">1</td><td>reads the voltage, with two 1 MΩ resistors</td></tr>
             <tr><td>Power</td><td class="mono">2</td><td>keeps the regulator on after the ● key has started it (designed, still to build)</td></tr>

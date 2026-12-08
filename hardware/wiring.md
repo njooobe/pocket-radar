@@ -43,11 +43,20 @@ there, and both languages follow.
 | SCK | GPIO 12 | |
 | LED | GPIO 7, through a transistor | the backlight: see below |
 
-**VCC goes to 3V3.** The module has its own regulator and would
-also take 5 V on VCC, but on many ESP32-S3 boards the 5V pin does not bring out
-the USB voltage (it needs a solder bridge, often marked IN-OUT): the controller
-stays half powered through the signal wires, answers commands, and the picture
-comes out **washed out, almost white**. At 3V3 it always works. If only one
+**VCC goes to 3V3, and the jumper J1 on the back of the module is bridged with
+a drop of solder.** The module has its own 3.3 V regulator, for those who feed
+it 5 V, and J1 goes around it
+([the module's drawing](https://www.lcdwiki.com/res/MSP1803/MSP1803-1.8-SPI.pdf)
+shows both, with the panel and the card slot on the regulator's output). Fed
+3.3 V with J1 open, the regulator cannot hold its output: the panel and the
+card get a little less than 3.3 V, and less still while the card draws current
+to write. With J1 bridged they get the board's 3V3 as it is. **After that VCC
+must never see 5 V**: it would reach the panel and the card directly.
+
+5 V on VCC with J1 open is no way around it: on many ESP32-S3 boards the 5V pin
+does not bring out the USB voltage (it needs a solder bridge, often marked
+IN-OUT), the controller stays half powered through the signal wires, answers
+commands, and the picture comes out **washed out, almost white**. If only one
 3V3 pin of the board gives voltage (it happened), join the wires that need it
 (VCC and the backlight's transistor) in one row of the breadboard.
 
@@ -135,15 +144,30 @@ does not reach the chip (like one of the two 3V3 pins), so it moved to 15.
 ## SD card
 
 The slot is on the back of the display and has its own four pins, on the short
-side opposite the display's (they have to be soldered). Two wires go to the
-same GPIOs as the display, two are its own:
+side opposite the display's (they have to be soldered). Each goes to a pin of
+the board:
 
 | Display pin | ESP32-S3 | Notes |
 |---|---|---|
-| SD_SCK | GPIO 12 | together with SCK |
-| SD_MOSI | GPIO 11 | together with SDA |
+| SD_SCK | GPIO 40 | |
+| SD_MOSI | GPIO 41 | |
 | SD_MISO | GPIO 13 | |
 | SD_CS | GPIO 14 | |
+
+**The card's clock and data wires are its own, not the display's.** SD_SCK and
+SD_MOSI could go to the display's SCK and SDA (GPIO 12 and 11): the chip tells
+the two apart by their CS wires, and with some cards that works (a 4 GB card
+took a 105 MB download that way). An 8 GB microSD in an adapter did not:
+whenever the display was drawn while the card was being written, sooner or
+later, after 0.1 to 23 MB, the card lost its way and answered nothing more
+until its power was cut, by taking it out. With the display kept silent the
+same card wrote 128 MB without an error; on its own wires, 100 MB with the
+display drawing as usual, and then the project's files (135 MB) over Wi-Fi. To
+share the wires all the same, put -1 in *SD SCK* and *SD MOSI* (menuconfig,
+*Pocket Radar: board*).
+
+The card is fed through the module: J1, under [Display](#display), matters to
+it too.
 
 The card must be formatted **FAT32** (those up to 32 GB already are; exFAT is
 not read). The device works just as well without it: the card holds the
@@ -153,7 +177,10 @@ extras, all in the `pocket-radar/` folder (see
 To check: `tools/dev/radarctl.py sd` tells whether the card answers, how big it
 is and where the map in use comes from. If it says `none (… FF …)` nobody talks
 on the SD_MISO wire: check the four wires. `01` means the card is there and
-answered.
+answered. `tools/dev/radarctl.py sd test` then writes 4 MB to the card, reads
+them back and compares, with no network involved: a card can answer, show its
+files and still fail there, and then it is the two things above to look at
+(its own wires, J1).
 
 ### A microSD adapter in place of the slot
 
@@ -165,10 +192,10 @@ nothing to change in the firmware.
 | Adapter contact | ESP32-S3 |
 |---|---|
 | 1 (CS) | GPIO 14 |
-| 2 (MOSI) | GPIO 11 |
+| 2 (MOSI) | GPIO 41 |
 | 3 (GND; 6 is ground too) | GND |
 | 4 (VDD) | 3V3 |
-| 5 (SCK) | GPIO 12 |
+| 5 (SCK) | GPIO 40 |
 | 7 (MISO) | GPIO 13 |
 
 Contact 9 is the one next to the cut corner, set back from the others; 1 to 8

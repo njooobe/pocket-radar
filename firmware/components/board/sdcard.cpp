@@ -1,5 +1,7 @@
-// The SD card in the slot on the back of the display, on the display's SPI
-// bus: same clock and data-out wires, its own data-in (MISO) and select (CS).
+// The SD card in the slot on the back of the display. Either on the display's
+// SPI bus (same clock and data-out wires, its own data-in (MISO) and select
+// (CS)), or, with PR_SD_PIN_SCK and PR_SD_PIN_MOSI set, on two wires of its
+// own and the chip's other SPI controller.
 //
 // Two things matter on a shared bus. A card that has just been powered listens
 // in its native mode, where the select wire means nothing: the display's
@@ -21,6 +23,7 @@
 
 #ifdef CONFIG_PR_SD_ENABLE
 #include "driver/sdspi_host.h"
+#include "driver/spi_master.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 #endif
@@ -33,7 +36,10 @@ namespace {
 
 constexpr char TAG[] = "sd";
 constexpr gpio_num_t kCs = gpio_num_t(CONFIG_PR_SD_PIN_CS), kMiso = gpio_num_t(CONFIG_PR_SD_PIN_MISO),
-                     kSck = gpio_num_t(CONFIG_PR_LCD_PIN_SCK), kMosi = gpio_num_t(CONFIG_PR_LCD_PIN_MOSI);
+                     kSck = gpio_num_t(kSdOwnWires ? CONFIG_PR_SD_PIN_SCK : CONFIG_PR_LCD_PIN_SCK),
+                     kMosi = gpio_num_t(kSdOwnWires ? CONFIG_PR_SD_PIN_MOSI : CONFIG_PR_LCD_PIN_MOSI);
+// On its own wires the card has the chip's other SPI controller to itself.
+constexpr spi_host_device_t kHost = kSdOwnWires ? SPI3_HOST : SPI2_HOST;
 constexpr uint32_t kHalfBitUs = 5;  // 100 kHz: cards start slowly
 
 std::recursive_mutex s_mutex;  // one user of the card at a time, mounting included
@@ -104,10 +110,10 @@ bool mountLocked(bool formatIfNeeded = false) {
     // The driver tells at length how it found out what kind of card this is.
     esp_log_level_set("sdspi_transaction", ESP_LOG_WARN);
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-    host.slot = SPI2_HOST;
+    host.slot = kHost;
     host.max_freq_khz = s_speedKhz;
     sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
-    dev.host_id = SPI2_HOST;
+    dev.host_id = kHost;
     dev.gpio_cs = kCs;
     const esp_vfs_fat_mount_config_t mount = mountConfig(formatIfNeeded);
     const esp_err_t err = esp_vfs_fat_sdspi_mount(kSdRoot, &host, &dev, &mount, &s_card);
@@ -152,6 +158,11 @@ void sdEarly() {
     io.pin_bit_mask = 1ULL << kCs;
     gpio_config(&io);
     gpio_set_level(kCs, 1);
+    if (kSdOwnWires) {  // the display made its own pins outputs, not these
+        io.pin_bit_mask = (1ULL << kSck) | (1ULL << kMosi);
+        gpio_config(&io);
+        gpio_set_level(kSck, 0);
+    }
     io.mode = GPIO_MODE_INPUT;
     io.pull_up_en = GPIO_PULLUP_ENABLE;  // with no card the line reads ones: "nobody"
     io.pin_bit_mask = 1ULL << kMiso;
@@ -178,6 +189,7 @@ void sdEarly() {
 }
 
 void sdBusDown() {
+    if (kSdOwnWires) return;  // the display's bus is not the card's
     Changing card;
     unmountLocked();
     s_busUp = false;
@@ -185,6 +197,16 @@ void sdBusDown() {
 
 void sdBusUp() {
     Changing card;
+    if (kSdOwnWires) {
+        if (s_busUp) return;  // made once, and it stays
+        spi_bus_config_t bus = {};
+        bus.sclk_io_num = kSck;
+        bus.mosi_io_num = kMosi;
+        bus.miso_io_num = kMiso;
+        bus.quadwp_io_num = -1;
+        bus.quadhd_io_num = -1;
+        ESP_ERROR_CHECK(spi_bus_initialize(kHost, &bus, SPI_DMA_CH_AUTO));
+    }
     s_busUp = true;
     gpio_set_pull_mode(kMiso, GPIO_PULLUP_ONLY);  // the bus driver configured the pin without one
     if (s_wanted) mountLocked();

@@ -54,10 +54,10 @@
 <text class="" x="360" y="430" text-anchor="end">CS del display</text>
 <rect class="pin on" x="380" y="442" width="12" height="12" rx="2"/>
 <text class="t-mono" x="400" y="452" text-anchor="start">11</text>
-<text class="" x="360" y="452" text-anchor="end">SDA del display e MOSI della scheda</text>
+<text class="" x="360" y="452" text-anchor="end">SDA del display</text>
 <rect class="pin on" x="380" y="464" width="12" height="12" rx="2"/>
 <text class="t-mono" x="400" y="474" text-anchor="start">12</text>
-<text class="" x="360" y="474" text-anchor="end">SCK del display e della scheda</text>
+<text class="" x="360" y="474" text-anchor="end">SCK del display</text>
 <rect class="pin on" x="380" y="486" width="12" height="12" rx="2"/>
 <text class="t-mono" x="400" y="496" text-anchor="start">13</text>
 <text class="" x="360" y="496" text-anchor="end">MISO della scheda</text>
@@ -85,10 +85,12 @@
 <text class="" x="540" y="188" text-anchor="start">D3, tiene acceso</text>
 <rect class="pin" x="508" y="200" width="12" height="12" rx="2"/>
 <text class="t-mono" x="500" y="210" text-anchor="end">42</text>
-<rect class="pin" x="508" y="222" width="12" height="12" rx="2"/>
+<rect class="pin on" x="508" y="222" width="12" height="12" rx="2"/>
 <text class="t-mono" x="500" y="232" text-anchor="end">41</text>
-<rect class="pin" x="508" y="244" width="12" height="12" rx="2"/>
+<text class="" x="540" y="232" text-anchor="start">MOSI della scheda</text>
+<rect class="pin on" x="508" y="244" width="12" height="12" rx="2"/>
 <text class="t-mono" x="500" y="254" text-anchor="end">40</text>
+<text class="" x="540" y="254" text-anchor="start">SCK della scheda</text>
 <rect class="pin" x="508" y="266" width="12" height="12" rx="2"/>
 <text class="t-mono" x="500" y="276" text-anchor="end">39</text>
 <rect class="pin" x="508" y="288" width="12" height="12" rx="2"/>

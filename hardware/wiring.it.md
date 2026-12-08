@@ -42,14 +42,24 @@ lingue lo seguono.
 | SCK | GPIO 12 | |
 | LED | GPIO 7, attraverso un transistor | la retroilluminazione: vedi sotto |
 
-**VCC va a 3V3.** Il modulo ha un proprio regolatore e
-accetterebbe anche 5 V su VCC, ma su molte schede ESP32-S3 il pin 5V non porta
-fuori la tensione della USB (serve un ponticello a saldare, spesso marcato
-IN-OUT): il controller resta alimentato a metà attraverso i fili dei segnali,
-risponde ai comandi e l'immagine esce **sbiadita, quasi bianca**. A 3V3 funziona
-sempre. Se sulla scheda un solo pin 3V3 dà tensione (è capitato), unisci i fili
-che ne hanno bisogno (VCC e il transistor della retroilluminazione) in una fila
-della breadboard.
+**VCC va a 3V3, e il ponticello J1 sul retro del modulo va chiuso con una
+goccia di stagno.** Il modulo ha un proprio regolatore a 3,3 V, per chi lo
+alimenta a 5 V, e J1 lo scavalca
+([lo schema del modulo](https://www.lcdwiki.com/res/MSP1803/MSP1803-1.8-SPI.pdf)
+li mostra entrambi, con il pannello e lo slot della scheda sull'uscita del
+regolatore). Alimentato a 3,3 V con J1 aperto, il regolatore non riesce a
+tenere la sua uscita: al pannello e alla scheda arriva un po' meno di 3,3 V, e
+ancora meno mentre la scheda assorbe corrente per scrivere. Con J1 chiuso
+ricevono il 3V3 della scheda così com'è. **Da quel momento su VCC non devono
+mai arrivare 5 V**: andrebbero dritti al pannello e alla scheda.
+
+I 5 V su VCC con J1 aperto non sono una scorciatoia: su molte schede ESP32-S3
+il pin 5V non porta fuori la tensione della USB (serve un ponticello a saldare,
+spesso marcato IN-OUT), il controller resta alimentato a metà attraverso i fili
+dei segnali, risponde ai comandi e l'immagine esce **sbiadita, quasi bianca**.
+Se sulla scheda un solo pin 3V3 dà tensione (è capitato), unisci i fili che ne
+hanno bisogno (VCC e il transistor della retroilluminazione) in una fila della
+breadboard.
 
 Fili corti (meno di 15 cm). La frequenza SPI è 10 MHz, adatta ai fili volanti
 di una breadboard; si cambia nel menuconfig.
@@ -136,15 +146,29 @@ arriva al chip (come uno dei due pin 3V3), quindi è passato al 15.
 ## Scheda SD
 
 Lo slot è sul retro del display e ha i suoi quattro pin, sul lato corto opposto
-a quelli del display (vanno saldati). Due fili vanno sugli stessi GPIO del
-display, due sono suoi:
+a quelli del display (vanno saldati). Ognuno va a un pin della scheda:
 
 | Pin del display | ESP32-S3 | Note |
 |---|---|---|
-| SD_SCK | GPIO 12 | insieme a SCK |
-| SD_MOSI | GPIO 11 | insieme a SDA |
+| SD_SCK | GPIO 40 | |
+| SD_MOSI | GPIO 41 | |
 | SD_MISO | GPIO 13 | |
 | SD_CS | GPIO 14 | |
+
+**I fili di clock e dati della scheda sono suoi, non quelli del display.**
+SD_SCK e SD_MOSI potrebbero andare su SCK e SDA del display (GPIO 12 e 11): il
+chip distingue i due dai fili CS, e con alcune schede funziona (una da 4 GB ha
+ricevuto così uno scaricamento da 105 MB). Una microSD da 8 GB in un adattatore
+no: ogni volta che il display veniva disegnato mentre la scheda scriveva, prima
+o poi, dopo 0,1-23 MB, la scheda si perdeva e non rispondeva più finché non le
+si toglieva l'alimentazione, sfilandola. Con il display tenuto in silenzio la
+stessa scheda ha scritto 128 MB senza un errore; sui suoi fili, 100 MB con il
+display che disegnava come sempre, e poi i file del progetto (135 MB) via
+Wi-Fi. Per condividere i fili lo stesso, metti -1 in *SD SCK* e *SD MOSI*
+(menuconfig, *Pocket Radar: board*).
+
+La scheda è alimentata attraverso il modulo: J1, in [Display](#display), conta
+anche per lei.
 
 La scheda deve essere formattata **FAT32** (quelle fino a 32 GB lo sono già;
 exFAT non viene letto). Il dispositivo funziona uguale anche senza: sulla scheda
@@ -154,7 +178,10 @@ stanno le cose in più, tutte nella cartella `pocket-radar/` (vedi
 Per controllare: `tools/dev/radarctl.py sd` dice se la scheda risponde, quanto è
 grande e da dove viene la mappa in uso. Se risponde `none (… FF …)` nessuno
 parla sul filo SD_MISO: controlla i quattro fili. `01` vuol dire che la scheda
-c'è e ha risposto.
+c'è e ha risposto. `tools/dev/radarctl.py sd test` poi scrive 4 MB sulla
+scheda, li rilegge e li confronta, senza rete di mezzo: una scheda può
+rispondere, mostrare i suoi file e fallire lo stesso lì, e allora sono le due
+cose qui sopra da guardare (i suoi fili, J1).
 
 ### Un adattatore microSD al posto dello slot
 
@@ -166,10 +193,10 @@ cambiare nulla nel firmware.
 | Contatto dell'adattatore | ESP32-S3 |
 |---|---|
 | 1 (CS) | GPIO 14 |
-| 2 (MOSI) | GPIO 11 |
+| 2 (MOSI) | GPIO 41 |
 | 3 (GND; anche il 6 è massa) | GND |
 | 4 (VDD) | 3V3 |
-| 5 (SCK) | GPIO 12 |
+| 5 (SCK) | GPIO 40 |
 | 7 (MISO) | GPIO 13 |
 
 Il contatto 9 è quello accanto all'angolo tagliato, arretrato rispetto agli

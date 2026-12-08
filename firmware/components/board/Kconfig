@@ -89,12 +89,25 @@ menu "Pocket Radar: board"
         bool "Use the SD card"
         default y
         help
-            SD_SCK and SD_MOSI go to the same pins as the display's SCK and
-            SDA; SD_MISO and SD_CS have their own. The card must be FAT32.
+            The slot on the back of the display, or a microSD adapter: four
+            wires, each on a pin of its own. The card must be FAT32.
     config PR_SD_SPI_KHZ
         int "SPI clock of the card (kHz)"
         default 10000
 
+    config PR_SD_PIN_SCK
+        int "SD SCK (-1: on the display's SCK wire)"
+        default 40
+        help
+            With a pin here and one for SD MOSI the card has its own clock and
+            data wires, and the chip's second SPI controller: it never sees
+            what is sent to the display. Some cards need that: they lose
+            their way when the display is drawn while they are writing, and
+            answer nothing more until their power is cut. With -1 in both,
+            SD_SCK and SD_MOSI go to the display's SCK and SDA pins instead.
+    config PR_SD_PIN_MOSI
+        int "SD MOSI (-1: on the display's SDA wire)"
+        default 41
     config PR_SD_PIN_MISO
         int "SD MISO"
         default 13

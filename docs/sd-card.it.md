@@ -277,3 +277,9 @@ uv run tools/fakephone/fakephone.py --card-do format           # anche eject, mo
 Se la scheda viene tolta mentre il dispositivo è acceso, la mappa torna quella
 interna; per riprenderla dopo averla rimessa: *Monta* dal menu o dall'app,
 oppure `sd mount`.
+
+Se gli scaricamenti su una scheda falliscono, o la scheda smette di rispondere
+finché non la si sfila e la si rimette, `sd test` lo mostra senza la rete. Le
+due cause incontrate finora stanno nei collegamenti: la scheda sui fili di
+clock e dati del display, e il ponticello J1 del modulo del display lasciato
+aperto ([hardware/wiring.it.md](../hardware/wiring.it.md#scheda-sd)).

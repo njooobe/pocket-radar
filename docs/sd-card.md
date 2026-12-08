@@ -269,3 +269,9 @@ uv run tools/fakephone/fakephone.py --card-do format           # also eject, mou
 If the card is pulled out while the device is on, the map goes back to the
 built-in one; to take it back after putting it in again: *Mount* from the menu
 or the app, or `sd mount`.
+
+If downloads onto a card fail, or the card stops answering until it is taken
+out and put back, `sd test` shows it without the network. The two causes met so
+far are in the wiring: the card on the display's clock and data wires, and the
+display module's jumper J1 left open
+([hardware/wiring.md](../hardware/wiring.md#sd-card)).
