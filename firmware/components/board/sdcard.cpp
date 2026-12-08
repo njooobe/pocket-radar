@@ -46,6 +46,7 @@ SdInfo s_info;                 // under s_mutex
 std::mutex s_shownMutex;
 SdInfo s_shown;
 bool s_busUp = false;
+int s_speedKhz = CONFIG_PR_SD_SPI_KHZ;  // of the next mount
 bool s_wanted = false;         // mount again whenever the bus comes back
 void (*s_unmountHook)() = nullptr;
 
@@ -104,7 +105,7 @@ bool mountLocked(bool formatIfNeeded = false) {
     esp_log_level_set("sdspi_transaction", ESP_LOG_WARN);
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = SPI2_HOST;
-    host.max_freq_khz = CONFIG_PR_SD_SPI_KHZ;
+    host.max_freq_khz = s_speedKhz;
     sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
     dev.host_id = SPI2_HOST;
     dev.gpio_cs = kCs;
@@ -233,6 +234,18 @@ void sdDone() {
     s_mutex.unlock();
 }
 
+void sdSetSpeedKhz(int khz) {
+    Changing card;
+    s_speedKhz = khz >= 100 && khz <= 40000 ? khz : CONFIG_PR_SD_SPI_KHZ;
+}
+
+int sdSpeedKhz() {
+    if (!sdUse()) return 0;
+    const int khz = s_card->real_freq_khz;
+    sdDone();
+    return khz;
+}
+
 bool sdFreeMb(uint32_t& freeMb) {
     if (!sdUse()) return false;
     uint64_t total = 0, free = 0;
@@ -287,6 +300,8 @@ SdInfo sdInfo() { return {}; }
 void sdOnUnmount(void (*)()) {}
 bool sdUse() { return false; }
 void sdDone() {}
+void sdSetSpeedKhz(int) {}
+int sdSpeedKhz() { return 0; }
 bool sdFreeMb(uint32_t&) { return false; }
 bool sdFormat() { return false; }
 

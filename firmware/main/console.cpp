@@ -44,6 +44,7 @@ const char kHelp[] =
     "  try wifiwide on|off         double-width channel (HT40) allowed or not: joins the network again\n"
     "  try listen <1-20>           in deep sleep, one beacon in so many is listened to (3): joins again\n"
     "  try adsb.fi|adsb.lol off|on an aircraft service off for a test: it does not answer\n"
+    "  try sdkhz <100-40000>       the card's clock in kHz, from its next mount (sd eject, sd mount)\n"
     "  power tasks [seconds]       who keeps the processor awake\n"
     "  power stacks                how much stack each task has never needed\n"
     "  power [raw|test seconds]    how much the processor sleeps, and the estimated draw; a sleep test\n"
@@ -51,6 +52,7 @@ const char kHelp[] =
     "  sd fetch <url> <name> [crc32]  downloads a file into the card's folder (see radarctl.py sd put)\n"
     "  sd check | get              the files of the project's list: reads it, or downloads what is new\n"
     "  sd rm <name>                removes a file from the card's folder\n"
+    "  sd test [KB]                writes that much (4096) to a file on the card, reads it back, compares, removes it\n"
     "  sd format yes               erases the whole card and formats it FAT32\n"
     "  buttons [seconds]           checks the key wires: state of the lines, and the presses seen\n"
     "  warnings                    the last warnings, with their time\n"
@@ -435,6 +437,8 @@ void cmdCard(int argc, char** argv) {
         printf("%s\n", started ? "started" : "busy: something else is going on");
     } else if (!strcmp(sub, "rm") && argc >= 3) {
         printf("%s\n", cardRemove(argv[2]) ? "ok" : "not there, or it cannot be removed");
+    } else if (!strcmp(sub, "test")) {
+        cardTest(argc >= 3 ? uint32_t(atoi(argv[2])) : 4096);
     } else if (!strcmp(sub, "free")) {
         uint32_t freeMb;
         if (board::sdFreeMb(freeMb)) printf("%u MB free\n", unsigned(freeMb));
@@ -581,8 +585,9 @@ void run(int argc, char** argv) {
         else if (!strcmp(argv[1], "away")) net::wifiPretendAway(on);  // as away from home: scans, finds nothing
         else if (!strcmp(argv[1], "wifiwide")) net::wifiSetWide(on);   // double-width channel allowed (rejoins)
         else if (!strcmp(argv[1], "listen")) net::wifiSetListen(atoi(argv[2]));  // beacons per wake (rejoins)
+        else if (!strcmp(argv[1], "sdkhz")) board::sdSetSpeedKhz(atoi(argv[2]));  // the card's clock, from the next mount
         else if (net::adsbPretendDown(argv[1], !on)) {}                // an aircraft service that does not answer
-        else printf("try fast|wifi|away|wifiwide|adsb.fi|adsb.lol on|off, wifisleep deep|light|none, listen 1-20\n");
+        else printf("try fast|wifi|away|wifiwide|adsb.fi|adsb.lol on|off, wifisleep deep|light|none, listen 1-20, sdkhz 100-40000\n");
         printf("ok\n");
     } else if (!strcmp(cmd, "sound")) {
         const char* which = argc >= 2 ? argv[1] : "start";

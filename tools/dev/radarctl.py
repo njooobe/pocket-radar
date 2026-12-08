@@ -12,6 +12,7 @@
   radarctl.py log 10                     shows the log for ten seconds
   radarctl.py sd put file [name]         sends a file to the SD card, over Wi-Fi (the computer's network)
   radarctl.py sd fetch url name [crc32]  the device downloads a file into the card's folder (a release's map)
+  radarctl.py sd test [KB]               writes that much (4096) to the card, reads it back and compares
 
 Options: --port /dev/ttyACM0, --scale 3 (enlargement of the screenshot), --verbose.
 """
@@ -220,7 +221,12 @@ def main() -> int:
         else:
             # The device splits on spaces: quote the words that contain one.
             line = " ".join(f'"{w}"' if (" " in w or not w) else w for w in args.words)
-            print("\n".join(command(s, line)))
+            patience = 15.0
+            if args.words[:2] == ["sd", "test"]:
+                # Writing and reading back: a slow card does 100 KB a second.
+                kb = int(args.words[2]) if len(args.words) > 2 and args.words[2].isdigit() else 4096
+                patience = 30 + kb / 50
+            print("\n".join(command(s, line, patience)))
     finally:
         s.close()
     return 0

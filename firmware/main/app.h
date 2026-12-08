@@ -166,6 +166,10 @@ void dataCardChanged(pr::proto::CardInfoMsg& info);
 bool cardRemove(const char* name);
 void cardLogNow();                         // writes the waiting warnings to the card now (before a restart)
 void cardList();                           // for the console
+// Writes `kb` kilobytes of known bytes to a file on the card, as a download
+// does but with no network, reads them back, compares and removes the file.
+// Says where it went wrong. For the console.
+void cardTest(uint32_t kb);
 void cardPrintLog(int lines);
 bool cardSwapIn(const char* part, const char* file);  // a finished file in place of the old one (whole paths)
 // Asks the task that draws to do something with the card (with the state mutex

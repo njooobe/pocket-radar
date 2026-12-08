@@ -252,6 +252,7 @@ tools/dev/radarctl.py sd ls       # the files in the folder
 tools/dev/radarctl.py sd log      # the log's last lines
 tools/dev/radarctl.py sd rm name  # removes a file from the folder
 tools/dev/radarctl.py sd fetch url name [crc32]  # the device downloads a file into the folder, over its Wi-Fi
+tools/dev/radarctl.py sd test [KB] # writes 4 MB (or that much) to the card, reads it back, compares
 tools/dev/radarctl.py sd eject    # before pulling the card out while on
 tools/dev/radarctl.py sd format yes  # erases the whole card and makes it FAT32 again
 ```

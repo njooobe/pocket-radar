@@ -126,6 +126,10 @@ void sdOnUnmount(void (*hook)());
 bool sdUse();
 void sdDone();
 bool sdFreeMb(uint32_t& freeMb);  // slow on a large card: it reads the whole allocation table
+// For telling a card's troubles apart: the clock the next mount asks for (0 =
+// the configured one; not stored), and the one the mounted card is driven at.
+void sdSetSpeedKhz(int khz);
+int sdSpeedKhz();
 // Erases everything on the card and gives it a new FAT32 file system, then
 // keeps it mounted. Works on a card that could not be read or was ejected, too.
 // Takes a few seconds on a 4 GB card, more on larger ones. Only from the task

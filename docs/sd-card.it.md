@@ -260,6 +260,7 @@ tools/dev/radarctl.py sd ls       # i file nella cartella
 tools/dev/radarctl.py sd log      # le ultime righe del registro
 tools/dev/radarctl.py sd rm nome  # cancella un file della cartella
 tools/dev/radarctl.py sd fetch url nome [crc32]  # il dispositivo scarica un file nella cartella, con il suo Wi-Fi
+tools/dev/radarctl.py sd test [KB] # scrive 4 MB (o quanti dici) sulla scheda, li rilegge, li confronta
 tools/dev/radarctl.py sd eject    # prima di sfilare la scheda da acceso
 tools/dev/radarctl.py sd format yes  # cancella tutta la scheda e la rifà FAT32
 ```

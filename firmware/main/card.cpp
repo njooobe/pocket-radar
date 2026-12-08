@@ -6,6 +6,7 @@
 //   pocket-radar/firmware.bin    a new firmware to install (update.cpp)
 //
 // The device works the same without a card: everything here is optional.
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstdarg>
@@ -13,6 +14,7 @@
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <sys/stat.h>
@@ -796,6 +798,104 @@ bool cardRemove(const char* name) {
         saveRecords();
     }
     return true;
+}
+
+void cardTest(uint32_t kb) {
+    // What is written and what comes back, 4 KB each: one piece of the large
+    // memory, for as long as the test lasts.
+    constexpr size_t kPiece = 4096;
+    const std::unique_ptr<uint8_t, void (*)(void*)> memory(static_cast<uint8_t*>(malloc(2 * kPiece)), free);
+    if (!memory) {
+        printf("no memory for the test\n");
+        return;
+    }
+    uint8_t* const block = memory.get();
+    uint8_t* const got = block + kPiece;
+    char file[80];
+    path(file, sizeof file, "test.tmp");
+    const uint32_t total = kb * 1024u;
+    const auto fill = [block](uint32_t at) {  // the bytes of the piece that starts at `at`
+        uint32_t x = at * 2654435761u + 12345u;
+        for (size_t i = 0; i < kPiece; ++i) {
+            x ^= x << 13, x ^= x >> 17, x ^= x << 5;
+            block[i] = uint8_t(x >> 24);
+        }
+    };
+    if (!board::sdUse()) {
+        printf("no card mounted\n");
+        return;
+    }
+    char dir[64];
+    path(dir, sizeof dir, "");
+    mkdir(dir, 0777);
+    FILE* f = fopen(file, "wb");
+    if (f) setvbuf(f, nullptr, _IOFBF, 16 * 1024);  // as a download writes
+    board::sdDone();
+    if (!f) {
+        printf("cannot make the file: %s\n", strerror(errno));
+        return;
+    }
+    printf("card at %d kHz, %u KB to write\n", board::sdSpeedKhz(), unsigned(kb));
+    fflush(stdout);
+    uint32_t done = 0, t0 = nowMs(), longest = 0;
+    bool ok = true;
+    while (ok && done < total) {
+        fill(done);
+        const uint32_t t = nowMs();
+        ok = board::sdUse();
+        if (ok) {
+            ok = fwrite(block, 1, kPiece, f) == kPiece;
+            board::sdDone();
+        }
+        const uint32_t took = nowMs() - t;
+        longest = std::max(longest, took);
+        if (ok) done += kPiece;
+        if (!ok || took >= 250) {
+            printf("at %u KB a write took %u ms%s\n", unsigned(done / 1024), unsigned(took), ok ? "" : " and failed");
+            fflush(stdout);
+        }
+    }
+    const int writeErr = ok ? 0 : errno;
+    bool closed = false;
+    if (board::sdUse()) {
+        const bool flushed = fflush(f) == 0 && fsync(fileno(f)) == 0;
+        closed = (fclose(f) == 0) && flushed;
+        board::sdDone();
+    }
+    const uint32_t ms = std::max<uint32_t>(nowMs() - t0, 1);
+    if (!ok) printf("WRITE FAILED after %u bytes (%s)\n", unsigned(done), strerror(writeErr));
+    else if (!closed) printf("WRITE FAILED at the end, closing the file\n");
+    else printf("written in %u ms, %u KB/s, the longest write %u ms\n", unsigned(ms), unsigned(uint64_t(done) * 1000 / 1024 / ms), unsigned(longest));
+    fflush(stdout);
+
+    if (ok && closed) {
+        uint32_t at = 0, wrong = 0, firstWrong = 0;
+        bool readOk = board::sdUse();
+        FILE* r = readOk ? fopen(file, "rb") : nullptr;
+        if (readOk) board::sdDone();
+        t0 = nowMs();
+        while (r && at < total) {
+            fill(at);
+            if (!board::sdUse()) break;
+            const size_t n = fread(got, 1, kPiece, r);
+            board::sdDone();
+            if (n != kPiece) break;
+            if (memcmp(got, block, kPiece) != 0 && wrong++ == 0) firstWrong = at;
+            at += kPiece;
+        }
+        if (r && board::sdUse()) {
+            fclose(r);
+            board::sdDone();
+        }
+        const uint32_t rms = std::max<uint32_t>(nowMs() - t0, 1);
+        if (at < total) printf("READ FAILED after %u bytes\n", unsigned(at));
+        else if (wrong) printf("READ BACK DIFFERENT: %u pieces of 4 KB, the first at byte %u\n", unsigned(wrong), unsigned(firstWrong));
+        else printf("read back identical, %u KB/s\n", unsigned(uint64_t(at) * 1000 / 1024 / rms));
+    }
+    if (board::sdUse()) {
+        remove(file);
+        board::sdDone();
+    }
 }
 
 void cardList() {
