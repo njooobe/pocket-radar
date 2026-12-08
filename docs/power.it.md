@@ -190,15 +190,19 @@ scheda.
 - **Regolatore a 3,3 V a bassa caduta, da almeno 600 mA**: il Wi-Fi ha picchi
   di 340 mA. Va bene una schedina con AP2112K-3.3, ME6211 o RT9080; non va
   bene l'AMS1117 (gli servono 4,4 V in ingresso). L'uscita va al pin 3V3 che
-  funziona; il pin 5V di questa scheda non è affidabile.
+  funziona; il pin 5V di questa scheda non è affidabile. Per l'interruttore
+  sul tasto ● serve un pin di abilitazione non collegato all'ingresso:
+  l'AP2112K ce l'ha.
 - Niente schede «power bank» (IP5306 e simili): sotto 50 mA si spengono da
   sole, e questo dispositivo consuma meno.
-- Un interruttore sul positivo della batteria, tra caricatore e regolatore.
-- Due resistenze da 100 kΩ per la misura della carica sul GPIO 1.
+- Nessun interruttore a slitta: il tasto ● accende e spegne il regolatore, con
+  un piccolo transistor PNP, tre diodi e tre resistenze.
+- Due resistenze da 1 MΩ e un condensatore da 100 nF per la misura della carica
+  sul GPIO 1.
 
-Con la batteria collegata al pin 3V3, quando si attacca anche la USB i due
-regolatori lavorano in parallelo: per programmare la scheda conviene spegnere
-l'interruttore della batteria.
+Il circuito, disegnato e spiegato pezzo per pezzo, è in
+[hardware/wiring.it.md](../hardware/wiring.it.md), con quello che succede
+quando è collegata anche la USB. È progettato e ancora da costruire.
 
 ## Rifare le prove
 

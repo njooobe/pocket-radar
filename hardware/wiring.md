@@ -9,6 +9,27 @@ the back.
 The numbers are the ESP32-S3's GPIOs. All of them can be changed without
 touching the code: `idf.py menuconfig` → *Pocket Radar: board*.
 
+## The whole circuit
+
+![The ESP32-S3 board with the display, the backlight transistor, the card reader, the keys and the amplifier](img/board.svg)
+
+Everything that is wired to the board; the sections below go through it one
+part at a time. The coloured wire is 3V3. The card reader is drawn as the
+microSD adapter described under [SD card](#sd-card): the slot on the display
+takes the same four signals. The five wires on the right go on in the drawing
+under [Power](#power-battery-charger-and-switch).
+
+![The board's two rows of pins, seen from above with the antenna at the top, and what goes on each](img/pins.svg)
+
+The board from above, antenna up: filled squares are the pins in use, dashed
+ones are the amplifier's. The order is that of Espressif's ESP32-S3-DevKitC-1,
+which this board follows; the names printed beside the pins are what counts.
+Do not use GPIOs 35–37 (they belong to the PSRAM), 19–20 (USB), 0, 3, 45 and
+46 (boot).
+
+The pictures are drawn by `tools/dev/schematic.py`: the circuit is changed
+there, and both languages follow.
+
 ## Display
 
 | Display pin | ESP32-S3 | Notes |
@@ -101,7 +122,10 @@ resistors are the internal ones: nothing else is needed.
 | ● middle | GPIO 5 |
 | ▶ right | GPIO 6 |
 
-The middle key also wakes the device when it is switched off.
+The middle key also wakes the device when it is switched off. With the
+battery's switch (under [Power](#power-battery-charger-and-switch)) the same
+key switches the power on: one of its legs then goes to the point called K
+instead of GPIO 5, which reads it through a diode.
 
 To check the wires: `tools/dev/radarctl.py buttons 20` gives the state of
 each line and counts the contacts it sees while you press. The left key used
@@ -131,6 +155,28 @@ is and where the map in use comes from. If it says `none (… FF …)` nobody ta
 on the SD_MISO wire: check the four wires. `01` means the card is there and
 answered.
 
+### A microSD adapter in place of the slot
+
+The slot adds about 3 mm behind the display. For a thin case it can be
+unsoldered, and the adapter sold with a microSD card becomes the card reader:
+six thin wires soldered to its gold contacts and to the same GPIOs, with
+nothing to change in the firmware.
+
+| Adapter contact | ESP32-S3 |
+|---|---|
+| 1 (CS) | GPIO 14 |
+| 2 (MOSI) | GPIO 11 |
+| 3 (GND; 6 is ground too) | GND |
+| 4 (VDD) | 3V3 |
+| 5 (SCK) | GPIO 12 |
+| 7 (MISO) | GPIO 13 |
+
+Contact 9 is the one next to the cut corner, set back from the others; 1 to 8
+follow it (the last picture under
+[Power](#power-battery-charger-and-switch) shows them). Tin the wires and
+touch each contact only briefly: the plastic around it softens. Planned for
+the case, not tried yet.
+
 ## Speaker (optional)
 
 The ESP32-S3 has no analog audio output: it needs a small **I2S digital**
@@ -155,17 +201,130 @@ and when an aircraft declares an emergency (codes 7500, 7600, 7700). The volume
 is set from the menu (*Sound*) and from the app; to try it:
 `tools/dev/radarctl.py sound`.
 
-## Battery
+## Power: battery, charger and switch
 
-| Function | ESP32-S3 | Notes |
-|---|---|---|
-| Battery measurement | GPIO 1 | a divider of two equal resistors (e.g. 100 kΩ + 100 kΩ) between the battery's positive and GND, the middle point to GPIO 1; turned on in menuconfig |
-
-Which battery, how long it lasts and how to wire it:
+**Designed, not built yet.** This circuit comes from the parts' datasheets and
+has not been soldered or tried on the device it was drawn for: its parts are on
+their way. The firmware's side of it is also missing (see the end of the
+section). Which battery, and how long it lasts:
 [docs/power.md](../docs/power.md).
 
-Do not use GPIOs 35–37 (they belong to the PSRAM), 19–20 (USB), 0, 3, 45 and
-46 (boot).
+![Power: battery, charger, the switch on the middle key, the 3.3 V regulator and the battery reading](img/power.svg)
+
+A lithium cell with its protection goes to a TP4056 charger. The charger's
+`OUT+` carries the battery's voltage (3.0 to 4.2 V, red in the drawing) and its
+`OUT−` is the ground of everything. An AP2112K-3.3 regulator makes the 3.3 V
+for the board's 3V3 pin, from which the display, its light, the card and the
+amplifier are fed as before. There is no slide switch: the ● key switches the
+regulator on through a transistor, and the firmware keeps it on.
+
+The battery's voltage goes to three places only: Q1's emitter, R4 and the
+regulator's VIN. It must never reach the 3V3 pin, a GPIO or the amplifier.
+
+### How it switches on and off
+
+1. **Off.** R1 keeps Q1 closed and R3 keeps EN at 0 V: the regulator is off.
+   What still draws from the battery is R4 and R5 (2 µA) and the charger
+   module itself.
+2. **● pressed.** The point K goes to GND, Q1 opens and EN rises to the
+   battery's voltage: the regulator starts, and with it the ESP32.
+3. **Staying on.** The firmware puts GPIO 2 high, and through D3 that holds EN
+   up when the key is let go.
+4. **● held for three seconds.** The firmware lets GPIO 2 go; when the key is
+   released EN falls and the power is cut.
+
+D2 lets GPIO 5 read the same key without the battery's voltage reaching the
+pin. D1 keeps the board's 3.3 V out of Q1 when there is no battery.
+
+### The parts
+
+| Part | Value | Between |
+|---|---|---|
+| Q1 | BC327, or any small PNP | emitter on the battery's voltage, collector on EN, base on R1 and R2 |
+| R1 | 100 kΩ | Q1's emitter and base |
+| R2 | 100 kΩ | Q1's base and D1 |
+| R3 | 100 kΩ | EN and GND |
+| D1 | 1N4148 | R2 and K, band towards K |
+| D2 | 1N4148 | GPIO 5 and K, band towards K |
+| D3 | 1N4148 | GPIO 2 and EN, band towards EN |
+| R4, R5 | 1 MΩ each | the battery's voltage, GPIO 1, GND |
+| C1 | 100 nF | GPIO 1 and GND |
+| C2 | 1 µF or more | the regulator's VIN and GND |
+| C3 | 1 µF | the regulator's VOUT and GND |
+
+The diodes are small signal ones: a Schottky diode in D2's place lets through,
+backwards, enough current to switch Q1 on by itself. R4 and R5 are large
+because they stay on the battery with the device off: 2 µA. R1 goes straight
+across Q1's two legs, as the 10 kΩ does on the backlight's transistor.
+
+![Which leg is which: the two transistors, the diodes, the regulator chip, an electrolytic capacitor and the card adapter](img/legs.svg)
+
+### The charger
+
+A TP4056 module **with protection** has six pads: the battery on `B+` and
+`B−`, the rest of the circuit on `OUT+` and `OUT−`. The kind without
+protection has no `OUT` pads: it is not the one for this circuit.
+
+- **Charging current.** These modules usually come set for 1 A, with a
+  resistor marked 122 (1.2 kΩ) beside the chip. The current is about 1200
+  divided by the resistor in kΩ: 2.4 kΩ in its place gives about 500 mA, which
+  suits a cell of 1000 to 1200 mAh and keeps the module cool inside a case.
+- **First connection.** With the battery just soldered `OUT+` may read 0 V:
+  plugging the charger into USB once wakes the protection.
+- **Battery wires.** Cut and strip them one at a time, and check with a
+  multimeter which is the positive before soldering.
+
+### The regulator
+
+From the AP2112's datasheet: it starts with EN above 1.5 V and stops below
+0.4 V, takes up to 6 V in, gives 600 mA, and is stable with 1 µF capacitors,
+ceramic, tantalum or electrolytic (with an electrolytic, the stripe goes to
+GND). C2 and C3 sit within a centimetre of the chip.
+
+The chip is a SOT25, 3 mm long with legs 0.95 mm apart: it goes on a SOT-23
+adapter board, or upside down with a thin wire on each leg and a drop of glue
+over them. Turned over, VIN and VOUT are still at the same end, one facing the
+other, and GND is still the middle leg of the three.
+
+Another regulator will do if it has low dropout, gives at least 600 mA and has
+an enable pin that is not tied to its input. The common AMS1117 will not: it
+needs 4.4 V in and has no enable pin.
+
+### Checks before the board is connected
+
+Three AA cells stand in for the battery and the charger.
+
+1. **The regulator alone.** The cells on VIN and GND, EN joined to VIN: VOUT
+   reads 3.3 V. EN on GND: 0 V.
+2. **The switch alone.** The cells on Q1's emitter and GND: EN reads 0 V. With
+   K touched to GND it reads the cells' voltage; with the wire for GPIO 2
+   touched to the cells' positive, about 0.6 V less.
+3. **Together.** VOUT reads 3.3 V only while K touches GND.
+4. **The battery reading.** The wire for GPIO 1 reads about half the cells'
+   voltage, a little less because the multimeter loads it.
+5. **The ● key.** With the board on USB and the key moved to K,
+   `tools/dev/radarctl.py buttons 20` counts every press.
+6. **Last**, VOUT to the board's 3V3 pin, after it has read 3.3 V.
+
+### With USB plugged in as well
+
+The board's own regulator feeds the same 3V3 from USB. Switched off, the
+AP2112 connects its output to ground through 60 Ω (it is in its datasheet):
+with the board running from USB and the AP2112 off, about 55 mA go to waste
+there and the chip warms up. So the firmware is to keep EN high whenever it
+runs, on USB too; the two regulators then feed 3V3 side by side, and the one
+set a little higher does the work.
+
+### Still to write in the firmware
+
+- GPIO 2 put high as early as possible, and kept high through restarts and
+  while the device rests.
+- The battery reading: *ADC input of the battery* set to 1 in menuconfig, with
+  the ratio left at 200 (two equal resistors). Until then `status` says the
+  battery is not measured.
+
+Until the first is done, on the battery the device stays on only while ● is
+held.
 
 ## First power-on
 

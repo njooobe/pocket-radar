@@ -247,7 +247,8 @@ ol.steps b{font-weight:600}
             <tr><td>Keys ◀ ● ▶</td><td class="mono">15 · 5 · 6</td><td>each to GND, no resistors</td></tr>
             <tr><td>SD card</td><td class="mono">13 · 14</td><td>MISO and CS; clock and data shared with the display (12 and 11)</td></tr>
             <tr><td>Speaker</td><td class="mono">16 · 17 · 18 · 21</td><td>BCLK, LRC, DIN and the amplifier's shutdown</td></tr>
-            <tr><td>Battery</td><td class="mono">1</td><td>reads the voltage, with two 100 kΩ resistors</td></tr>
+            <tr><td>Battery</td><td class="mono">1</td><td>reads the voltage, with two 1 MΩ resistors</td></tr>
+            <tr><td>Power</td><td class="mono">2</td><td>keeps the regulator on after the ● key has started it (designed, still to build)</td></tr>
           </tbody>
         </table>
       </div>
@@ -328,7 +329,7 @@ ol.steps b{font-weight:600}
 <section>
   <h2>Next steps</h2>
   <ol class="steps">
-    <li><b>Buy battery, charger and regulator</b><span>A 2000 mAh 103450 LiPo, a TP4056 USB-C with protection, a 600 mA low-dropout 3.3 V regulator, a switch.</span></li>
+    <li><b>Buy battery, charger and regulator</b><span>A 2000 mAh 103450 LiPo, a TP4056 USB-C with protection, a 600 mA low-dropout 3.3 V regulator with an enable pin, which the ● key switches.</span></li>
     <li><b>Measure the real current</b><span>With a USB meter or a multimeter, to replace the estimates.</span></li>
     <li><b>Try the new app on the phone</b><span>The SD card, sound and battery sections, in English and in Italian: putting the map back on a freshly formatted card, installing a firmware, the <em>Connect now</em> button.</span></li>
     <li><b>Speaker</b><span>A MAX98357A and a 4–8 Ω speaker on GPIOs 16, 17, 18 and 21; then <code>radarctl.py sound</code>.</span></li>

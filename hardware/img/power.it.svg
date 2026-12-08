@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1190 480" width="1190" height="480" role="img" aria-label="Alimentazione: batteria, caricatore, l&#x27;interruttore sul tasto centrale, il regolatore a 3,3 V e la misura della batteria">
+<title>Alimentazione: batteria, caricatore, l&#x27;interruttore sul tasto centrale, il regolatore a 3,3 V e la misura della batteria</title>
+<style>.w{stroke:#17211e;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}.bar{stroke-width:2.4}.vb{stroke:#b23a1c}.v3{stroke:#0a6c7c}.blk{fill:#f1f4f0;stroke:#17211e;stroke-width:1.6}.opt{stroke-dasharray:6 4}.arr{fill:#17211e;stroke:none}.dot{fill:#17211e}.dot.vb{fill:#b23a1c}.dot.v3{fill:#0a6c7c}.pin{fill:none;stroke:#17211e;stroke-width:1.4}.pin.on{fill:#17211e}.pin.maybe{stroke-dasharray:3 2}text{fill:#17211e;font:400 12.5px Helvetica,Arial,sans-serif}.t-b{font-weight:700}.t-m{fill:#5a6763}.t-mono{font:400 11.5px Menlo,Consolas,"DejaVu Sans Mono",monospace}.t-vb{fill:#b23a1c}.t-v3{fill:#0a6c7c}</style>
+<rect width="1190" height="480" fill="#fbfcfa"/>
+<rect class="blk" x="30" y="180" width="100" height="160" rx="3"/>
+<text class="t-b" x="42" y="204" text-anchor="start">Batteria</text>
+<text class="t-m" x="42" y="250" text-anchor="start">LiPo 3,7 V</text>
+<text class="t-m" x="42" y="265" text-anchor="start">con protezione</text>
+<text class="t-b" x="122" y="224" text-anchor="end">+</text>
+<text class="t-b" x="122" y="304" text-anchor="end">−</text>
+<line class="w vb" x1="130" y1="220" x2="190" y2="220"/>
+<line class="w " x1="130" y1="300" x2="190" y2="300"/>
+<rect class="blk" x="190" y="180" width="120" height="160" rx="3"/>
+<rect class="w" x="230" y="167" width="40" height="13"/>
+<text class="t-m" x="250" y="156" text-anchor="middle">USB-C: ricarica</text>
+<text class="t-b" x="250" y="250" text-anchor="middle">Caricatore</text>
+<text class="t-m" x="250" y="265" text-anchor="middle">TP4056</text>
+<text class="t-m" x="250" y="330" text-anchor="middle">R prog 2.4 kΩ</text>
+<text class="t-mono" x="198" y="224" text-anchor="start">B+</text>
+<text class="t-mono" x="198" y="304" text-anchor="start">B−</text>
+<text class="t-mono" x="302" y="224" text-anchor="end">OUT+</text>
+<text class="t-mono" x="302" y="304" text-anchor="end">OUT−</text>
+<polyline class="w vb" points="310,220 350,220 350,80 930,80"/>
+<polyline class="w " points="310,300 350,300 350,330"/>
+<line class="w " x1="350" y1="330" x2="350" y2="338"/>
+<line class="w " x1="339" y1="338" x2="361" y2="338"/>
+<line class="w " x1="343" y1="343" x2="357" y2="343"/>
+<line class="w " x1="347" y1="348" x2="353" y2="348"/>
+<text class="t-b t-vb" x="560" y="68" text-anchor="middle">tensione della batteria, da 3,0 a 4,2 V</text>
+<circle class="dot vb" cx="450" cy="80" r="3.2"/>
+<line class="w vb" x1="450" y1="80" x2="450" y2="135.0"/>
+<line class="w " x1="450" y1="175.0" x2="450" y2="230"/>
+<rect class="w" x="444" y="135.0" width="12" height="40"/>
+<circle class="dot " cx="450" cy="230" r="3.2"/>
+<line class="w " x1="450" y1="230" x2="450" y2="280.0"/>
+<line class="w " x1="450" y1="320.0" x2="450" y2="370"/>
+<rect class="w" x="444" y="280.0" width="12" height="40"/>
+<line class="w " x1="450" y1="370" x2="450" y2="378"/>
+<line class="w " x1="439" y1="378" x2="461" y2="378"/>
+<line class="w " x1="443" y1="383" x2="457" y2="383"/>
+<line class="w " x1="447" y1="388" x2="453" y2="388"/>
+<text class="t-b" x="436" y="150" text-anchor="end">R4</text>
+<text class="t-m" x="436" y="164" text-anchor="end">1 MΩ</text>
+<text class="t-b" x="436" y="295" text-anchor="end">R5</text>
+<text class="t-m" x="436" y="309" text-anchor="end">1 MΩ</text>
+<line class="w " x1="450" y1="230" x2="570" y2="230"/>
+<circle class="dot " cx="520" cy="230" r="3.2"/>
+<line class="w " x1="520" y1="230" x2="520" y2="296.0"/>
+<line class="w " x1="520" y1="304.0" x2="520" y2="370"/>
+<line class="w bar" x1="509" y1="296.0" x2="531" y2="296.0"/>
+<line class="w bar" x1="509" y1="304.0" x2="531" y2="304.0"/>
+<line class="w " x1="520" y1="370" x2="520" y2="378"/>
+<line class="w " x1="509" y1="378" x2="531" y2="378"/>
+<line class="w " x1="513" y1="383" x2="527" y2="383"/>
+<line class="w " x1="517" y1="388" x2="523" y2="388"/>
+<text class="t-b" x="538" y="298" text-anchor="start">C1</text>
+<text class="t-m" x="538" y="312" text-anchor="start">100 nF</text>
+<polygon class="w " points="570,225 578,230 570,235"/>
+<text class="t-b" x="584" y="234" text-anchor="start">GPIO 1</text>
+<circle class="dot vb" cx="690" cy="80" r="3.2"/>
+<line class="w vb" x1="690" y1="80" x2="690" y2="120.0"/>
+<line class="w " x1="690" y1="160.0" x2="690" y2="200"/>
+<rect class="w" x="684" y="120.0" width="12" height="40"/>
+<circle class="dot " cx="690" cy="200" r="3.2"/>
+<text class="t-b" x="676" y="136" text-anchor="end">R1</text>
+<text class="t-m" x="676" y="150" text-anchor="end">100 kΩ</text>
+<line class="w " x1="690" y1="200" x2="740" y2="200"/>
+<circle class="w" cx="749" cy="200" r="27"/>
+<line class="w bar" x1="740" y1="185" x2="740" y2="215"/>
+<line class="w " x1="740" y1="193" x2="764" y2="178"/>
+<line class="w " x1="740" y1="207" x2="764" y2="222"/>
+<polygon class="arr" points="746.0,189.2 752.1,180.1 756.9,187.8"/>
+<line class="w vb" x1="764" y1="178" x2="764" y2="80"/>
+<circle class="dot vb" cx="764" cy="80" r="3.2"/>
+<line class="w " x1="764" y1="222" x2="764" y2="300"/>
+<circle class="dot " cx="764" cy="300" r="3.2"/>
+<text class="t-b" x="790" y="196" text-anchor="start">Q1</text>
+<text class="t-m" x="790" y="210" text-anchor="start">BC327</text>
+<text class="t-m" x="772" y="160" text-anchor="start">E</text>
+<text class="t-m" x="716" y="192" text-anchor="middle">B</text>
+<text class="t-m" x="772" y="250" text-anchor="start">C</text>
+<line class="w " x1="690" y1="200" x2="690" y2="225.0"/>
+<line class="w " x1="690" y1="265.0" x2="690" y2="290"/>
+<rect class="w" x="684" y="225.0" width="12" height="40"/>
+<text class="t-b" x="676" y="240" text-anchor="end">R2</text>
+<text class="t-m" x="676" y="254" text-anchor="end">100 kΩ</text>
+<line class="w " x1="690" y1="290" x2="690" y2="312.0"/>
+<line class="w " x1="690" y1="328.0" x2="690" y2="350"/>
+<polygon class="w" points="682,312.0 698,312.0 690,328.0"/>
+<line class="w bar" x1="681" y1="328.0" x2="699" y2="328.0"/>
+<text class="t-b" x="676" y="316" text-anchor="end">D1</text>
+<circle class="dot " cx="690" cy="350" r="3.2"/>
+<text class="t-b" x="700" y="344" text-anchor="start">K</text>
+<line class="w " x1="608" y1="350" x2="620" y2="350"/>
+<line class="w " x1="620" y1="350" x2="647.0" y2="350"/>
+<line class="w " x1="663.0" y1="350" x2="690" y2="350"/>
+<polygon class="w" points="647.0,342 647.0,358 663.0,350"/>
+<line class="w bar" x1="663.0" y1="341" x2="663.0" y2="359"/>
+<text class="t-b" x="655" y="334" text-anchor="middle">D2</text>
+<polygon class="w " points="608,345 600,350 608,355"/>
+<text class="t-b" x="594" y="354" text-anchor="end">GPIO 5</text>
+<line class="w " x1="690" y1="350" x2="690" y2="384.0"/>
+<line class="w " x1="690" y1="406.0" x2="690" y2="440"/>
+<circle class="w" cx="690" cy="384.0" r="2.6"/><circle class="w" cx="690" cy="406.0" r="2.6"/>
+<line class="w bar" x1="698" y1="381.0" x2="698" y2="409.0"/>
+<line class="w " x1="698" y1="395.0" x2="706" y2="395.0"/>
+<line class="w " x1="690" y1="440" x2="690" y2="448"/>
+<line class="w " x1="679" y1="448" x2="701" y2="448"/>
+<line class="w " x1="683" y1="453" x2="697" y2="453"/>
+<line class="w " x1="687" y1="458" x2="693" y2="458"/>
+<text class="t-b" x="676" y="400" text-anchor="end">tasto ●</text>
+<line class="w " x1="764" y1="300" x2="764" y2="340.0"/>
+<line class="w " x1="764" y1="380.0" x2="764" y2="420"/>
+<rect class="w" x="758" y="340.0" width="12" height="40"/>
+<line class="w " x1="764" y1="420" x2="764" y2="428"/>
+<line class="w " x1="753" y1="428" x2="775" y2="428"/>
+<line class="w " x1="757" y1="433" x2="771" y2="433"/>
+<line class="w " x1="761" y1="438" x2="767" y2="438"/>
+<text class="t-b" x="778" y="356" text-anchor="start">R3</text>
+<text class="t-m" x="778" y="370" text-anchor="start">100 kΩ</text>
+<polyline class="w " points="764,300 900,300 900,200 930,200"/>
+<circle class="dot " cx="870" cy="300" r="3.2"/>
+<text class="t-b" x="818" y="292" text-anchor="middle">EN</text>
+<line class="w " x1="870" y1="300" x2="870" y2="328.0"/>
+<line class="w " x1="870" y1="344.0" x2="870" y2="372"/>
+<polygon class="w" points="862,344.0 878,344.0 870,328.0"/>
+<line class="w bar" x1="861" y1="328.0" x2="879" y2="328.0"/>
+<text class="t-b" x="886" y="336" text-anchor="start">D3</text>
+<polygon class="w " points="865,372 870,380 875,372"/>
+<text class="t-b" x="870" y="395" text-anchor="middle">GPIO 2</text>
+<rect class="blk" x="930" y="50" width="110" height="180" rx="3"/>
+<text class="t-b" x="985" y="128" text-anchor="middle">Regolatore</text>
+<text class="t-m" x="985" y="143" text-anchor="middle">AP2112K-3.3</text>
+<text class="t-mono" x="938" y="84" text-anchor="start">VIN</text>
+<text class="t-mono" x="938" y="204" text-anchor="start">EN</text>
+<text class="t-mono" x="1032" y="84" text-anchor="end">VOUT</text>
+<text class="t-mono" x="985" y="222" text-anchor="middle">GND</text>
+<line class="w " x1="985" y1="230" x2="985" y2="250"/>
+<line class="w " x1="985" y1="250" x2="985" y2="258"/>
+<line class="w " x1="974" y1="258" x2="996" y2="258"/>
+<line class="w " x1="978" y1="263" x2="992" y2="263"/>
+<line class="w " x1="982" y1="268" x2="988" y2="268"/>
+<circle class="dot vb" cx="870" cy="80" r="3.2"/>
+<line class="w vb" x1="870" y1="80" x2="870" y2="111.0"/>
+<line class="w " x1="870" y1="119.0" x2="870" y2="150"/>
+<line class="w bar" x1="859" y1="111.0" x2="881" y2="111.0"/>
+<line class="w bar" x1="859" y1="119.0" x2="881" y2="119.0"/>
+<text class="t-b" x="850" y="108.0" text-anchor="middle">+</text>
+<line class="w " x1="870" y1="150" x2="870" y2="158"/>
+<line class="w " x1="859" y1="158" x2="881" y2="158"/>
+<line class="w " x1="863" y1="163" x2="877" y2="163"/>
+<line class="w " x1="867" y1="168" x2="873" y2="168"/>
+<text class="t-b" x="852" y="132" text-anchor="end">C2</text>
+<text class="t-m" x="852" y="146" text-anchor="end">1 µF</text>
+<line class="w v3" x1="1040" y1="80" x2="1130" y2="80"/>
+<circle class="dot v3" cx="1080" cy="80" r="3.2"/>
+<line class="w v3" x1="1080" y1="80" x2="1080" y2="111.0"/>
+<line class="w " x1="1080" y1="119.0" x2="1080" y2="150"/>
+<line class="w bar" x1="1069" y1="111.0" x2="1091" y2="111.0"/>
+<line class="w bar" x1="1069" y1="119.0" x2="1091" y2="119.0"/>
+<text class="t-b" x="1060" y="108.0" text-anchor="middle">+</text>
+<line class="w " x1="1080" y1="150" x2="1080" y2="158"/>
+<line class="w " x1="1069" y1="158" x2="1091" y2="158"/>
+<line class="w " x1="1073" y1="163" x2="1087" y2="163"/>
+<line class="w " x1="1077" y1="168" x2="1083" y2="168"/>
+<text class="t-b" x="1098" y="122" text-anchor="start">C3</text>
+<text class="t-m" x="1098" y="136" text-anchor="start">1 µF</text>
+<polygon class="w v3" points="1130,75 1138,80 1130,85"/>
+<text class="t-b t-v3" x="1144" y="84" text-anchor="start">3V3</text>
+</svg>

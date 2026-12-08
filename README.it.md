@@ -80,7 +80,7 @@ codice del dispositivo.
 | Scheda SD dal telefono e dal menu | sul dispositivo provato con il «telefono finto»: formattata dal telefono e rimessa la mappa da 22 MB via Bluetooth (47 KB/s), pezzi persi e ripresa dopo un collegamento caduto, firmware mandato e installato; menu provato sul display, anche scaricando la mappa dettagliata via Wi-Fi (21 MB in 80 s) e togliendo il Wi-Fi a metà, che lascia la mappa che c'era. Con l'elenco dei file: il dispositivo l'ha letto, ha visto che la mappa mancava, l'ha scaricata (22 MB in 85 s) e l'ha detto al «finto telefono», anche quando a chiederla è stato quello; i nomi di aerei e compagnie sono arrivati allo stesso modo (proposti come 260 KB, scaricati in pochi secondi) e la pagina dell'aereo ha mostrato gli aerei in volo in quel momento. La sezione dell'app, e la mappa scaricata dal telefono, sono **da provare** su un telefono |
 | Inglese e italiano | dispositivo, app e nomi sulla mappa. Sulla scheda: il menu cambia lingua e la scelta resta dopo un riavvio; i nomi sulla mappa sono controllati nel simulatore e dai test. L'app in italiano è **da provare** sul telefono |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
-| Batteria, contenitore | da fare: [docs/power.it.md](docs/power.it.md) dice quale batteria e come collegarla |
+| Batteria, contenitore | da fare: [docs/power.it.md](docs/power.it.md) dice quale batteria, e [hardware/wiring.it.md](hardware/wiring.it.md) ha il suo circuito, progettato e ancora da costruire |
 
 ## Come si usa il dispositivo
 
@@ -181,7 +181,7 @@ tools/dev/radarctl.py wifi add "nome della rete" "password"
 | `android/` | App Android (Kotlin, Jetpack Compose): impostazioni e ponte dati via Bluetooth. |
 | `protocol/` | Il protocollo Bluetooth, unico per firmware e app, con i vettori di prova condivisi. |
 | `tools/` | `basemap` costruisce la mappa, `fontgen` il font, `sim` è il simulatore, `dev/radarctl.py` parla con la scheda via USB, `fakephone` fa la parte del telefono dal PC. |
-| `hardware/` | Collegamenti. |
+| `hardware/` | Collegamenti, con lo schema. |
 | `docs/` | [Architettura](docs/architecture.it.md), [scheda SD](docs/sd-card.it.md), [consumi e batteria](docs/power.it.md), la pagina di progetto (`docs/index.it.html`). |
 
 Ogni documento è in inglese, con accanto il gemello in italiano (`.it.md`).

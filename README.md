@@ -76,7 +76,7 @@ same code as the device.
 | SD card from the phone and the menu | tested on the device with the "fake phone": card formatted from the phone and the 22 MB map sent back over Bluetooth (47 KB/s), lost pieces and resuming after a dropped link, firmware sent and installed; menu tested on the display, also downloading the detailed map over Wi-Fi (21 MB in 80 s) and cutting Wi-Fi halfway, which leaves the map that was there. With the list of files: the device read it, found the map missing, downloaded it (22 MB in 85 s) and said so to the fake phone, also when the fake phone asked for it; the names of aircraft and airlines came the same way (offered as 260 KB, downloaded in a few seconds) and the aircraft's page showed the aircraft flying at that moment. The app's section, and the map downloaded by the phone, are **still to try** on a phone |
 | English and Italian | device, app and map names. On the board: the menu switches language and the choice survives a restart; the map names are checked in the simulator and by the tests. The Italian app is **still to try** on the phone |
 | Speaker | firmware ready, **still to try** when the amplifier arrives |
-| Battery, case | to do: [docs/power.md](docs/power.md) says which battery and how to wire it |
+| Battery, case | to do: [docs/power.md](docs/power.md) says which battery, and [hardware/wiring.md](hardware/wiring.md) has its circuit, designed and still to build |
 
 ## Using the device
 
@@ -176,7 +176,7 @@ tools/dev/radarctl.py wifi add "network name" "password"
 | `android/` | Android app (Kotlin, Jetpack Compose): settings, and a data bridge over Bluetooth. |
 | `protocol/` | The Bluetooth protocol, one for firmware and app, with shared test vectors. |
 | `tools/` | `basemap` builds the map, `fontgen` the font, `sim` is the simulator, `dev/radarctl.py` talks to the board over USB, `fakephone` plays the phone from the computer. |
-| `hardware/` | Wiring. |
+| `hardware/` | Wiring, with the schematic. |
 | `docs/` | [Architecture](docs/architecture.md), [SD card](docs/sd-card.md), [power and battery](docs/power.md), the project page (`docs/index.html`). |
 
 Every document is in English, with its Italian twin next to it (`.it.md`).

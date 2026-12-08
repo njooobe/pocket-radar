@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 730" width="1010" height="730" role="img" aria-label="The ESP32-S3 board with the display, the backlight transistor, the card reader, the keys and the amplifier">
+<title>The ESP32-S3 board with the display, the backlight transistor, the card reader, the keys and the amplifier</title>
+<style>.w{stroke:#17211e;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}.bar{stroke-width:2.4}.vb{stroke:#b23a1c}.v3{stroke:#0a6c7c}.blk{fill:#f1f4f0;stroke:#17211e;stroke-width:1.6}.opt{stroke-dasharray:6 4}.arr{fill:#17211e;stroke:none}.dot{fill:#17211e}.dot.vb{fill:#b23a1c}.dot.v3{fill:#0a6c7c}.pin{fill:none;stroke:#17211e;stroke-width:1.4}.pin.on{fill:#17211e}.pin.maybe{stroke-dasharray:3 2}text{fill:#17211e;font:400 12.5px Helvetica,Arial,sans-serif}.t-b{font-weight:700}.t-m{fill:#5a6763}.t-mono{font:400 11.5px Menlo,Consolas,"DejaVu Sans Mono",monospace}.t-vb{fill:#b23a1c}.t-v3{fill:#0a6c7c}</style>
+<rect width="1010" height="730" fill="#fbfcfa"/>
+<rect class="blk" x="430" y="40" width="160" height="660" rx="3"/>
+<rect class="w" x="490" y="27" width="40" height="13"/>
+<text class="t-m" x="510" y="17" text-anchor="middle">USB-C ×2: computer</text>
+<text class="t-b" x="510" y="298" text-anchor="middle">ESP32-S3 board</text>
+<text class="t-m" x="510" y="314" text-anchor="middle">YD-ESP32-S3</text>
+<rect class="blk" x="40" y="50" width="160" height="410" rx="3"/>
+<text class="t-b" x="52" y="200" text-anchor="start">Display</text>
+<text class="t-m" x="52" y="215" text-anchor="start">MSP1803</text>
+<text class="t-m" x="52" y="230" text-anchor="start">1.8 in, 128×160</text>
+<text class="t-mono" x="192" y="74" text-anchor="end">VCC</text>
+<text class="t-mono" x="438" y="74" text-anchor="start">3V3</text>
+<line class="w v3" x1="200" y1="70" x2="430" y2="70"/>
+<text class="t-mono" x="192" y="104" text-anchor="end">GND</text>
+<text class="t-mono" x="438" y="104" text-anchor="start">GND</text>
+<line class="w " x1="200" y1="100" x2="430" y2="100"/>
+<text class="t-mono" x="192" y="134" text-anchor="end">CS</text>
+<text class="t-mono" x="438" y="134" text-anchor="start">GPIO 10</text>
+<line class="w " x1="200" y1="130" x2="430" y2="130"/>
+<text class="t-mono" x="192" y="164" text-anchor="end">RESET</text>
+<text class="t-mono" x="438" y="164" text-anchor="start">GPIO 8</text>
+<line class="w " x1="200" y1="160" x2="430" y2="160"/>
+<text class="t-mono" x="192" y="194" text-anchor="end">A0</text>
+<text class="t-mono" x="438" y="194" text-anchor="start">GPIO 9</text>
+<line class="w " x1="200" y1="190" x2="430" y2="190"/>
+<text class="t-mono" x="192" y="224" text-anchor="end">SDA</text>
+<text class="t-mono" x="438" y="224" text-anchor="start">GPIO 11</text>
+<line class="w " x1="200" y1="220" x2="430" y2="220"/>
+<text class="t-mono" x="192" y="254" text-anchor="end">SCK</text>
+<text class="t-mono" x="438" y="254" text-anchor="start">GPIO 12</text>
+<line class="w " x1="200" y1="250" x2="430" y2="250"/>
+<text class="t-mono" x="192" y="434" text-anchor="end">LED</text>
+<circle class="w" cx="291" cy="370" r="27"/>
+<line class="w bar" x1="300" y1="355" x2="300" y2="385"/>
+<line class="w " x1="300" y1="363" x2="276" y2="348"/>
+<line class="w " x1="300" y1="377" x2="276" y2="392"/>
+<polygon class="arr" points="294.0,359.2 283.1,357.8 287.9,350.1"/>
+<line class="w v3" x1="276" y1="348" x2="276" y2="300"/>
+<line class="w v3" x1="276" y1="300" x2="276" y2="286"/>
+<line class="w v3 bar" x1="267" y1="286" x2="285" y2="286"/>
+<text class="t-b t-v3" x="276" y="280" text-anchor="middle">3V3</text>
+<circle class="dot v3" cx="276" cy="300" r="3.2"/>
+<polyline class="w " points="276,392 276,430 200,430"/>
+<line class="w " x1="300" y1="370" x2="345" y2="370"/>
+<circle class="dot " cx="345" cy="370" r="3.2"/>
+<polyline class="w v3" points="276,300 345,300"/>
+<line class="w " x1="345" y1="300" x2="345" y2="315.0"/>
+<line class="w " x1="345" y1="355.0" x2="345" y2="370"/>
+<rect class="w" x="339" y="315.0" width="12" height="40"/>
+<line class="w " x1="345" y1="370" x2="367.5" y2="370"/>
+<line class="w " x1="407.5" y1="370" x2="430" y2="370"/>
+<rect class="w" x="367.5" y="364" width="40" height="12"/>
+<text class="t-mono" x="438" y="374" text-anchor="start">GPIO 7</text>
+<text class="t-b" x="359" y="331" text-anchor="start">10 kΩ</text>
+<text class="t-b" x="387" y="393" text-anchor="middle">1 kΩ</text>
+<text class="t-b" x="292" y="420" text-anchor="start">Q2</text>
+<text class="t-m" x="292" y="434" text-anchor="start">BC557</text>
+<text class="t-m" x="268" y="336" text-anchor="end">E</text>
+<text class="t-m" x="268" y="416" text-anchor="end">C</text>
+<text class="t-m" x="322" y="363" text-anchor="middle">B</text>
+<rect class="blk" x="40" y="490" width="160" height="200" rx="3"/>
+<text class="t-b" x="52" y="596" text-anchor="start">microSD</text>
+<text class="t-b" x="52" y="611" text-anchor="start">adapter</text>
+<text class="t-m" x="52" y="626" text-anchor="start">(card reader)</text>
+<text class="t-mono" x="192" y="524" text-anchor="end">1 CS</text>
+<line class="w " x1="200" y1="520" x2="430" y2="520"/>
+<text class="t-mono" x="438" y="524" text-anchor="start">GPIO 14</text>
+<text class="t-mono" x="192" y="554" text-anchor="end">7 MISO</text>
+<line class="w " x1="200" y1="550" x2="430" y2="550"/>
+<text class="t-mono" x="438" y="554" text-anchor="start">GPIO 13</text>
+<text class="t-mono" x="192" y="584" text-anchor="end">2 MOSI</text>
+<line class="w " x1="200" y1="580" x2="250" y2="580"/>
+<polygon class="w " points="250,575 258,580 250,585"/>
+<text class="t-b" x="264" y="584" text-anchor="start">GPIO 11</text>
+<text class="t-mono" x="192" y="614" text-anchor="end">5 SCK</text>
+<line class="w " x1="200" y1="610" x2="250" y2="610"/>
+<polygon class="w " points="250,605 258,610 250,615"/>
+<text class="t-b" x="264" y="614" text-anchor="start">GPIO 12</text>
+<text class="t-mono" x="192" y="644" text-anchor="end">4 VDD</text>
+<line class="w v3" x1="200" y1="640" x2="250" y2="640"/>
+<polygon class="w v3" points="250,635 258,640 250,645"/>
+<text class="t-b t-v3" x="264" y="644" text-anchor="start">3V3</text>
+<text class="t-mono" x="192" y="674" text-anchor="end">3 GND</text>
+<line class="w " x1="200" y1="670" x2="250" y2="670"/>
+<line class="w " x1="250" y1="670" x2="250" y2="678"/>
+<line class="w " x1="239" y1="678" x2="261" y2="678"/>
+<line class="w " x1="243" y1="683" x2="257" y2="683"/>
+<line class="w " x1="247" y1="688" x2="253" y2="688"/>
+<text class="t-mono" x="582" y="94" text-anchor="end">GPIO 15</text>
+<line class="w " x1="590" y1="90" x2="680" y2="90"/>
+<line class="w " x1="680" y1="90" x2="694.0" y2="90"/>
+<line class="w " x1="716.0" y1="90" x2="730" y2="90"/>
+<circle class="w" cx="694.0" cy="90" r="2.6"/><circle class="w" cx="716.0" cy="90" r="2.6"/>
+<line class="w bar" x1="691.0" y1="82" x2="719.0" y2="82"/>
+<line class="w " x1="705.0" y1="82" x2="705.0" y2="74"/>
+<line class="w " x1="730" y1="90" x2="770" y2="90"/>
+<text class="t-b" x="790" y="94" text-anchor="start">◀ key</text>
+<text class="t-mono" x="582" y="134" text-anchor="end">GPIO 6</text>
+<line class="w " x1="590" y1="130" x2="680" y2="130"/>
+<line class="w " x1="680" y1="130" x2="694.0" y2="130"/>
+<line class="w " x1="716.0" y1="130" x2="730" y2="130"/>
+<circle class="w" cx="694.0" cy="130" r="2.6"/><circle class="w" cx="716.0" cy="130" r="2.6"/>
+<line class="w bar" x1="691.0" y1="122" x2="719.0" y2="122"/>
+<line class="w " x1="705.0" y1="122" x2="705.0" y2="114"/>
+<line class="w " x1="730" y1="130" x2="770" y2="130"/>
+<text class="t-b" x="790" y="134" text-anchor="start">▶ key</text>
+<line class="w " x1="770" y1="90" x2="770" y2="160"/>
+<circle class="dot " cx="770" cy="130" r="3.2"/>
+<line class="w " x1="770" y1="160" x2="770" y2="168"/>
+<line class="w " x1="759" y1="168" x2="781" y2="168"/>
+<line class="w " x1="763" y1="173" x2="777" y2="173"/>
+<line class="w " x1="767" y1="178" x2="773" y2="178"/>
+<text class="t-mono" x="582" y="204" text-anchor="end">GPIO 5</text>
+<line class="w " x1="590" y1="200" x2="680" y2="200"/>
+<polygon class="w " points="680,195 688,200 680,205"/>
+<text class="t-b" x="694" y="204" text-anchor="start">D2, then the ● key</text>
+<text class="t-mono" x="582" y="239" text-anchor="end">GPIO 2</text>
+<line class="w " x1="590" y1="235" x2="680" y2="235"/>
+<polygon class="w " points="680,230 688,235 680,240"/>
+<text class="t-b" x="694" y="239" text-anchor="start">D3, keeps the power on</text>
+<text class="t-mono" x="582" y="274" text-anchor="end">GPIO 1</text>
+<line class="w " x1="590" y1="270" x2="680" y2="270"/>
+<polygon class="w " points="680,265 688,270 680,275"/>
+<text class="t-b" x="694" y="274" text-anchor="start">battery reading, between R4 and R5</text>
+<text class="t-mono" x="582" y="354" text-anchor="end">3V3</text>
+<line class="w v3" x1="590" y1="350" x2="680" y2="350"/>
+<polygon class="w v3" points="680,345 688,350 680,355"/>
+<text class="t-b t-v3" x="694" y="354" text-anchor="start">3V3 from the regulator</text>
+<text class="t-mono" x="582" y="389" text-anchor="end">GND</text>
+<line class="w " x1="590" y1="385" x2="680" y2="385"/>
+<polygon class="w " points="680,380 688,385 680,390"/>
+<text class="t-b" x="694" y="389" text-anchor="start">GND, the charger&#x27;s OUT−</text>
+<text class="t-m" x="694" y="420" text-anchor="start">these five go to the power drawing</text>
+<rect class="blk opt" x="760" y="440" width="130" height="240" rx="3"/>
+<text class="t-b" x="882" y="600" text-anchor="end">Amplifier</text>
+<text class="t-m" x="882" y="615" text-anchor="end">MAX98357A</text>
+<text class="t-m" x="882" y="630" text-anchor="end">optional</text>
+<text class="t-mono" x="582" y="474" text-anchor="end">GPIO 16</text>
+<line class="w " x1="590" y1="470" x2="760" y2="470"/>
+<text class="t-mono" x="768" y="474" text-anchor="start">BCLK</text>
+<text class="t-mono" x="582" y="504" text-anchor="end">GPIO 17</text>
+<line class="w " x1="590" y1="500" x2="760" y2="500"/>
+<text class="t-mono" x="768" y="504" text-anchor="start">LRC</text>
+<text class="t-mono" x="582" y="534" text-anchor="end">GPIO 18</text>
+<line class="w " x1="590" y1="530" x2="760" y2="530"/>
+<text class="t-mono" x="768" y="534" text-anchor="start">DIN</text>
+<text class="t-mono" x="582" y="564" text-anchor="end">GPIO 21</text>
+<line class="w " x1="590" y1="560" x2="760" y2="560"/>
+<text class="t-mono" x="768" y="564" text-anchor="start">SD</text>
+<text class="t-mono" x="768" y="614" text-anchor="start">VIN</text>
+<line class="w v3" x1="760" y1="610" x2="720" y2="610"/>
+<polygon class="w v3" points="720,605 712,610 720,615"/>
+<text class="t-b t-v3" x="706" y="614" text-anchor="end">3V3</text>
+<text class="t-mono" x="768" y="654" text-anchor="start">GND</text>
+<line class="w " x1="760" y1="650" x2="720" y2="650"/>
+<line class="w " x1="720" y1="650" x2="720" y2="658"/>
+<line class="w " x1="709" y1="658" x2="731" y2="658"/>
+<line class="w " x1="713" y1="663" x2="727" y2="663"/>
+<line class="w " x1="717" y1="668" x2="723" y2="668"/>
+<text class="t-mono" x="882" y="494" text-anchor="end">+</text>
+<text class="t-mono" x="882" y="524" text-anchor="end">−</text>
+<line class="w " x1="890" y1="490" x2="930" y2="490"/>
+<line class="w " x1="890" y1="520" x2="930" y2="520"/>
+<polygon class="w" points="930,484 942,484 942,526 930,526"/><polygon class="w" points="942,484 962,466 962,544 942,526"/>
+<text class="t-m" x="946" y="566" text-anchor="middle">speaker, 8 Ω</text>
+</svg>

@@ -247,7 +247,8 @@ ol.steps b{font-weight:600}
             <tr><td>Tasti ◀ ● ▶</td><td class="mono">15 · 5 · 6</td><td>ciascuno verso GND, senza resistenze</td></tr>
             <tr><td>Scheda SD</td><td class="mono">13 · 14</td><td>MISO e CS; clock e dati in comune con il display (12 e 11)</td></tr>
             <tr><td>Altoparlante</td><td class="mono">16 · 17 · 18 · 21</td><td>BCLK, LRC, DIN e spegnimento dell'amplificatore</td></tr>
-            <tr><td>Batteria</td><td class="mono">1</td><td>lettura della tensione, con due resistenze da 100 kΩ</td></tr>
+            <tr><td>Batteria</td><td class="mono">1</td><td>lettura della tensione, con due resistenze da 1 MΩ</td></tr>
+            <tr><td>Alimentazione</td><td class="mono">2</td><td>tiene acceso il regolatore dopo che il tasto ● lo ha avviato (progettato, da costruire)</td></tr>
           </tbody>
         </table>
       </div>
@@ -328,7 +329,7 @@ ol.steps b{font-weight:600}
 <section>
   <h2>Prossimi passi</h2>
   <ol class="steps">
-    <li><b>Comprare batteria, caricatore e regolatore</b><span>LiPo 103450 da 2000 mAh, TP4056 USB-C con protezione, regolatore a 3,3 V a bassa caduta da 600 mA, un interruttore.</span></li>
+    <li><b>Comprare batteria, caricatore e regolatore</b><span>LiPo 103450 da 2000 mAh, TP4056 USB-C con protezione, regolatore a 3,3 V a bassa caduta da 600 mA con un pin di abilitazione, comandato dal tasto ●.</span></li>
     <li><b>Misurare la corrente vera</b><span>Con un misuratore USB o un multimetro, per sostituire le stime.</span></li>
     <li><b>Provare l'app nuova sul telefono</b><span>Le sezioni Scheda SD, suono e batteria, in inglese e in italiano: rimettere la mappa su una scheda appena formattata, installare un firmware, il tasto <em>Collega adesso</em>.</span></li>
     <li><b>Altoparlante</b><span>MAX98357A e un altoparlante da 4–8 Ω sui GPIO 16, 17, 18 e 21; poi <code>radarctl.py sound</code>.</span></li>

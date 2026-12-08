@@ -184,15 +184,17 @@ board.
 - **A low-dropout 3.3 V regulator, at least 600 mA**: Wi-Fi has peaks of
   340 mA. A small board with an AP2112K-3.3, ME6211 or RT9080 is fine; an
   AMS1117 is not (it needs 4.4 V in). Its output goes to the 3V3 pin, which
-  works; this board's 5V pin is not reliable.
+  works; this board's 5V pin is not reliable. For the switch on the ● key it
+  needs an enable pin that is not tied to its input: the AP2112K has one.
 - No "power bank" boards (IP5306 and the like): below 50 mA they switch
   themselves off, and this device draws less.
-- A switch on the battery's positive wire, between the charger and the
-  regulator.
-- Two 100 kΩ resistors to measure the charge on GPIO 1.
+- No slide switch: the ● key switches the regulator on and off, with a small
+  PNP transistor, three diodes and three resistors.
+- Two 1 MΩ resistors and a 100 nF capacitor to measure the charge on GPIO 1.
 
-With the battery on the 3V3 pin, when USB is plugged in too the two regulators
-work in parallel: to program the board, switch the battery off first.
+The circuit, drawn and explained part by part, is in
+[hardware/wiring.md](../hardware/wiring.md), with what happens when USB is
+plugged in as well. It is designed and still to build.
 
 ## Running the tests again
 

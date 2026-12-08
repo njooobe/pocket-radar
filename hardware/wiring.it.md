@@ -8,6 +8,27 @@ Display: TFT SPI da 1,8" 128×160 «v1.1» (controller ST7735S), con lo slot SD 
 I numeri sono i GPIO dell'ESP32-S3. Si possono cambiare tutti senza toccare il
 codice: `idf.py menuconfig` → *Pocket Radar: board*.
 
+## Tutto il circuito
+
+![La scheda ESP32-S3 con il display, il transistor della retroilluminazione, il lettore della scheda, i tasti e l'amplificatore](img/board.it.svg)
+
+Tutto quello che è collegato alla scheda; le sezioni qui sotto lo percorrono un
+pezzo alla volta. Il filo colorato è il 3V3. Il lettore è disegnato come
+l'adattatore microSD descritto in [Scheda SD](#scheda-sd): lo slot sul display
+usa gli stessi quattro segnali. I cinque fili a destra proseguono nel disegno
+in [Alimentazione](#alimentazione-batteria-caricatore-e-interruttore).
+
+![Le due file di pin della scheda, viste da sopra con l'antenna in alto, e che cosa va su ciascuno](img/pins.it.svg)
+
+La scheda vista da sopra, antenna in alto: i quadrati pieni sono i pin usati,
+quelli tratteggiati sono dell'amplificatore. L'ordine è quello della
+ESP32-S3-DevKitC-1 di Espressif, che questa scheda segue; contano i nomi
+stampati accanto ai pin. Non usare i GPIO 35–37 (sono della PSRAM), 19–20
+(USB), 0, 3, 45 e 46 (avvio).
+
+I disegni li fa `tools/dev/schematic.py`: il circuito si cambia lì, e le due
+lingue lo seguono.
+
 ## Display
 
 | Pin del display | ESP32-S3 | Note |
@@ -101,7 +122,11 @@ pull-up sono quelle interne: non serve altro.
 | ● centrale | GPIO 5 |
 | ▶ destra | GPIO 6 |
 
-Il tasto centrale sveglia anche il dispositivo dallo spegnimento.
+Il tasto centrale sveglia anche il dispositivo dallo spegnimento. Con
+l'interruttore della batteria (in
+[Alimentazione](#alimentazione-batteria-caricatore-e-interruttore)) lo stesso
+tasto dà corrente: uno dei suoi piedini va allora al punto chiamato K invece
+che al GPIO 5, che lo legge attraverso un diodo.
 
 Per controllare i fili: `tools/dev/radarctl.py buttons 20` dice in che stato è
 ogni linea e conta i contatti che vede mentre premi. Il tasto sinistro stava
@@ -131,6 +156,28 @@ grande e da dove viene la mappa in uso. Se risponde `none (… FF …)` nessuno
 parla sul filo SD_MISO: controlla i quattro fili. `01` vuol dire che la scheda
 c'è e ha risposto.
 
+### Un adattatore microSD al posto dello slot
+
+Lo slot aggiunge circa 3 mm dietro il display. Per un contenitore sottile si
+può dissaldare, e l'adattatore venduto insieme alle microSD diventa il lettore:
+sei fili sottili saldati ai suoi contatti dorati e agli stessi GPIO, senza
+cambiare nulla nel firmware.
+
+| Contatto dell'adattatore | ESP32-S3 |
+|---|---|
+| 1 (CS) | GPIO 14 |
+| 2 (MOSI) | GPIO 11 |
+| 3 (GND; anche il 6 è massa) | GND |
+| 4 (VDD) | 3V3 |
+| 5 (SCK) | GPIO 12 |
+| 7 (MISO) | GPIO 13 |
+
+Il contatto 9 è quello accanto all'angolo tagliato, arretrato rispetto agli
+altri; seguono quelli da 1 a 8 (li mostra l'ultimo disegno in
+[Alimentazione](#alimentazione-batteria-caricatore-e-interruttore)). Stagna i
+fili e tocca ogni contatto solo un attimo: la plastica intorno si ammorbidisce.
+Previsto per il contenitore, non ancora provato.
+
 ## Altoparlante (facoltativo)
 
 L'ESP32-S3 non ha un'uscita audio analogica: serve un piccolo amplificatore
@@ -155,15 +202,136 @@ Il firmware è già pronto: suona all'accensione, quando un aereo passa entro
 volume si regola dal menu (*Suono*) e dall'app; per provarlo:
 `tools/dev/radarctl.py sound`.
 
-## Batteria
+## Alimentazione: batteria, caricatore e interruttore
 
-| Funzione | ESP32-S3 | Note |
+**Progettato, non ancora costruito.** Questo circuito viene dalle schede
+tecniche dei componenti e non è stato saldato né provato sul dispositivo per
+cui è stato disegnato: i pezzi stanno arrivando. Manca anche la sua parte nel
+firmware (vedi la fine della sezione). Quale batteria, e quanto dura:
+[docs/power.it.md](../docs/power.it.md).
+
+![Alimentazione: batteria, caricatore, l'interruttore sul tasto centrale, il regolatore a 3,3 V e la misura della batteria](img/power.it.svg)
+
+Una cella al litio con la sua protezione va a un caricatore TP4056. L'`OUT+`
+del caricatore porta la tensione della batteria (da 3,0 a 4,2 V, in rosso nel
+disegno) e il suo `OUT−` è la massa di tutto. Un regolatore AP2112K-3.3 fa i
+3,3 V per il pin 3V3 della scheda, da cui il display, la sua luce, la scheda SD
+e l'amplificatore sono alimentati come prima. Non c'è un interruttore a
+slitta: il tasto ● accende il regolatore attraverso un transistor, e il
+firmware lo tiene acceso.
+
+La tensione della batteria va in tre posti soltanto: l'emettitore di Q1, R4 e
+il VIN del regolatore. Non deve mai arrivare al pin 3V3, a un GPIO o
+all'amplificatore.
+
+### Come si accende e si spegne
+
+1. **Spento.** R1 tiene chiuso Q1 e R3 tiene EN a 0 V: il regolatore è spento.
+   Dalla batteria prendono ancora corrente R4 e R5 (2 µA) e il modulo del
+   caricatore stesso.
+2. **● premuto.** Il punto K va a GND, Q1 si apre e EN sale alla tensione della
+   batteria: parte il regolatore, e con lui l'ESP32.
+3. **Resta acceso.** Il firmware porta alto il GPIO 2, che attraverso D3 tiene
+   su EN quando il tasto viene lasciato.
+4. **● tenuto per tre secondi.** Il firmware lascia andare il GPIO 2; quando il
+   tasto viene rilasciato EN scende e la corrente è tolta.
+
+D2 permette al GPIO 5 di leggere lo stesso tasto senza che la tensione della
+batteria arrivi al pin. D1 tiene i 3,3 V della scheda fuori da Q1 quando la
+batteria non c'è.
+
+### I componenti
+
+| Componente | Valore | Tra |
 |---|---|---|
-| Misura della batteria | GPIO 1 | partitore con due resistenze uguali (es. 100 kΩ + 100 kΩ) tra il positivo della batteria e GND, il punto di mezzo al GPIO 1; si attiva nel menuconfig |
+| Q1 | BC327, o un piccolo PNP qualsiasi | emettitore sulla tensione della batteria, collettore su EN, base su R1 e R2 |
+| R1 | 100 kΩ | emettitore e base di Q1 |
+| R2 | 100 kΩ | base di Q1 e D1 |
+| R3 | 100 kΩ | EN e GND |
+| D1 | 1N4148 | R2 e K, fascia verso K |
+| D2 | 1N4148 | GPIO 5 e K, fascia verso K |
+| D3 | 1N4148 | GPIO 2 e EN, fascia verso EN |
+| R4, R5 | 1 MΩ ciascuna | tensione della batteria, GPIO 1, GND |
+| C1 | 100 nF | GPIO 1 e GND |
+| C2 | 1 µF o più | VIN del regolatore e GND |
+| C3 | 1 µF | VOUT del regolatore e GND |
 
-Quale batteria, quanto dura e come collegarla: [docs/power.it.md](../docs/power.it.md).
+I diodi sono piccoli diodi di segnale: uno Schottky al posto di D2 lascia
+passare, all'indietro, abbastanza corrente da accendere Q1 da solo. R4 e R5
+sono grandi perché restano sulla batteria a dispositivo spento: 2 µA. R1 va
+direttamente tra i due piedini di Q1, come la 10 kΩ sul transistor della
+retroilluminazione.
 
-Non usare i GPIO 35–37 (sono della PSRAM), 19–20 (USB), 0, 3, 45 e 46 (avvio).
+![I piedini: i due transistor, i diodi, il regolatore, un condensatore elettrolitico e l'adattatore della scheda](img/legs.it.svg)
+
+### Il caricatore
+
+Un modulo TP4056 **con protezione** ha sei piazzole: la batteria su `B+` e
+`B−`, il resto del circuito su `OUT+` e `OUT−`. Quello senza
+protezione non ha le piazzole `OUT`: non è quello per questo circuito.
+
+- **Corrente di carica.** Questi moduli di solito arrivano regolati per 1 A,
+  con una resistenza marcata 122 (1,2 kΩ) accanto al chip. La corrente è circa
+  1200 diviso la resistenza in kΩ: con 2,4 kΩ al suo posto sono circa 500 mA,
+  adatti a una cella da 1000–1200 mAh e a un modulo che dentro un contenitore
+  deve restare tiepido.
+- **Primo collegamento.** Con la batteria appena saldata `OUT+` può segnare
+  0 V: collegare una volta il caricatore alla USB sveglia la protezione.
+- **Fili della batteria.** Tagliali e spellali uno alla volta, e controlla con
+  il multimetro qual è il positivo prima di saldare.
+
+### Il regolatore
+
+Dalla scheda tecnica dell'AP2112: parte con EN sopra 1,5 V e si ferma sotto
+0,4 V, accetta fino a 6 V in ingresso, dà 600 mA ed è stabile con condensatori
+da 1 µF ceramici, al tantalio o elettrolitici (con un elettrolitico, la
+striscia va a GND). C2 e C3 stanno entro un centimetro dal chip.
+
+Il chip è un SOT25, lungo 3 mm con i piedini a 0,95 mm l'uno dall'altro: va su
+una basetta adattatrice SOT-23, oppure capovolto con un filo sottile su ogni
+piedino e una goccia di colla sopra. Capovolto, VIN e VOUT sono ancora dalla
+stessa parte, uno di fronte all'altro, e GND è ancora il piedino centrale dei
+tre.
+
+Va bene un altro regolatore se ha bassa caduta, dà almeno 600 mA e ha un pin
+di abilitazione non collegato all'ingresso. Il comune AMS1117 no: gli servono
+4,4 V in ingresso e non ha il pin di abilitazione.
+
+### Controlli prima di collegare la scheda
+
+Tre pile AA fanno da batteria e da caricatore.
+
+1. **Il regolatore da solo.** Le pile su VIN e GND, EN unito a VIN: VOUT segna
+   3,3 V. EN su GND: 0 V.
+2. **L'interruttore da solo.** Le pile sull'emettitore di Q1 e GND: EN segna
+   0 V. Toccando GND con K segna la tensione delle pile; toccando il positivo
+   delle pile con il filo per il GPIO 2, circa 0,6 V in meno.
+3. **Insieme.** VOUT segna 3,3 V solo mentre K tocca GND.
+4. **La misura della batteria.** Il filo per il GPIO 1 segna circa metà della
+   tensione delle pile, un po' meno perché il multimetro lo carica.
+5. **Il tasto ●.** Con la scheda sulla USB e il tasto spostato su K,
+   `tools/dev/radarctl.py buttons 20` conta ogni pressione.
+6. **Per ultimo**, VOUT al pin 3V3 della scheda, dopo che ha segnato 3,3 V.
+
+### Con anche la USB collegata
+
+Il regolatore della scheda alimenta lo stesso 3V3 dalla USB. Da spento,
+l'AP2112 collega la sua uscita a massa attraverso 60 Ω (è nella sua scheda
+tecnica): con la scheda che va dalla USB e l'AP2112 spento, circa 55 mA si
+perdono lì e il chip si scalda. Per questo il firmware deve tenere alto EN
+ogni volta che gira, anche sulla USB; i due regolatori alimentano allora il
+3V3 fianco a fianco, e lavora quello regolato un po' più in alto.
+
+### Ancora da scrivere nel firmware
+
+- Il GPIO 2 portato alto il prima possibile, e tenuto alto attraverso i riavvii
+  e mentre il dispositivo riposa.
+- La misura della batteria: *ADC input of the battery* a 1 nel menuconfig, con
+  il rapporto lasciato a 200 (due resistenze uguali). Fino ad allora `status`
+  dice che la batteria non è misurata.
+
+Finché la prima non è fatta, a batteria il dispositivo resta acceso solo
+mentre ● è tenuto premuto.
 
 ## Prima accensione
 

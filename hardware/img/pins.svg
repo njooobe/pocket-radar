@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="The board&#x27;s two rows of pins, seen from above with the antenna at the top, and what goes on each">
+<title>The board&#x27;s two rows of pins, seen from above with the antenna at the top, and what goes on each</title>
+<style>.w{stroke:#17211e;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}.bar{stroke-width:2.4}.vb{stroke:#b23a1c}.v3{stroke:#0a6c7c}.blk{fill:#f1f4f0;stroke:#17211e;stroke-width:1.6}.opt{stroke-dasharray:6 4}.arr{fill:#17211e;stroke:none}.dot{fill:#17211e}.dot.vb{fill:#b23a1c}.dot.v3{fill:#0a6c7c}.pin{fill:none;stroke:#17211e;stroke-width:1.4}.pin.on{fill:#17211e}.pin.maybe{stroke-dasharray:3 2}text{fill:#17211e;font:400 12.5px Helvetica,Arial,sans-serif}.t-b{font-weight:700}.t-m{fill:#5a6763}.t-mono{font:400 11.5px Menlo,Consolas,"DejaVu Sans Mono",monospace}.t-vb{fill:#b23a1c}.t-v3{fill:#0a6c7c}</style>
+<rect width="900" height="640" fill="#fbfcfa"/>
+<rect class="blk" x="370" y="60" width="160" height="566" rx="3"/>
+<rect class="w opt" x="412" y="24" width="76" height="52" rx="3"/>
+<text class="t-m" x="450" y="54" text-anchor="middle">antenna</text>
+<rect class="w" x="408" y="612" width="34" height="12"/>
+<rect class="w" x="458" y="612" width="34" height="12"/>
+<text class="t-m" x="450" y="598" text-anchor="middle">USB-C ×2</text>
+<rect class="pin on" x="380" y="90" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="100" text-anchor="start">3V3</text>
+<text class="" x="360" y="100" text-anchor="end">regulator VOUT; display, card reader, backlight</text>
+<rect class="pin" x="380" y="112" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="122" text-anchor="start">3V3</text>
+<text class="t-m" x="360" y="122" text-anchor="end">the same 3V3</text>
+<rect class="pin" x="380" y="134" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="144" text-anchor="start">RST</text>
+<rect class="pin" x="380" y="156" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="166" text-anchor="start">4</text>
+<rect class="pin on" x="380" y="178" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="188" text-anchor="start">5</text>
+<text class="" x="360" y="188" text-anchor="end">● key, through D2</text>
+<rect class="pin on" x="380" y="200" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="210" text-anchor="start">6</text>
+<text class="" x="360" y="210" text-anchor="end">▶ key</text>
+<rect class="pin on" x="380" y="222" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="232" text-anchor="start">7</text>
+<text class="" x="360" y="232" text-anchor="end">backlight transistor, through 1 kΩ</text>
+<rect class="pin on" x="380" y="244" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="254" text-anchor="start">15</text>
+<text class="" x="360" y="254" text-anchor="end">◀ key</text>
+<rect class="pin maybe" x="380" y="266" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="276" text-anchor="start">16</text>
+<text class="" x="360" y="276" text-anchor="end">amplifier BCLK</text>
+<rect class="pin maybe" x="380" y="288" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="298" text-anchor="start">17</text>
+<text class="" x="360" y="298" text-anchor="end">amplifier LRC</text>
+<rect class="pin maybe" x="380" y="310" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="320" text-anchor="start">18</text>
+<text class="" x="360" y="320" text-anchor="end">amplifier DIN</text>
+<rect class="pin on" x="380" y="332" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="342" text-anchor="start">8</text>
+<text class="" x="360" y="342" text-anchor="end">display RESET</text>
+<rect class="pin" x="380" y="354" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="364" text-anchor="start">3</text>
+<rect class="pin" x="380" y="376" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="386" text-anchor="start">46</text>
+<rect class="pin on" x="380" y="398" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="408" text-anchor="start">9</text>
+<text class="" x="360" y="408" text-anchor="end">display A0</text>
+<rect class="pin on" x="380" y="420" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="430" text-anchor="start">10</text>
+<text class="" x="360" y="430" text-anchor="end">display CS</text>
+<rect class="pin on" x="380" y="442" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="452" text-anchor="start">11</text>
+<text class="" x="360" y="452" text-anchor="end">display SDA and card MOSI</text>
+<rect class="pin on" x="380" y="464" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="474" text-anchor="start">12</text>
+<text class="" x="360" y="474" text-anchor="end">display SCK and card SCK</text>
+<rect class="pin on" x="380" y="486" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="496" text-anchor="start">13</text>
+<text class="" x="360" y="496" text-anchor="end">card MISO</text>
+<rect class="pin on" x="380" y="508" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="518" text-anchor="start">14</text>
+<text class="" x="360" y="518" text-anchor="end">card CS</text>
+<rect class="pin" x="380" y="530" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="540" text-anchor="start">5V</text>
+<text class="t-m" x="360" y="540" text-anchor="end">leave free</text>
+<rect class="pin on" x="380" y="552" width="12" height="12" rx="2"/>
+<text class="t-mono" x="400" y="562" text-anchor="start">G</text>
+<text class="" x="360" y="562" text-anchor="end">GND</text>
+<rect class="pin on" x="508" y="90" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="100" text-anchor="end">G</text>
+<text class="" x="540" y="100" text-anchor="start">GND</text>
+<rect class="pin" x="508" y="112" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="122" text-anchor="end">TX</text>
+<rect class="pin" x="508" y="134" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="144" text-anchor="end">RX</text>
+<rect class="pin on" x="508" y="156" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="166" text-anchor="end">1</text>
+<text class="" x="540" y="166" text-anchor="start">battery reading, between R4 and R5</text>
+<rect class="pin on" x="508" y="178" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="188" text-anchor="end">2</text>
+<text class="" x="540" y="188" text-anchor="start">D3, keeps the power on</text>
+<rect class="pin" x="508" y="200" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="210" text-anchor="end">42</text>
+<rect class="pin" x="508" y="222" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="232" text-anchor="end">41</text>
+<rect class="pin" x="508" y="244" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="254" text-anchor="end">40</text>
+<rect class="pin" x="508" y="266" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="276" text-anchor="end">39</text>
+<rect class="pin" x="508" y="288" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="298" text-anchor="end">38</text>
+<rect class="pin" x="508" y="310" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="320" text-anchor="end">37</text>
+<text class="t-m" x="540" y="320" text-anchor="start">taken by the module&#x27;s memory</text>
+<rect class="pin" x="508" y="332" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="342" text-anchor="end">36</text>
+<text class="t-m" x="540" y="342" text-anchor="start">taken by the module&#x27;s memory</text>
+<rect class="pin" x="508" y="354" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="364" text-anchor="end">35</text>
+<text class="t-m" x="540" y="364" text-anchor="start">taken by the module&#x27;s memory</text>
+<rect class="pin" x="508" y="376" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="386" text-anchor="end">0</text>
+<rect class="pin" x="508" y="398" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="408" text-anchor="end">45</text>
+<rect class="pin" x="508" y="420" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="430" text-anchor="end">48</text>
+<rect class="pin" x="508" y="442" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="452" text-anchor="end">47</text>
+<rect class="pin maybe" x="508" y="464" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="474" text-anchor="end">21</text>
+<text class="" x="540" y="474" text-anchor="start">amplifier SD</text>
+<rect class="pin" x="508" y="486" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="496" text-anchor="end">20</text>
+<text class="t-m" x="540" y="496" text-anchor="start">USB</text>
+<rect class="pin" x="508" y="508" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="518" text-anchor="end">19</text>
+<text class="t-m" x="540" y="518" text-anchor="start">USB</text>
+<rect class="pin on" x="508" y="530" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="540" text-anchor="end">G</text>
+<text class="" x="540" y="540" text-anchor="start">GND</text>
+<rect class="pin on" x="508" y="552" width="12" height="12" rx="2"/>
+<text class="t-mono" x="500" y="562" text-anchor="end">G</text>
+<text class="" x="540" y="562" text-anchor="start">GND</text>
+</svg>
