@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "pr/geo.h"
+#include "pr/route_alerts.h"
 #include "pr/traffic.h"
 
 namespace pr {
@@ -30,6 +31,7 @@ enum class Msg : uint8_t {
     FileBegin = 0x07,
     FileData = 0x08,
     CardAsk = 0x09,
+    RouteAlertsSet = 0x0A,
     // device -> phone
     Status = 0x81,
     View = 0x82,
@@ -37,6 +39,7 @@ enum class Msg : uint8_t {
     Config = 0x84,
     FileState = 0x85,
     CardInfo = 0x86,
+    RouteAlerts = 0x87,
 };
 
 // ---- packet layer: one byte of flags, then a slice of the message ----------
@@ -131,6 +134,12 @@ bool decodeRoute(const uint8_t* msg, size_t len, Route& r);
 
 size_t encodeLocation(const LatLon& p, uint8_t* out);
 bool decodeLocation(const uint8_t* msg, size_t len, LatLon& p);
+
+// RouteAlertsSet (phone -> device) and RouteAlerts (device -> phone): the rules
+// of the route alerts, as encodeRouteAlerts() writes them, after the type byte.
+constexpr size_t kRouteAlertsMsgMax = 1 + kRouteAlertsMaxBytes;
+size_t encodeRouteAlertsMsg(Msg type, const RouteAlerts& a, uint8_t* out);
+bool decodeRouteAlertsMsg(const uint8_t* msg, size_t len, Msg type, RouteAlerts& a);
 
 // ---- files for the SD card ----------------------------------------------------
 // The phone sends a file in pieces; the device writes it to its folder on the

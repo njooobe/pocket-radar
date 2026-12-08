@@ -143,6 +143,33 @@
     <string name="sound_overhead">Alert when an aircraft passes close by</string>
     <string name="sound_emergency">Alert when an aircraft is in an emergency</string>
 
+    <!-- Route alerts -->
+    <string name="route_alerts_title">Route alerts</string>
+    <string name="route_alerts_explain">The device shows a note, until you press a key, when an aircraft in flight from or to the airports below passes within 10 km of you: of the phone while the map follows it, otherwise of the middle of the map (15 km with the display off, which then looks every 2 minutes and lights up). Up to 4 alerts.</string>
+    <string name="route_alerts_on">Show route alerts</string>
+    <string name="route_alerts_add">Add alert</string>
+    <string name="route_alert_change">Change alert</string>
+    <string name="route_alert_city">City</string>
+    <string name="route_alert_route">Route</string>
+    <string name="route_alert_city_explain">Flights from or to %1$s</string>
+    <string name="route_alert_route_explain">Flights from %1$s to %2$s</string>
+    <string name="route_alert_airport">Airport</string>
+    <string name="route_alert_from">From</string>
+    <string name="route_alert_to">To</string>
+    <string name="route_alert_code_hint">IATA code, 3 letters: CTA</string>
+    <string name="route_alert_label">Text on the display</string>
+    <string name="route_alert_label_hint">Up to 8 characters</string>
+    <string name="route_alert_icon">Picture</string>
+    <string name="route_alert_save">Save</string>
+    <string-array name="route_alert_icons">
+        <item>Fly</item>
+        <item>Plane</item>
+        <item>Heart</item>
+        <item>Star</item>
+        <item>House</item>
+        <item>Suitcase</item>
+    </string-array>
+
     <!-- SD card -->
     <string name="card_title">SD card</string>
     <string name="card_none">No card in the device. If you have just put one in, tap Mount.</string>

@@ -24,6 +24,7 @@
 #include "pr/protocol.h"
 #include "pr/providers.h"
 #include "pr/relief.h"
+#include "pr/route_alerts.h"
 #include "pr/settings.h"
 #include "pr/strings.h"
 #include "pr/theme.h"
@@ -5082,6 +5083,388 @@ static void testGzip() {
     CHECK(!gzipMember(v.data(), v.size(), m));
 }
 
+// ---------------------------------------------------------- route alerts ------
+
+static Route knownRoute(const char* callsign, const char* from, LatLon fromPos, const char* to, LatLon toPos) {
+    Route r;
+    std::snprintf(r.callsign, sizeof r.callsign, "%s", callsign);
+    std::snprintf(r.from, sizeof r.from, "%s", from);
+    std::snprintf(r.to, sizeof r.to, "%s", to);
+    r.fromPos = fromPos;
+    r.toPos = toPos;
+    r.hasAirports = true;
+    r.state = Route::State::Known;
+    return r;
+}
+
+struct AskLog {
+    std::vector<std::string> callsigns;
+    static void ask(void* ctx, const char* cs) { static_cast<AskLog*>(ctx)->callsigns.push_back(cs); }
+};
+
+struct AlertHost : Host {
+    std::vector<std::string> alertRoutes;
+    std::string route;
+    int backlight = -1;
+    void requestAlertRoute(const char* cs) override { alertRoutes.push_back(cs); }
+    void requestRoute(const char* cs) override { route = cs; }
+    void setBacklight(uint8_t pct) override { backlight = pct; }
+};
+
+static void testRouteAlerts() {
+    const LatLon cta{37.4668, 15.0664}, fco{41.8003, 12.2389}, pmo{38.1759, 13.0910}, lin{45.4451, 9.2767};
+
+    // A new device: on, with the flights of Catania.
+    RouteAlerts a;
+    a.setDefaults();
+    CHECK(a.enabled && a.active() && a.count == 1);
+    CHECK(a.rules[0].kind == RouteRule::Kind::City && !std::strcmp(a.rules[0].from, "CTA"));
+    CHECK(!std::strcmp(a.rules[0].label, "BZZ") && a.rules[0].icon == AlertIcon::Fly);
+
+    // City: from or to it. Route: that direction only.
+    const LatLon nearCta{37.50, 15.05};
+    const Route ctaFco = knownRoute("AZA1", "CTA", cta, "FCO", fco);
+    const Route fcoCta = knownRoute("AZA2", "FCO", fco, "CTA", cta);
+    const Route pmoLin = knownRoute("AZA3", "PMO", pmo, "LIN", lin);
+    CHECK(ruleMatches(a.rules[0], ctaFco, nearCta));
+    CHECK(ruleMatches(a.rules[0], fcoCta, nearCta));
+    CHECK(!ruleMatches(a.rules[0], pmoLin, {38.2, 13.1}));
+    RouteRule route;
+    route.kind = RouteRule::Kind::Route;
+    std::strcpy(route.from, "CTA");
+    std::strcpy(route.to, "FCO");
+    CHECK(ruleMatches(route, ctaFco, nearCta));
+    CHECK(!ruleMatches(route, fcoCta, nearCta));
+    // An old route in the database: the aircraft cannot be flying it.
+    CHECK(!ruleMatches(a.rules[0], ctaFco, {52.3, 4.8}));
+    // Without the airports' positions there is no telling: not announced.
+    Route noPos = ctaFco;
+    noPos.hasAirports = false;
+    CHECK(!ruleMatches(a.rules[0], noPos, nearCta));
+    Route unknown = ctaFco;
+    unknown.state = Route::State::NotFound;
+    CHECK(!ruleMatches(a.rules[0], unknown, nearCta));
+
+    // Rules are made legal: codes in capitals, a label of 8 characters at
+    // most (UTF-8 ones counted as one), no rule without its airports.
+    {
+        RouteAlerts b;
+        b.count = 4;
+        std::strcpy(b.rules[0].from, "cta");
+        std::strcpy(b.rules[0].to, "XYZ");  // a city rule has no second airport
+        std::strcpy(b.rules[0].label, "\xC3\x80\xC3\x88\xC3\x89\xC3\x8C\xC3\x92\xC3\x99" "ABC");  // 9 characters, 15 bytes
+        b.rules[1].kind = RouteRule::Kind::Route;
+        std::strcpy(b.rules[1].from, "PMO");  // a route without its arrival
+        std::strcpy(b.rules[2].from, "C-A");  // not a code
+        b.rules[3].kind = RouteRule::Kind(9);
+        b.rules[3].icon = AlertIcon(42);
+        std::strcpy(b.rules[3].from, "fco");
+        std::strcpy(b.rules[3].label, "ABCDEFGHIJ");
+        b.sanitize();
+        CHECK(b.count == 2);
+        CHECK(!std::strcmp(b.rules[0].from, "CTA") && !b.rules[0].to[0]);
+        CHECK(!std::strcmp(b.rules[0].label, "\xC3\x80\xC3\x88\xC3\x89\xC3\x8C\xC3\x92\xC3\x99" "AB"));
+        CHECK(b.rules[1].kind == RouteRule::Kind::City && b.rules[1].icon == AlertIcon::Fly);
+        CHECK(!std::strcmp(b.rules[1].from, "FCO") && !std::strcmp(b.rules[1].label, "ABCDEFGH"));
+    }
+
+    // The message: what goes is what comes back; a short one keeps the rules it holds.
+    {
+        RouteAlerts b;
+        b.setDefaults();
+        b.enabled = false;
+        b.count = 2;
+        b.rules[1] = route;
+        b.rules[1].icon = AlertIcon::Heart;
+        std::strcpy(b.rules[1].label, "ROMA");
+        uint8_t buf[proto::kRouteAlertsMsgMax];
+        const size_t n = proto::encodeRouteAlertsMsg(proto::Msg::RouteAlerts, b, buf);
+        CHECK(n == 1 + 2 + 2 * kRouteRuleBytes);
+        RouteAlerts c;
+        CHECK(proto::decodeRouteAlertsMsg(buf, n, proto::Msg::RouteAlerts, c));
+        CHECK(!c.enabled && c.count == 2 && c.rules[1].kind == RouteRule::Kind::Route);
+        CHECK(!std::strcmp(c.rules[1].to, "FCO") && c.rules[1].icon == AlertIcon::Heart && !std::strcmp(c.rules[1].label, "ROMA"));
+        CHECK(!proto::decodeRouteAlertsMsg(buf, n, proto::Msg::RouteAlertsSet, c));  // another type
+        RouteAlerts d;
+        CHECK(proto::decodeRouteAlertsMsg(buf, n - 1, proto::Msg::RouteAlerts, d) && d.count == 1);
+        CHECK(!proto::decodeRouteAlertsMsg(buf, 2, proto::Msg::RouteAlerts, d) && d.count == 1);  // left as it was
+        buf[2] = 0;  // no rules: the alerts are off in practice
+        CHECK(proto::decodeRouteAlertsMsg(buf, 3, proto::Msg::RouteAlerts, d) && d.count == 0 && !d.active());
+    }
+
+    // The lookups: one every 5 s at most, none while the service rests after a 429.
+    {
+        RouteLookupPace pace;
+        CHECK(pace.mayAsk(1000));
+        pace.asked(1000);
+        CHECK(!pace.mayAsk(5999) && pace.mayAsk(6000));
+        pace.tooMany(120, 6000);
+        CHECK(!pace.mayAsk(60000) && pace.restingSec(6000) == 120 && pace.mayAsk(126000));
+        CHECK(pace.due(60000));  // the phone does not rest: only the time between questions counts
+        pace.tooMany(0, 200000);  // it did not say: a quarter of an hour
+        CHECK(pace.restingSec(200000) == 15 * 60 && !pace.mayAsk(200000 + 899000) && pace.mayAsk(200000 + 900000));
+    }
+
+    // Watching: routes asked for the aircraft in flight within 10 km, nearest first.
+    {
+        Traffic t;
+        RouteCache routes;
+        RouteAlertWatch w;
+        AskLog log;
+        auto snapshot = [&](std::vector<Aircraft> list) {
+            t.beginSnapshot();
+            for (const Aircraft& x : list) t.add(x, 0);
+            t.endSnapshot();
+        };
+        Aircraft near1 = plane(0xB1, cta.lat + 0.02, cta.lon, 200, 0);  // about 2 km
+        std::strcpy(near1.callsign, "AZA1");
+        Aircraft near2 = plane(0xB2, cta.lat + 0.06, cta.lon, 200, 0);  // about 7 km
+        std::strcpy(near2.callsign, "AZA2");
+        Aircraft far = plane(0xB3, cta.lat + 0.2, cta.lon, 200, 0);  // about 22 km
+        std::strcpy(far.callsign, "AZA9");
+        Aircraft ground = plane(0xB4, cta.lat, cta.lon + 0.01, 0, 0);
+        ground.onGround = true;
+        std::strcpy(ground.callsign, "AZA8");
+        Aircraft noName = plane(0xB5, cta.lat, cta.lon - 0.01, 200, 0);
+        uint32_t now = 1000;
+        snapshot({near2, far, ground, noName, near1});
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now, AskLog::ask, &log));
+        CHECK(log.callsigns == std::vector<std::string>({"AZA1", "AZA2"}));
+        // Not again at every snapshot; again after a minute without an answer.
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 8000, AskLog::ask, &log) && log.callsigns.size() == 2);
+        // A flight being looked up for its page is not asked for twice.
+        routes.markPending("AZA2", now);
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 60000, AskLog::ask, &log));
+        CHECK(log.callsigns.size() == 3 && log.callsigns[2] == "AZA1");
+
+        // The routes come: the flight of Catania is announced, the other is not.
+        routes.put(knownRoute("AZA1", "CTA", cta, "FCO", fco));
+        routes.put(knownRoute("AZA2", "PMO", pmo, "LIN", lin));
+        CHECK(w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 8000, AskLog::ask, &log));
+        CHECK(w.hasNote() && w.waiting() == 1 && !std::strcmp(w.note().label, "BZZ") && w.note().icon == AlertIcon::Fly);
+        // Once per passage.
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 8000, AskLog::ask, &log) && w.waiting() == 1);
+        // Out of the radius for less than ten minutes, then back: still the same passage.
+        snapshot({near2});
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 9 * 60000, AskLog::ask, &log));
+        snapshot({near1, near2});
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 8000, AskLog::ask, &log) && w.waiting() == 1);
+        // Counted from the last time it was seen inside: back a moment before
+        // ten minutes, still the same passage; out for ten minutes, a new one.
+        const uint32_t inside = now;
+        snapshot({near2});
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 8000, AskLog::ask, &log));
+        snapshot({near1, near2});
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now = inside + 10 * 60000 - 1, AskLog::ask, &log) && w.waiting() == 1);
+        snapshot({near2});
+        CHECK(!w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 10 * 60000, AskLog::ask, &log));
+        snapshot({near1, near2});
+        CHECK(w.look(a, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 8000, AskLog::ask, &log) && w.waiting() == 2);
+        // Notes wait in a row; each press takes one away.
+        w.dismiss();
+        CHECK(w.waiting() == 1 && !std::strcmp(w.note().label, "BZZ"));
+        w.dismiss();
+        CHECK(!w.hasNote());
+
+        // Two rules, two aircraft announced together: two notes, the nearest first.
+        RouteAlerts two = a;
+        two.count = 2;
+        two.rules[1].kind = RouteRule::Kind::Route;
+        std::strcpy(two.rules[1].from, "PMO");
+        std::strcpy(two.rules[1].to, "LIN");
+        two.rules[1].icon = AlertIcon::Star;
+        std::strcpy(two.rules[1].label, "MILANO");
+        RouteAlertWatch w2;
+        CHECK(w2.look(two, t, routes, {cta.lat + 0.03, cta.lon}, RouteAlertWatch::kRadiusKm, now += 1000, AskLog::ask, &log));
+        CHECK(w2.waiting() == 2);
+        w2.dismiss();
+        CHECK(w2.waiting() == 1 && !std::strcmp(w2.note().label, "MILANO") && w2.note().icon == AlertIcon::Star);
+
+        // Switched off: nothing is asked, nothing announced.
+        RouteAlerts off = a;
+        off.enabled = false;
+        RouteAlertWatch w3;
+        const size_t asked = log.callsigns.size();
+        CHECK(!w3.look(off, t, routes, cta, RouteAlertWatch::kRadiusKm, now += 1000, AskLog::ask, &log) && !w3.hasNote());
+        CHECK(log.callsigns.size() == asked);
+
+        // The circle is the caller's: 12 km is outside 10 km, inside 15 (the display asleep).
+        Aircraft at12 = plane(0xB7, cta.lat + 0.11, cta.lon, 200, 0);
+        std::strcpy(at12.callsign, "AZA4");
+        routes.put(knownRoute("AZA4", "CTA", cta, "FCO", fco));
+        Traffic t12;
+        t12.beginSnapshot();
+        t12.add(at12, 0);
+        t12.endSnapshot();
+        RouteAlertWatch w4;
+        CHECK(!w4.look(a, t12, routes, cta, RouteAlertWatch::kRadiusKm, now += 1000, AskLog::ask, &log) && !w4.hasNote());
+        CHECK(w4.look(a, t12, routes, cta, RouteAlertWatch::kRadiusAsleepKm, now += 1000, AskLog::ask, &log));
+        CHECK(!std::strcmp(w4.note().label, "BZZ"));
+    }
+
+    // In the interface: the data covers 10 km around the user at any zoom.
+    {
+        Settings s;
+        s.setDefaults();
+        s.places[0].pos = cta;
+        s.zoom = kZoomCount - 1;  // the closest view: a few km across
+        Traffic t;
+        RouteCache routes;
+        AlertHost host;
+        Ui ui(s, t, routes, nullptr, host);
+        const float screenOnly = ui.queryRadiusKm();
+        CHECK(screenOnly < 10);
+        RouteAlerts rules;
+        rules.setDefaults();
+        ui.setRouteAlerts(&rules);
+        CHECK_NEAR(ui.queryRadiusKm(), 10, 1e-3);
+        rules.enabled = false;
+        CHECK(ui.queryRadiusKm() == screenOnly);
+        rules.enabled = true;
+
+        std::vector<Color> px(kScreenW * kScreenH, 0);
+        Canvas fb(px.data(), kScreenW, kScreenH);
+        Status st;
+        st.link = LinkKind::Wifi;
+        st.hasData = true;
+        st.version = "test";
+        uint32_t now = 1000;
+
+        // A phone connected that said where it is, but the map is on a place:
+        // the alerts look from the middle of the map.
+        st.phoneConnected = true;
+        ui.render(fb, st, now);
+        const LatLon phone{cta.lat + 0.5, cta.lon};  // about 56 km north of the map's middle
+        ui.setPhoneLocation(phone);
+        CHECK_NEAR(ui.queryRadiusKm(), 10, 1e-3);
+
+        Aircraft byPhone = plane(0xC1, phone.lat + 0.02, phone.lon, 200, 0);
+        std::strcpy(byPhone.callsign, "AZA5");
+        Aircraft byMap = plane(0xC2, cta.lat + 0.01, cta.lon, 200, 0);
+        std::strcpy(byMap.callsign, "AZA6");
+        t.beginSnapshot();
+        t.add(byPhone, 0);
+        t.add(byMap, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.alertRoutes == std::vector<std::string>({"AZA6"}));
+        CHECK(host.route.empty());  // nothing asked the way the flight's page asks
+
+        // The map follows the phone: the alerts look from the phone.
+        s.activePlace = Settings::kFollowPhone;
+        CHECK_NEAR(ui.queryRadiusKm(), 10, 1e-3);
+        t.beginSnapshot();
+        t.add(byPhone, 0);
+        t.add(byMap, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(host.alertRoutes == std::vector<std::string>({"AZA6", "AZA5"}));
+        CHECK(host.route.empty());
+
+        // The route comes; at the next snapshot the note is on the screen, over the dimmed light.
+        routes.put(knownRoute("AZA5", "FCO", fco, "CTA", cta));
+        Aircraft byPhone2 = byPhone;
+        std::strcpy(byPhone2.callsign, "AZA7");
+        byPhone2.hex = 0xC3;
+        byPhone2.pos.lat += 0.01;
+        routes.put(knownRoute("AZA7", "CTA", cta, "FCO", fco));
+        s.dimAfterSec = 30;
+        ui.render(fb, st, now += 31000);  // dimmed: nobody touched a key
+        CHECK(host.backlight < s.brightness);
+        t.beginSnapshot();
+        t.add(byPhone, 0);
+        t.add(byPhone2, 0);
+        t.add(byMap, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 100);
+        CHECK(ui.routeAlertOnScreen() && !std::strcmp(ui.routeAlertText(), "BZZ"));
+        CHECK(host.backlight == s.brightness);
+
+        // A press only closes the note: the zoom stays; the second note follows.
+        const uint8_t zoom = s.zoom;
+        ui.key(Key::Left, now += 100);
+        CHECK(s.zoom == zoom && ui.routeAlertOnScreen());
+        ui.render(fb, st, now += 100);
+        ui.key(Key::Ok, now += 100);
+        CHECK(!ui.routeAlertOnScreen() && ui.screen() == Ui::Screen::Map && ui.selected() == 0);
+        ui.key(Key::Left, now += 100);
+        CHECK(s.zoom == zoom - 1);  // and now the keys are the map's again
+
+        // Without the phone the middle of the map is where the alerts look from.
+        st.phoneConnected = false;
+        ui.render(fb, st, now += 100);
+        CHECK(ui.queryRadiusKm() >= 10 && ui.queryRadiusKm() < 20);
+    }
+
+    // With the display asleep the alerts still watch: rarely, 15 km around the user.
+    {
+        Settings s;
+        s.setDefaults();
+        s.places[0].pos = cta;
+        s.screenTimeoutSec = 60;
+        s.dimAfterSec = 0;
+        s.offAfterSec = 0;
+        Traffic t;
+        RouteCache routes;
+        AlertHost host;
+        Ui ui(s, t, routes, nullptr, host);
+        std::vector<Color> px(kScreenW * kScreenH, 0);
+        Canvas fb(px.data(), kScreenW, kScreenH);
+        Status st;
+        st.link = LinkKind::Wifi;
+        st.hasData = true;
+        st.version = "test";
+        uint32_t now = 1000;
+        ui.render(fb, st, now);
+        ui.render(fb, st, now += 61000);
+        CHECK(!ui.displayOn() && !ui.routeAlertsWatchAsleep());  // no alerts: nothing is downloaded, as before
+
+        RouteAlerts rules;
+        rules.setDefaults();
+        ui.setRouteAlerts(&rules);
+        CHECK(ui.routeAlertsWatchAsleep());
+        CHECK_NEAR(ui.queryRadiusKm(), RouteAlertWatch::kRadiusAsleepKm, 1e-3);
+        CHECK(distanceKm(ui.queryCenter(), cta) < 1e-3);
+        rules.count = 0;  // on, but no rule: as switched off
+        CHECK(!ui.routeAlertsWatchAsleep());
+        rules.count = 1;
+        rules.enabled = false;
+        CHECK(!ui.routeAlertsWatchAsleep());
+        rules.enabled = true;
+
+        // An aircraft of Catania 12 km away: announced asleep, and the display wakes.
+        Aircraft far = plane(0xD1, cta.lat + 0.11, cta.lon, 200, 0);
+        std::strcpy(far.callsign, "AZA9");
+        routes.put(knownRoute("AZA9", "FCO", fco, "CTA", cta));
+        t.beginSnapshot();
+        t.add(far, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 120000);
+        CHECK(ui.displayOn() && ui.routeAlertOnScreen() && host.backlight == s.brightness);
+        CHECK(!ui.routeAlertsWatchAsleep());
+
+        // Nobody at the keys: asleep again after the usual time, the note still waiting;
+        // the first press wakes the display, the second closes the note.
+        ui.render(fb, st, now += 61000);
+        CHECK(!ui.displayOn() && ui.routeAlertsWatchAsleep() && ui.routeAlertOnScreen());
+        ui.key(Key::Ok, now += 100);
+        CHECK(ui.displayOn() && ui.routeAlertOnScreen());
+        ui.key(Key::Ok, now += 100);
+        CHECK(!ui.routeAlertOnScreen());
+
+        // Awake, 12 km is too far: the circle is 10 km again.
+        Aircraft far2 = far;
+        far2.hex = 0xD2;
+        std::strcpy(far2.callsign, "AZA8");
+        routes.put(knownRoute("AZA8", "CTA", cta, "FCO", fco));
+        t.beginSnapshot();
+        t.add(far2, 0);
+        t.endSnapshot();
+        ui.render(fb, st, now += 1000);
+        CHECK(ui.displayOn() && !ui.routeAlertOnScreen());
+    }
+}
+
 int main() {
     testGeo();
     testCanvas();
@@ -5115,6 +5498,7 @@ int main() {
     testProviders();
     testFormat();
     testGzip();
+    testRouteAlerts();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

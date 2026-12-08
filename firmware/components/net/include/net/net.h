@@ -83,6 +83,10 @@ bool adsbPretendDown(const char* name, bool down);
 // Route of a flight by callsign. Returns false only when the lookup could not
 // be done; an unknown callsign is a successful answer with state NotFound.
 bool fetchRoute(const char* callsign, pr::Route& out);
+// The same, for the route alerts, which must rest when the service says it was
+// asked too much: `tooMany` tells a 429, `waitSec` how long it said to wait (0:
+// it did not say).
+bool fetchAlertRoute(const char* callsign, pr::Route& out, bool& tooMany, uint32_t& waitSec);
 
 // Plain HTTPS GET into a reusable buffer; keeps one connection per session.
 // Answers may come compressed (gzip): they are inflated in the same buffer,

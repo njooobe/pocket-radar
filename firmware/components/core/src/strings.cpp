@@ -166,6 +166,7 @@ const char* const kEnglish[] = {
     // alerts
     "OVERHEAD",
     "EMERGENCY",
+    "ANY KEY: CLOSE",
     // firmware update
     "UPDATING",
     "DON'T SWITCH OFF",
@@ -331,6 +332,7 @@ const char* const kItalian[] = {
     // alerts
     "VICINO",
     "EMERGENZA",
+    "UN TASTO: CHIUDI",
     // firmware update
     "AGGIORNAMENTO",
     "NON SPEGNERE",

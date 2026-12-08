@@ -24,6 +24,8 @@ constexpr uint32_t kPhoneFreshMs = 30000;  // the phone counts as a source while
 
 TaskHandle_t s_task = nullptr;
 QueueHandle_t s_routeQueue = nullptr;
+QueueHandle_t s_alertRouteQueue = nullptr;  // the routes the route alerts need
+pr::RouteLookupPace s_alertPace;            // only this task touches it
 volatile bool s_kick = false;
 volatile int s_wifiFailures = 0;
 volatile bool s_wifiDataOk = false;
@@ -54,13 +56,42 @@ void serveRoutes() {
     }
 }
 
+// The routes for the route alerts: one at a time, one every few seconds. After a
+// 429 the Wi-Fi rests as long as the service said; the phone does not. Whatever
+// cannot be asked is dropped: the alerts ask again a little later.
+void serveAlertRoutes() {
+    const uint32_t now = nowMs();
+    if (!s_alertPace.due(now)) return;
+    RouteRequest req;
+    if (xQueueReceive(s_alertRouteQueue, &req, 0) != pdTRUE) return;
+    pr::Route route;
+    bool tooMany = false;
+    uint32_t waitSec = 0;
+    if (wifiUsable() && s_alertPace.mayAsk(now)) {
+        s_alertPace.asked(now);
+        if (net::fetchAlertRoute(req.callsign, route, tooMany, waitSec)) {
+            std::lock_guard<std::mutex> lock(state().mutex);
+            state().routes.put(route);
+            return;
+        }
+        if (tooMany) {
+            s_alertPace.tooMany(waitSec, now);
+            ESP_LOGW(TAG, "route alerts: too many requests, the Wi-Fi rests %u s", unsigned(s_alertPace.restingSec(now)));
+        }
+    }
+    if (blePhoneReady()) {
+        s_alertPace.asked(now);
+        bleRequestRoute(req.callsign);  // the answer arrives later, from the phone
+    }
+}
+
 void fetchOnce() {
     State& st = state();
     pr::LatLon center;
     float radiusKm;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
-        center = st.ui->center();
+        center = st.ui->queryCenter();
         radiusKm = st.ui->queryRadiusKm();
     }
     static std::vector<net::TrafficItem> items;
@@ -111,6 +142,7 @@ void task(void*) {
         // by itself it only has to notice the Wi-Fi coming and going, and the time.
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
         serveRoutes();
+        serveAlertRoutes();
 
         const bool connected = net::wifiState().connected;
         if (connected != wasConnected) {
@@ -122,19 +154,22 @@ void task(void*) {
         }
         if (!connected) continue;
 
-        bool displayOn;
+        bool displayOn, alertsWatch;
         uint32_t periodMs;
         {
             std::lock_guard<std::mutex> lock(state().mutex);
             displayOn = state().ui->displayOn();
+            alertsWatch = state().ui->routeAlertsWatchAsleep();
             periodMs = state().settings.refreshSec * 1000u;
         }
-        if (!displayOn) continue;  // nobody is looking: save power and data
+        if (!displayOn && !alertsWatch) continue;  // nobody is looking: save power and data
+        // Asleep, only the route alerts look: rarely, and nothing comes sooner.
+        if (!displayOn) periodMs = pr::RouteAlertWatch::kAsleepEverySec * 1000u;
         // While the phone is feeding us, only probe the Wi-Fi now and then.
         if (s_wifiFailures >= kWifiFailuresBeforePhone && blePhoneReady() && periodMs < 30000) periodMs = 30000;
 
         const uint32_t now = nowMs();
-        if (s_kick || lastFetch == 0 || now - lastFetch >= periodMs) {
+        if ((s_kick && displayOn) || lastFetch == 0 || now - lastFetch >= periodMs) {
             s_kick = false;
             lastFetch = now | 1;
             fetchOnce();
@@ -146,6 +181,7 @@ void task(void*) {
 
 void sourcesInit() {
     s_routeQueue = xQueueCreate(8, sizeof(RouteRequest));
+    s_alertRouteQueue = xQueueCreate(8, sizeof(RouteRequest));
     xTaskCreatePinnedToCore(task, "sources", 8192, nullptr, 3, &s_task, 0);
 }
 
@@ -159,6 +195,13 @@ void sourcesRequestRoute(const char* callsign) {
     RouteRequest req = {};
     snprintf(req.callsign, sizeof req.callsign, "%s", callsign);
     if (s_routeQueue) xQueueSend(s_routeQueue, &req, 0);
+    if (s_task) xTaskNotifyGive(s_task);
+}
+
+void sourcesRequestAlertRoute(const char* callsign) {
+    RouteRequest req = {};
+    snprintf(req.callsign, sizeof req.callsign, "%s", callsign);
+    if (s_alertRouteQueue) xQueueSend(s_alertRouteQueue, &req, 0);  // full: dropped, asked again later
     if (s_task) xTaskNotifyGive(s_task);
 }
 

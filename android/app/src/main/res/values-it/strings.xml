@@ -142,6 +142,33 @@
     <string name="sound_overhead">Avvisa quando un aereo passa vicino</string>
     <string name="sound_emergency">Avvisa quando un aereo è in emergenza</string>
 
+    <!-- Route alerts -->
+    <string name="route_alerts_title">Avvisi di tratta</string>
+    <string name="route_alerts_explain">Il dispositivo mostra un avviso, finché non premi un tasto, quando un aereo in volo da o per gli aeroporti qui sotto passa a meno di 10 km da te: dal telefono mentre la mappa lo segue, altrimenti dal centro della mappa (15 km a display spento, che allora guarda ogni 2 minuti e si accende). Al massimo 4 avvisi.</string>
+    <string name="route_alerts_on">Mostra gli avvisi di tratta</string>
+    <string name="route_alerts_add">Aggiungi avviso</string>
+    <string name="route_alert_change">Modifica avviso</string>
+    <string name="route_alert_city">Città</string>
+    <string name="route_alert_route">Tratta</string>
+    <string name="route_alert_city_explain">Voli da o per %1$s</string>
+    <string name="route_alert_route_explain">Voli da %1$s a %2$s</string>
+    <string name="route_alert_airport">Aeroporto</string>
+    <string name="route_alert_from">Da</string>
+    <string name="route_alert_to">A</string>
+    <string name="route_alert_code_hint">Codice IATA, 3 lettere: CTA</string>
+    <string name="route_alert_label">Testo sul display</string>
+    <string name="route_alert_label_hint">Fino a 8 caratteri</string>
+    <string name="route_alert_icon">Immagine</string>
+    <string name="route_alert_save">Salva</string>
+    <string-array name="route_alert_icons">
+        <item>Mosca</item>
+        <item>Aereo</item>
+        <item>Cuore</item>
+        <item>Stella</item>
+        <item>Casa</item>
+        <item>Valigia</item>
+    </string-array>
+
     <!-- SD card -->
     <string name="card_title">Scheda SD</string>
     <string name="card_none">Nessuna scheda nel dispositivo. Se l\'hai appena inserita, tocca Monta.</string>

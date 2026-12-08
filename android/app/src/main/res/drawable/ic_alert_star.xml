@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?android:attr/colorControlNormal">
+    <!-- The star the device shows with a route alert: its 16 x 16 picture (firmware/components/core/src/icons.cpp). -->
+    <path android:fillColor="#FF000000" android:pathData="M11,4h2v1h-2zM11,5h2v1h-2zM10,6h4v1h-4zM10,7h4v1h-4zM9,8h6v1h-6zM4,9h16v1h-16zM5,10h14v1h-14zM6,11h12v1h-12zM7,12h10v1h-10zM8,13h8v1h-8zM8,14h8v1h-8zM7,15h4v1h-4zM13,15h4v1h-4zM7,16h3v1h-3zM14,16h3v1h-3zM6,17h3v1h-3zM15,17h3v1h-3zM6,18h2v1h-2zM16,18h2v1h-2z" />
+</vector>

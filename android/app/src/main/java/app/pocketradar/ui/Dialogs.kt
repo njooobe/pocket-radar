@@ -6,13 +6,19 @@ import android.location.Geocoder
 import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -20,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,7 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -38,8 +48,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.pocketradar.R
+import app.pocketradar.ble.AlertIcon
 import app.pocketradar.ble.Place
 import app.pocketradar.ble.Proto
+import app.pocketradar.ble.RouteAlertRule
+import app.pocketradar.ble.alertLabel
+import app.pocketradar.ble.alertLabelChar
+import app.pocketradar.ble.iataCode
 import app.pocketradar.ble.utf8Prefix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,6 +92,99 @@ private fun PlaceNameField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
         modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** A label as typed: only what the display can draw, in capitals as it shows them, at most 8 characters. */
+internal fun alertLabelTyped(text: String): String =
+    text.uppercase(Locale.ROOT).filter(::alertLabelChar).take(Proto.ALERT_LABEL_CHARS)
+
+/** An airport's code as typed: letters and digits, in capitals, at most 3. */
+internal fun iataTyped(text: String): String =
+    text.uppercase(Locale.ROOT).filter { it in 'A'..'Z' || it in '0'..'9' }.take(3)
+
+@Composable
+private fun AirportField(value: String, onValueChange: (String) -> Unit, label: Int) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValueChange(iataTyped(it)) },
+        label = { Text(stringResource(label)) },
+        supportingText = { Text(stringResource(R.string.route_alert_code_hint)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** A new route alert ([current] null), or a change to [current]. */
+@Composable
+fun RouteAlertDialog(current: RouteAlertRule?, onDismiss: () -> Unit, onSave: (RouteAlertRule) -> Unit) {
+    var route by rememberSaveable { mutableStateOf(current?.isRoute ?: false) }
+    var from by rememberSaveable { mutableStateOf(current?.from ?: "") }
+    var to by rememberSaveable { mutableStateOf(current?.to ?: "") }
+    var label by rememberSaveable { mutableStateOf(alertLabelTyped(current?.label ?: "")) }
+    var icon by rememberSaveable { mutableIntStateOf((current?.icon ?: AlertIcon.FLY).code) }
+    val iconNames = stringArrayResource(R.array.route_alert_icons)
+    val valid = iataCode(from) && (!route || iataCode(to)) && alertLabel(label)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (current == null) R.string.route_alerts_add else R.string.route_alert_change)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !route,
+                        onClick = { route = false },
+                        label = { Text(stringResource(R.string.route_alert_city)) },
+                    )
+                    FilterChip(
+                        selected = route,
+                        onClick = { route = true },
+                        label = { Text(stringResource(R.string.route_alert_route)) },
+                    )
+                }
+                AirportField(from, { from = it }, if (route) R.string.route_alert_from else R.string.route_alert_airport)
+                if (route) AirportField(to, { to = it }, R.string.route_alert_to)
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = alertLabelTyped(it) },
+                    label = { Text(stringResource(R.string.route_alert_label)) },
+                    supportingText = { Text(stringResource(R.string.route_alert_label_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.route_alert_icon), style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    AlertIcon.entries.forEach { choice ->
+                        val chosen = icon == choice.code
+                        IconToggleButton(
+                            checked = chosen,
+                            onCheckedChange = { icon = choice.code },
+                            modifier = Modifier.size(40.dp).background(
+                                if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                CircleShape,
+                            ),
+                        ) {
+                            Icon(
+                                painterResource(choice.drawable),
+                                iconNames.getOrElse(choice.code) { choice.name },
+                                tint = if (chosen) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = { onSave(RouteAlertRule(from, if (route) to else "", AlertIcon.of(icon), label.trim())) },
+            ) { Text(stringResource(R.string.route_alert_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

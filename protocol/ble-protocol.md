@@ -159,6 +159,22 @@ card" below).
 After 2, 3, 4 and 5 the device sends CardInfo when it has finished. After 7 it
 sends FileState for each file it downloads.
 
+**`0x0A` RouteAlertsSet** — the rules of the route alerts: the device shows a
+note when an aircraft in flight on a route they name comes within 10 km of the
+user (the phone, while the map follows it; otherwise the middle of the map),
+15 km while the display is off.
+The device saves them and answers RouteAlerts.
+
+| Offset | Type | Contents |
+|---|---|---|
+| 1 | u8 | bit 0 = the route alerts are on |
+| 2 | u8 | how many rules follow (at most 4) |
+| 3 | 26 × n | each: kind (u8: 0 = a city, flights from or to `from`; 1 = a route, flights from `from` to `to`), `from` (4: IATA code, 3 letters or digits), `to` (4, empty for a city), icon (u8: 0 = fly, 1 = plane, 2 = heart, 3 = star, 4 = house, 5 = suitcase), label (16: at most 8 characters, shown in capitals) |
+
+A rule that cannot be read (a code that is not one, a route without its
+second airport) is dropped; an unknown kind counts as a city, an unknown icon
+as the fly.
+
 ### Device to phone
 
 **`0x81` Status**
@@ -178,7 +194,7 @@ every change.
 | 1 | i32 | latitude of the center |
 | 5 | i32 | longitude of the center |
 | 9 | u16 | radius to cover, nautical miles |
-| 11 | u8 | interval between snapshots, seconds; 0 = send nothing (display off) |
+| 11 | u8 | interval between snapshots, seconds; 0 = send nothing (display off); 120 = the display is off but the route alerts watch: the center is the user, the radius 15 km, and the pace holds even when the view changes |
 | 12 | u8 | bit 0 = aircraft from the phone are needed, bit 1 = the place is the phone: the device needs its position (the center is there, unless the map was moved with the keys) |
 
 When bit 0 is off the device is downloading the aircraft by itself over Wi-Fi
@@ -215,6 +231,9 @@ the device is downloading by itself.
 | 27 | 20 × n | the folder's files: name (16), size (u32) |
 | 27 + 20 × n | u8 | how many of the files this firmware downloads follow (at most 6); an older firmware ends the message before this byte |
 | 28 + 20 × n | 27 × m | each: name on the card (16), the format of it this firmware reads (u16), size of the one on the card (u32, 0 = not there), its CRC-32 (u32), u8 with bit 0 = the CRC-32 is known (the device put the file there itself) |
+
+**`0x87` RouteAlerts** — the rules of the route alerts, as in RouteAlertsSet.
+Sent after Hello and RouteAlertsSet.
 
 ## Settings (TLV)
 

@@ -10,12 +10,14 @@ set(PR_CORE_SRCS
     src/font_data.cpp
     src/format.cpp
     src/geo.cpp
+    src/icons.cpp
     src/gzip.cpp
     src/inflate.cpp
     src/keys.cpp
     src/map_file.cpp
     src/protocol.cpp
     src/relief.cpp
+    src/route_alerts.cpp
     src/settings.cpp
     src/sprites.cpp
     src/strings.cpp

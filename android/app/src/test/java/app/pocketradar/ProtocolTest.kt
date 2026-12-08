@@ -1,6 +1,7 @@
 package app.pocketradar
 
 import app.pocketradar.ble.AircraftReport
+import app.pocketradar.ble.AlertIcon
 import app.pocketradar.ble.CardAction
 import app.pocketradar.ble.CardState
 import app.pocketradar.ble.FileStatus
@@ -9,7 +10,10 @@ import app.pocketradar.ble.DeviceMessage
 import app.pocketradar.ble.Place
 import app.pocketradar.ble.Proto
 import app.pocketradar.ble.Reassembler
+import app.pocketradar.ble.RouteAlertRule
+import app.pocketradar.ble.RouteAlerts
 import app.pocketradar.ble.RouteInfo
+import app.pocketradar.ble.alertLabel
 import app.pocketradar.ble.applyConfig
 import app.pocketradar.ble.decodeConfig
 import app.pocketradar.ble.decodeDeviceMessage
@@ -20,14 +24,17 @@ import app.pocketradar.ble.encodeFileData
 import app.pocketradar.ble.encodeHello
 import app.pocketradar.ble.encodeLocation
 import app.pocketradar.ble.encodeRoute
+import app.pocketradar.ble.encodeRouteAlertsSet
 import app.pocketradar.ble.encodeTraffic
 import app.pocketradar.ble.fragment
+import app.pocketradar.ble.iataCode
 import app.pocketradar.ble.nearestAircraft
 import app.pocketradar.ble.plainFileName
 import app.pocketradar.ble.textField
 import app.pocketradar.data.AdsbApi
 import app.pocketradar.ui.dimBefore
 import app.pocketradar.ui.dimChoices
+import app.pocketradar.ui.alertLabelTyped
 import app.pocketradar.ui.dimLimit
 import app.pocketradar.ui.placeNameTaken
 import app.pocketradar.ui.sleepBefore
@@ -123,6 +130,48 @@ class ProtocolTest {
 
         assertTrue(plainFileName("basemap.prmap") && plainFileName("a-b_c.1234567890"))
         assertFalse(plainFileName("a-b_c.12345678901") || plainFileName(".x") || plainFileName("../x") || plainFileName(""))
+    }
+
+    @Test
+    fun routeAlerts() {
+        // What the device says: each rule as the vector lists it.
+        val v = vectors.getJSONObject("routeAlerts")
+        val told = (decodeDeviceMessage(bytes(expected("routeAlerts"))) as DeviceMessage.Alerts).alerts
+        assertEquals(v.getBoolean("enabled"), told.enabled)
+        val rules = v.getJSONArray("rules")
+        assertEquals(rules.length(), told.rules.size)
+        for (i in 0 until rules.length()) {
+            val r = rules.getJSONObject(i)
+            val rule = told.rules[i]
+            assertEquals(r.getInt("kind") == 1, rule.isRoute)
+            assertEquals(r.getString("from"), rule.from)
+            assertEquals(r.getString("to"), rule.to)
+            assertEquals(r.getInt("icon"), rule.icon.code)
+            assertEquals(r.getString("label"), rule.label)
+        }
+        // The rule that comes first on a new device.
+        assertEquals(RouteAlerts().rules, told.rules.take(1))
+
+        // What the phone sends.
+        val set = vectors.getJSONObject("routeAlertsSet").getJSONArray("rules").getJSONObject(0)
+        val alerts = RouteAlerts(
+            enabled = false,
+            rules = listOf(RouteAlertRule(set.getString("from"), set.getString("to"), AlertIcon.of(set.getInt("icon")), set.getString("label"))),
+        )
+        assertEquals(expected("routeAlertsSet"), hex(encodeRouteAlertsSet(alerts)))
+
+        // A message cut short keeps the rules it holds whole.
+        val whole = bytes(expected("routeAlerts"))
+        val cut = (decodeDeviceMessage(whole.copyOf(whole.size - 1)) as DeviceMessage.Alerts).alerts
+        assertEquals(1, cut.rules.size)
+
+        // What can be typed.
+        assertTrue(iataCode("CTA") && iataCode("fco") && iataCode("A1B"))
+        assertFalse(iataCode("CT") || iataCode("CTAX") || iataCode("C-A"))
+        assertTrue(alertLabel("BZZ") && alertLabel("PAPÀ") && alertLabel("12345678"))
+        assertFalse(alertLabel("") || alertLabel("   ") || alertLabel("123456789") || alertLabel("€"))
+        assertEquals("CITTÀ!", alertLabelTyped("città!€"))
+        assertEquals("ABCDEFGH", alertLabelTyped("abcdefghij"))
     }
 
     @Test
