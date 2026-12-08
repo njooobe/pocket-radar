@@ -265,6 +265,12 @@ private:
     LatLon movedFromPos_;         // and where that place was
     uint32_t settleAtMs_ = 0;     // the view stopped moving: ask for its aircraft then (0: nothing waits)
     uint32_t lastKeyMs_ = 0;
+    // A route alert woke the display then: Sleep and the dimming count from
+    // the later of this and the last key; Auto off only from the last key.
+    uint32_t alertWokeMs_ = 0;
+    uint32_t awakeSinceMs() const {
+        return alertWokeMs_ && int32_t(alertWokeMs_ - lastKeyMs_) > 0 ? alertWokeMs_ : lastKeyMs_;
+    }
     uint32_t offAskedForMs_ = 0;  // the lastKeyMs_ for which the host was asked to switch off: once for each
     uint32_t nowMs_ = 0;           // time of the latest key or frame
     uint32_t lastRouteAskMs_ = 0;  // limits how often a missing route is asked again

@@ -301,7 +301,8 @@ void Ui::askAlertRoute(void* ctx, const char* callsign) {
 
 // Once per snapshot, like the other alerts. A new note lights the display up,
 // asleep too: it stays until a key closes it, and if the display goes back to
-// sleep first (its timer starts again now) it is there at the next look.
+// sleep first (its Sleep timer starts again now; Auto off does not) it is there
+// at the next look.
 void Ui::lookForRouteAlerts(uint32_t nowMs) {
     if (traffic_.generation() == routeAlertGeneration_) return;
     routeAlertGeneration_ = traffic_.generation();
@@ -311,7 +312,7 @@ void Ui::lookForRouteAlerts(uint32_t nowMs) {
     if (!routeWatch_.look(*alerts_, traffic_, routes_, alertHere(), radiusKm, nowMs, askAlertRoute, this)) return;
     if (asleep_ || dimmed_) {
         asleep_ = dimmed_ = false;
-        lastKeyMs_ = nowMs;
+        alertWokeMs_ = nowMs ? nowMs : 1;  // not a key: Auto off keeps counting from the last one
         host_.setBacklight(s_.brightness);
     }
 }
@@ -761,14 +762,14 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         offAskedForMs_ = lastKeyMs_;
         host_.powerOff();
     }
-    if (!asleep_ && s_.screenTimeoutSec && nowMs - lastKeyMs_ > uint32_t(s_.screenTimeoutSec) * 1000u) {
+    if (!asleep_ && s_.screenTimeoutSec && nowMs - awakeSinceMs() > uint32_t(s_.screenTimeoutSec) * 1000u) {
         asleep_ = true;
         dimmed_ = false;
         host_.setBacklight(0);
     }
     if (asleep_) return;
     // The light is what draws most: lowered when nobody has touched a key for a while.
-    const bool idle = s_.dimAfterSec && nowMs - lastKeyMs_ > uint32_t(s_.dimAfterSec) * 1000u && !st.passkey && !updating_;
+    const bool idle = s_.dimAfterSec && nowMs - awakeSinceMs() > uint32_t(s_.dimAfterSec) * 1000u && !st.passkey && !updating_;
     if (idle != dimmed_) {
         dimmed_ = idle;
         host_.setBacklight(backlightNow());

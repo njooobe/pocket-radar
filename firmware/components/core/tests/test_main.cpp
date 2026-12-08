@@ -5106,7 +5106,9 @@ struct AlertHost : Host {
     std::vector<std::string> alertRoutes;
     std::string route;
     int backlight = -1;
+    int powerOffs = 0;
     void requestAlertRoute(const char* cs) override { alertRoutes.push_back(cs); }
+    void powerOff() override { ++powerOffs; }
     void requestRoute(const char* cs) override { route = cs; }
     void setBacklight(uint8_t pct) override { backlight = pct; }
 };
@@ -5462,6 +5464,66 @@ static void testRouteAlerts() {
         t.endSnapshot();
         ui.render(fb, st, now += 1000);
         CHECK(ui.displayOn() && !ui.routeAlertOnScreen());
+    }
+
+    // An alert that wakes the display is not a key: Sleep counts from it, Auto
+    // off still from the last key.
+    {
+        Settings s;
+        s.setDefaults();
+        s.places[0].pos = cta;
+        s.screenTimeoutSec = 120;
+        s.dimAfterSec = 30;
+        s.offAfterSec = 600;
+        Traffic t;
+        RouteCache routes;
+        AlertHost host;
+        Ui ui(s, t, routes, nullptr, host);
+        RouteAlerts rules;
+        rules.setDefaults();
+        ui.setRouteAlerts(&rules);
+        std::vector<Color> px(kScreenW * kScreenH, 0);
+        Canvas fb(px.data(), kScreenW, kScreenH);
+        Status st;
+        st.link = LinkKind::Wifi;
+        st.hasData = true;
+        st.version = "test";
+        const uint32_t key = 1000;
+        ui.render(fb, st, key);
+        ui.key(Key::Ok, key);  // the last key
+        ui.render(fb, st, key + 121000);
+        CHECK(!ui.displayOn());
+
+        Aircraft near = plane(0xE1, cta.lat + 0.05, cta.lon, 200, 0);
+        std::strcpy(near.callsign, "AZA3");
+        routes.put(knownRoute("AZA3", "FCO", fco, "CTA", cta));
+        t.beginSnapshot();
+        t.add(near, 0);
+        t.endSnapshot();
+        const uint32_t woke = key + 550000;
+        ui.render(fb, st, woke);
+        CHECK(ui.displayOn() && ui.routeAlertOnScreen() && host.backlight == s.brightness);
+        ui.render(fb, st, woke + 20000);
+        CHECK(host.backlight == s.brightness);  // the dimming counts from the alert too
+        CHECK(host.powerOffs == 0);
+
+        // Ten minutes after the last key: Auto off, though the alert came 51 s ago
+        // and the display is still on.
+        ui.render(fb, st, key + 601000);
+        CHECK(host.powerOffs == 1 && ui.displayOn());
+        // Sleep: two minutes after the alert, not after the key.
+        ui.render(fb, st, woke + 119000);
+        CHECK(ui.displayOn());
+        ui.render(fb, st, woke + 121000);
+        CHECK(!ui.displayOn() && ui.routeAlertOnScreen());
+
+        // A key is a key: both timers start again from it.
+        const uint32_t again = woke + 200000;
+        ui.key(Key::Ok, again);
+        ui.render(fb, st, again + 119000);
+        CHECK(ui.displayOn() && host.powerOffs == 1);
+        ui.render(fb, st, again + 601000);
+        CHECK(host.powerOffs == 2);
     }
 }
 
