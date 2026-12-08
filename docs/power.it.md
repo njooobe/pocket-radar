@@ -212,6 +212,7 @@ tools/dev/radarctl.py try listen 10   # il Wi-Fi ascolta un beacon su dieci inve
 tools/dev/radarctl.py power test 90   # la USB tace per 90 secondi: il chip dorme come a batteria
 tools/dev/radarctl.py power           # quote di tempo, risvegli al secondo, stima, chi ha lavorato
 tools/dev/radarctl.py power tasks 10  # chi tiene sveglio il processore (con la USB collegata)
+tools/dev/radarctl.py power stacks    # quanta pila ogni attività non ha mai usato
 ```
 
 Con un computer sulla porta USB il chip non dorme (la porta smetterebbe di

@@ -235,8 +235,11 @@ void cardFilesInit() {
         return;
     }
     s_rx = new pr::FileReceiver(buffer, kWindow);
-    // Above the log copier (1), below the interface and the radios.
-    xTaskCreate(task, "cardfiles", 4096, nullptr, 2, &s_task);
+    // Above the log copier (1), below the interface and the radios. The stack:
+    // of 4096 bytes, 180 were left after looking at the card's files once
+    // ("power stacks" tells), and a build with the card driver's detailed
+    // log went past the end at every start.
+    xTaskCreate(task, "cardfiles", 8192, nullptr, 2, &s_task);
     wake(kInfo);  // ready for the first question
 }
 

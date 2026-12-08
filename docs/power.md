@@ -204,6 +204,7 @@ tools/dev/radarctl.py try listen 10   # Wi-Fi listens to one beacon in ten inste
 tools/dev/radarctl.py power test 90   # USB stays quiet for 90 seconds: the chip sleeps as on a battery
 tools/dev/radarctl.py power           # shares of time, wake-ups a second, estimate, who worked
 tools/dev/radarctl.py power tasks 10  # who keeps the processor awake (with USB connected)
+tools/dev/radarctl.py power stacks    # how much of its stack each task has never needed
 ```
 
 With a computer on the USB port the chip does not sleep (the port would stop

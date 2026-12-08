@@ -45,6 +45,7 @@ const char kHelp[] =
     "  try listen <1-20>           in deep sleep, one beacon in so many is listened to (3): joins again\n"
     "  try adsb.fi|adsb.lol off|on an aircraft service off for a test: it does not answer\n"
     "  power tasks [seconds]       who keeps the processor awake\n"
+    "  power stacks                how much stack each task has never needed\n"
     "  power [raw|test seconds]    how much the processor sleeps, and the estimated draw; a sleep test\n"
     "  sd [ls|log [lines]|free|mount|eject]  the SD card: state, files, log, free space\n"
     "  sd fetch <url> <name> [crc32]  downloads a file into the card's folder (see radarctl.py sd put)\n"
@@ -606,6 +607,8 @@ void run(int argc, char** argv) {
         if (argc >= 3 && !strcmp(argv[1], "test")) {
             powerTest(atoi(argv[2]));
             printf("sleep test started: the USB port is silent while it lasts, then 'power' gives the result\n");
+        } else if (argc >= 2 && !strcmp(argv[1], "stacks")) {
+            powerStacks();
         } else if (argc >= 2 && !strcmp(argv[1], "tasks")) {
             powerTasks(argc >= 3 ? atoi(argv[2]) : 5);
         } else {

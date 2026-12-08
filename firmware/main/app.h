@@ -217,6 +217,7 @@ void powerInit();                          // last thing at start
 void powerPrint(bool raw);                 // for the console
 void powerTest(int seconds);               // sleep for a while even with a computer on the USB port
 void powerTasks(int seconds);              // for the console: who worked in the next seconds
+void powerStacks();                        // for the console: how much stack each task has never needed
 void powerHoldFast(bool hold);             // for tests: keep the processor at full speed
 
 // ---- console.cpp: commands over USB -------------------------------------------

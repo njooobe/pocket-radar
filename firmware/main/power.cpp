@@ -339,6 +339,15 @@ void powerTasks(int seconds) {
     describeTasks(a, b);
 }
 
+void powerStacks() {
+    static TaskStatus_t status[kMaxTasks];  // the console's alone
+    const UBaseType_t n = uxTaskGetSystemState(status, kMaxTasks, nullptr);
+    printf("stacks        (bytes never used so far: the smaller, the closer a task came to its end)\n");
+    for (UBaseType_t i = 0; i < n; ++i) {
+        printf("  %-15s %6u\n", status[i].pcTaskName, unsigned(status[i].usStackHighWaterMark));
+    }
+}
+
 void powerPrint(bool raw) {
     if (raw) {
         esp_pm_dump_locks(stdout);
