@@ -250,6 +250,16 @@ bool decodeLocation(const uint8_t* msg, size_t len, LatLon& p) {
     return true;
 }
 
+size_t encodeRouteAlertsMsg(Msg type, const RouteAlerts& a, uint8_t* out) {
+    out[0] = uint8_t(type);
+    return 1 + encodeRouteAlerts(a, out + 1, kRouteAlertsMaxBytes);
+}
+
+bool decodeRouteAlertsMsg(const uint8_t* msg, size_t len, Msg type, RouteAlerts& a) {
+    if (len < 1 || msg[0] != uint8_t(type)) return false;
+    return decodeRouteAlerts(msg + 1, len - 1, a);
+}
+
 // ------------------------------------------------------------------ files ----
 
 namespace {

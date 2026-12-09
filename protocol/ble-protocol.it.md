@@ -158,6 +158,22 @@ scheda» più avanti).
 Dopo 2, 3, 4 e 5 il dispositivo manda CardInfo quando ha finito. Dopo 7 manda
 FileState per ogni file che scarica.
 
+**`0x0A` RouteAlertsSet** — le regole degli avvisi di tratta: il dispositivo
+mostra un avviso quando un aereo in volo su una tratta che nominano arriva a
+meno di 10 km dall'utente (il telefono, mentre la mappa lo segue; altrimenti il
+centro della mappa), 15 km mentre il display è spento. Il dispositivo le salva
+e risponde RouteAlerts.
+
+| Offset | Tipo | Contenuto |
+|---|---|---|
+| 1 | u8 | bit 0 = gli avvisi di tratta sono accesi |
+| 2 | u8 | quante regole seguono (al massimo 4) |
+| 3 | 26 × n | per ciascuna: tipo (u8: 0 = una città, voli da o per `da`; 1 = una tratta, voli da `da` ad `a`), `da` (4: codice IATA, 3 lettere o cifre), `a` (4, vuoto per una città), icona (u8: 0 = mosca, 1 = aereo, 2 = cuore, 3 = stella, 4 = casa, 5 = valigia), etichetta (16: al massimo 8 caratteri, mostrata in maiuscolo) |
+
+Una regola che non si legge (un codice che non lo è, una tratta senza il
+secondo aeroporto) viene scartata; un tipo sconosciuto vale come città,
+un'icona sconosciuta come la mosca.
+
 ### Dal dispositivo al telefono
 
 **`0x81` Status**
@@ -177,7 +193,7 @@ Hello e a ogni cambiamento.
 | 1 | i32 | latitudine del centro |
 | 5 | i32 | longitudine del centro |
 | 9 | u16 | raggio da coprire, miglia nautiche |
-| 11 | u8 | intervallo tra le fotografie, secondi; 0 = non inviare nulla (display spento) |
+| 11 | u8 | intervallo tra le fotografie, secondi; 0 = non inviare nulla (display spento); 120 = il display è spento ma gli avvisi di tratta guardano: il centro è l'utente, il raggio 15 km, e il ritmo vale anche quando la vista cambia |
 | 12 | u8 | bit 0 = servono gli aerei dal telefono, bit 1 = il luogo è il telefono: al dispositivo serve la sua posizione (il centro è lì, a meno che la mappa non sia stata spostata con i tasti) |
 
 Se il bit 0 è spento il dispositivo sta scaricando gli aerei da solo con il
@@ -215,6 +231,9 @@ che il dispositivo sta scaricando da solo.
 | 27 | 20 × n | file della cartella: nome (16), dimensione (u32) |
 | 27 + 20 × n | u8 | quanti seguono dei file che questo firmware scarica (al massimo 6); un firmware più vecchio chiude il messaggio prima di questo byte |
 | 28 + 20 × n | 27 × m | per ciascuno: nome sulla scheda (16), formato che questo firmware ne legge (u16), dimensione di quello sulla scheda (u32, 0 = non c'è), suo CRC-32 (u32), u8 con bit 0 = il CRC-32 è noto (il file ce l'ha messo il dispositivo) |
+
+**`0x87` RouteAlerts** — le regole degli avvisi di tratta, come in
+RouteAlertsSet. Mandato dopo Hello e RouteAlertsSet.
 
 ## Impostazioni (TLV)
 

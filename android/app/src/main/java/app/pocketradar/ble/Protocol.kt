@@ -27,6 +27,7 @@ object Proto {
     const val FILE_BEGIN = 0x07
     const val FILE_DATA = 0x08
     const val CARD_ASK = 0x09
+    const val ROUTE_ALERTS_SET = 0x0A
 
     // device -> phone
     const val STATUS = 0x81
@@ -35,6 +36,7 @@ object Proto {
     const val CONFIG = 0x84
     const val FILE_STATE = 0x85
     const val CARD_INFO = 0x86
+    const val ROUTE_ALERTS = 0x87
 
     const val FIRST = 0x01
     const val LAST = 0x02
@@ -51,6 +53,11 @@ object Proto {
     const val FILE_NAME_FIELD = 16
     const val FILE_DATA_HEADER = 5
     const val CARD_DATA = FILE_NAME_FIELD + 2 + 4 + 4 + 1  // one of the files the firmware downloads, in CardInfo
+
+    const val MAX_ROUTE_ALERTS = 4
+    const val ALERT_LABEL_CHARS = 8
+    const val ALERT_LABEL_BYTES = 16
+    const val ROUTE_RULE = 1 + 4 + 4 + 1 + ALERT_LABEL_BYTES  // one rule, in RouteAlerts and RouteAlertsSet
 }
 
 /** Settings tags, shared with the device's own storage format. */
@@ -233,6 +240,48 @@ data class CardInfo(
     val data: List<CardData> = emptyList(),
 )
 
+/** The pictures the device can show with a route alert, in the protocol's order. */
+enum class AlertIcon(val code: Int) {
+    FLY(0), PLANE(1), HEART(2), STAR(3), HOUSE(4), SUITCASE(5);
+
+    companion object {
+        fun of(code: Int): AlertIcon = entries.firstOrNull { it.code == code } ?: FLY
+    }
+}
+
+/**
+ * A route alert: aircraft in flight from or to [from] (a city: [to] empty), or
+ * from [from] to [to] (a route). Codes are IATA's; [label] is what the device
+ * shows, in capitals.
+ */
+data class RouteAlertRule(
+    val from: String,
+    val to: String = "",
+    val icon: AlertIcon = AlertIcon.FLY,
+    val label: String,
+) {
+    val isRoute: Boolean get() = to.isNotEmpty()
+}
+
+data class RouteAlerts(
+    val enabled: Boolean = true,
+    val rules: List<RouteAlertRule> = listOf(DEFAULT_ROUTE_ALERT),
+)
+
+/** The one the device has until told otherwise: any flight from or to Catania. */
+val DEFAULT_ROUTE_ALERT = RouteAlertRule(from = "CTA", icon = AlertIcon.FLY, label = "BZZ")
+
+/** An airport's IATA code: three letters or digits. */
+fun iataCode(text: String): Boolean = text.length == 3 && text.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
+
+/** A character the device's font draws (it shows lowercase as capitals). */
+fun alertLabelChar(c: Char): Boolean =
+    c in ' '..'~' || c == '\u00B0' || c == '\u00A9' || (c in '\u00C0'..'\u00FE' && c != '\u00D7' && c != '\u00F7')
+
+/** A label the device can show: 1 to 8 characters it can draw, not only spaces. */
+fun alertLabel(text: String): Boolean =
+    text.length in 1..Proto.ALERT_LABEL_CHARS && text.all(::alertLabelChar) && text.isNotBlank()
+
 sealed interface DeviceMessage {
     data class Status(val status: DeviceStatus) : DeviceMessage
     data class View(val view: ViewRequest) : DeviceMessage
@@ -240,6 +289,7 @@ sealed interface DeviceMessage {
     data class Config(val config: DeviceConfig) : DeviceMessage
     data class File(val state: FileState) : DeviceMessage
     data class Card(val info: CardInfo) : DeviceMessage
+    data class Alerts(val alerts: RouteAlerts) : DeviceMessage
 }
 
 // ---------------------------------------------------------------- helpers ----
@@ -353,6 +403,18 @@ fun encodeFileData(offset: Long, data: ByteArray, from: Int, length: Int): ByteA
 fun encodeCardAsk(action: CardAction, name: String = ""): ByteArray =
     buffer(2 + Proto.FILE_NAME_FIELD).put(Proto.CARD_ASK.toByte()).put(action.code.toByte())
         .put(textField(name, Proto.FILE_NAME_FIELD)).array()
+
+fun encodeRouteAlertsSet(a: RouteAlerts): ByteArray {
+    val rules = a.rules.take(Proto.MAX_ROUTE_ALERTS)
+    val b = buffer(3 + rules.size * Proto.ROUTE_RULE).put(Proto.ROUTE_ALERTS_SET.toByte())
+        .put((if (a.enabled) 1 else 0).toByte()).put(rules.size.toByte())
+    for (r in rules) {
+        b.put((if (r.isRoute) 1 else 0).toByte()).put(textField(r.from.uppercase(), 4))
+            .put(textField(if (r.isRoute) r.to.uppercase() else "", 4)).put(r.icon.code.toByte())
+            .put(textField(r.label, Proto.ALERT_LABEL_BYTES))
+    }
+    return b.array()
+}
 
 fun encodeRoute(r: RouteInfo): ByteArray {
     val airports = r.airports.takeIf { r.found }
@@ -622,6 +684,22 @@ fun decodeDeviceMessage(msg: ByteArray): DeviceMessage? {
                     data = data,
                 )
             )
+        }
+        Proto.ROUTE_ALERTS -> if (msg.size < 3) null else {
+            val count = minOf(msg[2].toInt() and 0xFF, (msg.size - 3) / Proto.ROUTE_RULE, Proto.MAX_ROUTE_ALERTS)
+            val rules = (0 until count).mapNotNull {
+                val at = 3 + it * Proto.ROUTE_RULE
+                val route = msg[at].toInt() == 1
+                val from = readText(msg, at + 1, 3)
+                val to = if (route) readText(msg, at + 5, 3) else ""
+                RouteAlertRule(
+                    from = from,
+                    to = to,
+                    icon = AlertIcon.of(msg[at + 9].toInt() and 0xFF),
+                    label = readText(msg, at + 10, Proto.ALERT_LABEL_BYTES),
+                ).takeIf { iataCode(from) && (!route || iataCode(to)) }
+            }
+            DeviceMessage.Alerts(RouteAlerts(enabled = msg[1].toInt() and 1 != 0, rules = rules))
         }
         else -> null
     }

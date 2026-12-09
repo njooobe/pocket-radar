@@ -33,6 +33,7 @@ struct State {
     pr::Settings settings;
     pr::Traffic traffic;
     pr::RouteCache routes;
+    pr::RouteAlerts routeAlerts;                  // the rules of the route alerts, from the app
     pr::Basemap basemap;
     std::unique_ptr<pr::Ui> ui;
 
@@ -72,11 +73,14 @@ void settingsFlush();
 void wifiListChanged();
 // Applies settings changed from outside the interface (console, phone).
 void settingsApplied();
+// Stores the rules of the route alerts (State::routeAlerts). Call with the mutex held.
+void routeAlertsSave();
 
 // ---- sources.cpp: where the aircraft come from --------------------------------
 void sourcesInit();
 void sourcesViewChanged();                 // fetch again now
 void sourcesRequestRoute(const char* callsign);
+void sourcesRequestAlertRoute(const char* callsign);  // for the route alerts: paced, and dropped when too many wait
 bool sourcesWantPhoneTraffic();            // true when the phone has to provide the data
 pr::LinkKind sourcesLink();                // for the status bar
 

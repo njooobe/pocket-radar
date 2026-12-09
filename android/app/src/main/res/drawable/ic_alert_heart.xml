@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?android:attr/colorControlNormal">
+    <!-- The heart the device shows with a route alert: its 16 x 16 picture (firmware/components/core/src/icons.cpp). -->
+    <path android:fillColor="#FF000000" android:pathData="M6,6h4v1h-4zM14,6h4v1h-4zM5,7h6v1h-6zM13,7h6v1h-6zM4,8h16v1h-16zM4,9h16v1h-16zM4,10h16v1h-16zM5,11h14v1h-14zM6,12h12v1h-12zM7,13h10v1h-10zM8,14h8v1h-8zM9,15h6v1h-6zM10,16h4v1h-4zM11,17h2v1h-2z" />
+</vector>

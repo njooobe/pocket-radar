@@ -81,6 +81,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     private var view: ViewRequest? = null
     /** What to download right now; null while the device needs nothing from the phone. */
     private val trafficRequest = MutableStateFlow<ViewRequest?>(null)
+    private var lastRoundAt = 0L  // when the latest download of the aircraft started (elapsed realtime)
     private var wakeLock: PowerManager.WakeLock? = null
     private var stopping = false           // being destroyed: the notification must not come back
     private var locationActive = false
@@ -175,7 +176,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         Radar.update {
             it.copy(
                 link = Link.Stopped, status = null, config = null, view = null, aircraftSent = null, card = null,
-                cardTransfer = null,
+                cardTransfer = null, routeAlerts = null,
             )
         }
         super.onDestroy()
@@ -274,7 +275,10 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         }
         Radar.update {
             if (state == RadarLink.State.Ready) it.copy(link = shown)
-            else it.copy(link = shown, status = null, config = null, view = null, aircraftSent = null, card = null)
+            else it.copy(
+                link = shown, status = null, config = null, view = null, aircraftSent = null, card = null,
+                routeAlerts = null,
+            )
         }
         refreshNotification()
     }
@@ -341,6 +345,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
                 Radar.update { it.copy(card = message.info) }
                 if (message.info.state == CardState.READY && message.info.data.isNotEmpty()) readDataList(force = false)
             }
+            is DeviceMessage.Alerts -> Radar.update { it.copy(routeAlerts = message.alerts) }
         }
     }
 
@@ -351,6 +356,11 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
     /** Downloads the aircraft for one view and sends them, round after round, until cancelled. */
     private suspend fun trafficLoop(wanted: ViewRequest) {
         try {
+            // Slower than any setting allows: the device sleeps and only its route alerts
+            // look. Its pace holds even when the view changes (the phone moves).
+            if (wanted.refreshSec > SLOWEST_SETTING_SEC && lastRoundAt != 0L) {
+                delay(lastRoundAt + wanted.refreshSec * 1000L - SystemClock.elapsedRealtime())
+            }
             while (true) {
                 // A foreground service does not keep the processor awake: with the phone in a
                 // pocket this loop would stop and the device would be left with old aircraft.
@@ -358,6 +368,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
                 // so that it runs out by itself should the loop ever hang.
                 wakeLock?.acquire(WAKE_LOCK_MS)
                 val started = SystemClock.elapsedRealtime()
+                lastRoundAt = started
                 val aircraft = withContext(Dispatchers.IO) {
                     AdsbApi.fetchAircraft(wanted.lat, wanted.lon, wanted.radiusNm)
                 }
@@ -723,6 +734,7 @@ class GatewayService : LifecycleService(), RadarLink.Listener {
         private const val HELLOS_BEFORE_RECONNECT = 5
         // Longer than one round at its slowest: a download that times out plus the longest pause.
         private const val WAKE_LOCK_MS = 2 * 60 * 1000L
+        private const val SLOWEST_SETTING_SEC = 60  // the device's refresh setting goes up to this
         private const val SILENT_CONNECTIONS_BEFORE_REPAIR = 3
         private const val MAX_BACKLOG_PACKETS = 200
         private const val LOCATION_PERIOD_MS = 15000L

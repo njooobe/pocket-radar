@@ -170,6 +170,29 @@ std::string build() {
          "\"files\": [], \"data\": [], \"bytes\": \""
       << hex(buf, proto::encodeCardInfo(card, buf)) << "\"},\n";
 
+    RouteAlerts alerts;
+    alerts.setDefaults();
+    alerts.count = 2;
+    alerts.rules[1].kind = RouteRule::Kind::Route;
+    std::strcpy(alerts.rules[1].from, "FCO");
+    std::strcpy(alerts.rules[1].to, "CTA");
+    alerts.rules[1].icon = AlertIcon::Heart;
+    std::strcpy(alerts.rules[1].label, "PAP\xc3\x80");
+    o << "  \"routeAlerts\": {\"enabled\": true, \"rules\": [{\"kind\": 0, \"from\": \"CTA\", \"to\": \"\", \"icon\": 0, "
+         "\"label\": \"BZZ\"}, {\"kind\": 1, \"from\": \"FCO\", \"to\": \"CTA\", \"icon\": 2, \"label\": \"PAP\xc3\x80\"}], "
+         "\"bytes\": \""
+      << hex(buf, proto::encodeRouteAlertsMsg(proto::Msg::RouteAlerts, alerts, buf)) << "\"},\n";
+    alerts.enabled = false;
+    alerts.count = 1;
+    alerts.rules[0].kind = RouteRule::Kind::Route;
+    std::strcpy(alerts.rules[0].from, "MXP");
+    std::strcpy(alerts.rules[0].to, "PMO");
+    alerts.rules[0].icon = AlertIcon::Suitcase;
+    std::strcpy(alerts.rules[0].label, "VACANZE");
+    o << "  \"routeAlertsSet\": {\"enabled\": false, \"rules\": [{\"kind\": 1, \"from\": \"MXP\", \"to\": \"PMO\", "
+         "\"icon\": 5, \"label\": \"VACANZE\"}], \"bytes\": \""
+      << hex(buf, proto::encodeRouteAlertsMsg(proto::Msg::RouteAlertsSet, alerts, buf)) << "\"},\n";
+
     Aircraft a;
     a.hex = 0x4CA82E;
     std::strcpy(a.callsign, "ITY064");

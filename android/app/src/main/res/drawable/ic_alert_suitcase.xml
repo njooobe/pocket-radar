@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?android:attr/colorControlNormal">
+    <!-- The suitcase the device shows with a route alert: its 16 x 16 picture (firmware/components/core/src/icons.cpp). -->
+    <path android:fillColor="#FF000000" android:pathData="M10,6h4v1h-4zM9,7h1v1h-1zM14,7h1v1h-1zM9,8h1v1h-1zM14,8h1v1h-1zM5,9h14v1h-14zM5,10h3v1h-3zM9,10h6v1h-6zM16,10h3v1h-3zM5,11h3v1h-3zM9,11h6v1h-6zM16,11h3v1h-3zM5,12h3v1h-3zM9,12h6v1h-6zM16,12h3v1h-3zM5,13h3v1h-3zM9,13h6v1h-6zM16,13h3v1h-3zM5,14h3v1h-3zM9,14h6v1h-6zM16,14h3v1h-3zM5,15h3v1h-3zM9,15h6v1h-6zM16,15h3v1h-3zM5,16h3v1h-3zM9,16h6v1h-6zM16,16h3v1h-3zM5,17h14v1h-14zM6,18h1v1h-1zM17,18h1v1h-1z" />
+</vector>

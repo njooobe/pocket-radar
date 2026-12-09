@@ -32,6 +32,7 @@ class UiHost : public pr::Host {
 public:
     void viewChanged() override { sourcesViewChanged(); }
     void requestRoute(const char* callsign) override { sourcesRequestRoute(callsign); }
+    void requestAlertRoute(const char* callsign) override { sourcesRequestAlertRoute(callsign); }
     void setBacklight(uint8_t percent) override { board::backlightSet(percent); }
     void powerOff() override { s_powerOff = true; }
     void settingsChanged() override { settingsTouched(); }
@@ -294,6 +295,14 @@ void settingsApplied() {
     sourcesViewChanged();
 }
 
+// The rules travel in the form of their message (pr/route_alerts.h), padded to
+// its largest size: one record of fixed length.
+void routeAlertsSave() {
+    uint8_t buf[pr::kRouteAlertsMaxBytes] = {};
+    pr::encodeRouteAlerts(state().routeAlerts, buf, sizeof buf);
+    storage::saveBlob("routealerts", buf, sizeof buf);
+}
+
 void wifiListChanged() {
     State& st = state();
     storage::saveWifi(st.wifi, st.wifiCount);
@@ -312,6 +321,11 @@ extern "C" void app_main(void) {
     State& st = *s_state;
     storage::loadSettings(st.settings);
     st.wifiCount = storage::loadWifi(st.wifi, storage::kMaxWifi);
+    {
+        uint8_t buf[pr::kRouteAlertsMaxBytes];
+        st.routeAlerts.setDefaults();
+        if (storage::loadBlob("routealerts", buf, sizeof buf)) pr::decodeRouteAlerts(buf, sizeof buf, st.routeAlerts);
+    }
 
     // Display first, so that something is visible while the rest starts.
     st.lcd = board::lcdDefaults();
@@ -336,6 +350,7 @@ extern "C" void app_main(void) {
     }
     st.ui.reset(new pr::Ui(st.settings, st.traffic, st.routes, &st.basemap, s_host));
     st.ui->setAircraftInfo(&st.aircraft);
+    st.ui->setRouteAlerts(&st.routeAlerts);
     board::backlightSet(st.settings.brightness);
 
     net::wifiInit();

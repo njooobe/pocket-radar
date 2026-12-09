@@ -166,6 +166,7 @@ enum class Str : uint8_t {
     // alerts
     Overhead,       // an aircraft is passing close
     Emergency,
+    HintClose,      // under a route alert: any key closes it
     // firmware update
     Updating,
     UpdateWait,     // do not switch off

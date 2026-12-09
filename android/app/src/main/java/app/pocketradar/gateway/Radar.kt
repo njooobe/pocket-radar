@@ -13,8 +13,10 @@ import app.pocketradar.ble.DeviceConfig
 import app.pocketradar.ble.DeviceStatus
 import app.pocketradar.ble.FileStatus
 import app.pocketradar.ble.Place
+import app.pocketradar.ble.RouteAlerts
 import app.pocketradar.ble.applyConfig
 import app.pocketradar.ble.encodeCardAsk
+import app.pocketradar.ble.encodeRouteAlertsSet
 import app.pocketradar.ble.ViewRequest
 import app.pocketradar.ble.CardData
 import app.pocketradar.data.CardAsset
@@ -52,6 +54,7 @@ data class RadarState(
     val cardTransfer: CardTransfer? = null, // the file going to the card, or the last one that went
     val dataList: List<DataEntry>? = null,  // the project's list of files for the card; null until it has come
     val dataListFailed: Boolean = false,    // the last try to read it found no internet
+    val routeAlerts: RouteAlerts? = null,   // the device's route alerts; null until it has told them
 )
 
 /** How a file is getting to the card. */
@@ -149,6 +152,12 @@ object Radar {
         if (!demo) outbox.trySend(message)
     }
 
+    /** Replaces the device's route alerts. It answers with what it keeps, which updates [state]. */
+    fun setRouteAlerts(alerts: RouteAlerts) {
+        update { it.copy(routeAlerts = alerts) }  // at once; the device's answer then confirms it
+        if (!demo) outbox.trySend(encodeRouteAlertsSet(alerts))
+    }
+
     /** Copies one of the app's files to the device's card; [RadarState.cardTransfer] follows it. */
     fun sendToCard(asset: CardAsset) {
         if (!demo) cardCommands.trySend(CardCommand.Send(asset))
@@ -210,6 +219,7 @@ object Radar {
                     timezone = "CET-1CEST,M3.5.0,M10.5.0/3",
                 ),
                 view = ViewRequest(41.9028, 12.4964, 66, 8, wantTraffic = false, followPhone = false),
+                routeAlerts = RouteAlerts(),
                 card = CardInfo(
                     state = CardState.READY, sizeMb = 3780, freeMb = 3758, firmware = "",
                     files = listOf(

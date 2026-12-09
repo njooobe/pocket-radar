@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "pr/format.h"
+#include "pr/icons.h"
 #include "pr/sprites.h"
 #include "pr/strings.h"
 #include "pr/theme.h"
@@ -584,6 +585,27 @@ void Ui::drawMap(Canvas& fb, const Status& st) {
         fb.fillRect(0, mapTop_, W * st.cardIncomingPct / 100, 2, kAmber);
     }
     fb.resetClip();
+}
+
+// A route alert: its picture and its word, large, over whatever was on the
+// screen, until a key closes it. "+2": two more are waiting after it.
+void Ui::drawRouteAlert(Canvas& fb) {
+    const RouteAlertWatch::Note& note = routeWatch_.note();
+    const int x0 = 6, y0 = kBarH + 6, w = W - 12, h = H - kBarH - 8;
+    fb.shade(0, kBarH, W, H - kBarH, kBar, 170);
+    fb.fillRect(x0, y0, w, h, kPanel);
+    fb.rect(x0, y0, w, h, kAmber);
+    constexpr int kIconScale = 3;
+    drawAlertIcon(fb, W / 2 - kAlertIconSize * kIconScale / 2, y0 + 10, note.icon, kIconScale, kAmber, kText);
+    const int scale = Canvas::textWidth(note.label, kFontBold, 3) <= w - 8 ? 3 : 2;
+    fb.text(W / 2, y0 + 93, note.label, kWhite, kFontBold, Align::Center, scale);
+    if (routeWatch_.waiting() > 1) {
+        char more[16];
+        std::snprintf(more, sizeof more, "+%d", routeWatch_.waiting() - 1);
+        fb.text(x0 + w - 4, y0 + 11, more, kDim, kFontRegular, Align::Right);
+    }
+    fb.hline(x0 + 4, y0 + h - 18, w - 8, kRule);
+    fb.text(W / 2, y0 + h - 6, tr(Str::HintClose), kDim, kFontRegular, Align::Center);
 }
 
 void Ui::drawToast(Canvas& fb) {

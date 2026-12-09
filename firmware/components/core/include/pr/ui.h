@@ -10,6 +10,7 @@
 #include "pr/aircraft_info.h"
 #include "pr/canvas.h"
 #include "pr/data_list.h"
+#include "pr/route_alerts.h"
 #include "pr/settings.h"
 #include "pr/theme.h"
 #include "pr/traffic.h"
@@ -80,6 +81,7 @@ public:
     virtual void cardGetData() {}                                   // download onto it what the list has new, over Wi-Fi
     virtual void soundPreview() {}                                  // the volume changed: let it be heard
     virtual void alert(Alert kind) { (void)kind; }                  // something worth a sound just appeared
+    virtual void requestAlertRoute(const char* callsign) { (void)callsign; }  // a route for the route alerts (paced by the host)
 };
 
 class PlaneSprites;
@@ -101,6 +103,12 @@ public:
     // nullptr when there are none (no card, no file): the aircraft's page then
     // shows what the transponder says. They may come and go with the card.
     void setAircraftInfo(const AircraftInfo* info) { info_ = info; }
+    // The rules of the route alerts, or nullptr for none. They stay the
+    // platform's: the interface reads them under the same lock as the settings.
+    void setRouteAlerts(const RouteAlerts* alerts) { alerts_ = alerts; }
+    // A route alert is on the screen: the next key only closes it.
+    bool routeAlertOnScreen() const { return routeWatch_.hasNote() && !updating_ && !pairing_; }
+    const char* routeAlertText() const { return routeWatch_.hasNote() ? routeWatch_.note().label : ""; }
 
     // The place chosen, or where the phone is: what "overhead" and a flight's
     // distance refer to.
@@ -109,8 +117,15 @@ public:
     LatLon center() const;
     bool moved() const { return moved_; }
     View view() const;
-    // Radius the data source has to cover to fill the screen.
+    // Radius the data source has to cover to fill the screen, around queryCenter().
     float queryRadiusKm() const;
+    // Where the data source has to look: the middle of the map, or the user
+    // while the display sleeps and the route alerts watch.
+    LatLon queryCenter() const;
+    // The display sleeps, but the route alerts are on with a rule: the
+    // aircraft still come, every RouteAlertWatch::kAsleepEverySec, from
+    // RouteAlertWatch::kRadiusAsleepKm around the user.
+    bool routeAlertsWatchAsleep() const { return asleep_ && alerts_ && alerts_->active(); }
 
     void setPhoneLocation(const LatLon& p);
     void clearPhoneLocation();
@@ -148,6 +163,12 @@ private:
     void menuAction();
     void lookForAlerts(uint32_t nowMs);
     bool alertOnce(uint32_t hex, uint32_t nowMs);
+    // Where the route alerts look from: the phone when it is connected, the map
+    // follows it and it has said where it is; otherwise the middle of the map.
+    LatLon alertHere() const;
+    void lookForRouteAlerts(uint32_t nowMs);
+    static void askAlertRoute(void* ctx, const char* callsign);
+    void drawRouteAlert(Canvas& fb);
 
     void drawMap(Canvas& fb, const Status& st);
     void drawDetail(Canvas& fb);
@@ -244,6 +265,12 @@ private:
     LatLon movedFromPos_;         // and where that place was
     uint32_t settleAtMs_ = 0;     // the view stopped moving: ask for its aircraft then (0: nothing waits)
     uint32_t lastKeyMs_ = 0;
+    // A route alert woke the display then: Sleep and the dimming count from
+    // the later of this and the last key; Auto off only from the last key.
+    uint32_t alertWokeMs_ = 0;
+    uint32_t awakeSinceMs() const {
+        return alertWokeMs_ && int32_t(alertWokeMs_ - lastKeyMs_) > 0 ? alertWokeMs_ : lastKeyMs_;
+    }
     uint32_t offAskedForMs_ = 0;  // the lastKeyMs_ for which the host was asked to switch off: once for each
     uint32_t nowMs_ = 0;           // time of the latest key or frame
     uint32_t lastRouteAskMs_ = 0;  // limits how often a missing route is asked again
@@ -254,6 +281,10 @@ private:
     uint32_t alertedHex_[kAlertMemory] = {};
     uint32_t alertedAtMs_[kAlertMemory] = {};
     uint32_t alertGeneration_ = 0;  // the snapshot already looked at
+    const RouteAlerts* alerts_ = nullptr;
+    RouteAlertWatch routeWatch_;
+    uint32_t routeAlertGeneration_ = 0;  // the snapshot the route alerts already looked at
+    bool pairing_ = false;               // the pairing code fills the screen (as at the latest frame)
 
     std::unique_ptr<Color[]> bgPixels_;
     Canvas bg_;

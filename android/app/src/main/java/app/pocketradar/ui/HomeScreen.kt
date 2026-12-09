@@ -67,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.pocketradar.R
+import app.pocketradar.ble.AlertIcon
 import app.pocketradar.ble.CardAction
 import app.pocketradar.ble.CardInfo
 import app.pocketradar.ble.CardState
@@ -74,6 +75,8 @@ import app.pocketradar.ble.DeviceConfig
 import app.pocketradar.ble.FileStatus
 import app.pocketradar.ble.Place
 import app.pocketradar.ble.Proto
+import app.pocketradar.ble.RouteAlertRule
+import app.pocketradar.ble.RouteAlerts
 import app.pocketradar.data.CardAsset
 import app.pocketradar.data.CardAssetInfo
 import app.pocketradar.data.CardFiles
@@ -122,6 +125,7 @@ fun HomeScreen(state: RadarState) {
                 item { MapCard(config, hasRelief) }
                 item { DisplayCard(config) }
                 item { SoundCard(config) }
+                state.routeAlerts?.let { alerts -> item { RouteAlertsCard(alerts) } }
                 item { BatteryCard(config) }
                 state.card?.let { card ->
                     item {
@@ -634,6 +638,80 @@ internal fun SoundCard(config: DeviceConfig) {
             checked = config.alertEmergency,
             onChange = { Radar.configure { alerts(config.alertOverhead, it) } },
         )
+    }
+}
+
+// ----------------------------------------------------------- route alerts ----
+
+/** The picture of an alert, drawn as the device draws it. */
+internal val AlertIcon.drawable: Int
+    get() = when (this) {
+        AlertIcon.FLY -> R.drawable.ic_alert_fly
+        AlertIcon.PLANE -> R.drawable.ic_alert_plane
+        AlertIcon.HEART -> R.drawable.ic_alert_heart
+        AlertIcon.STAR -> R.drawable.ic_alert_star
+        AlertIcon.HOUSE -> R.drawable.ic_alert_house
+        AlertIcon.SUITCASE -> R.drawable.ic_alert_suitcase
+    }
+
+private const val NOT_EDITING = -2
+private const val NEW_ALERT = -1
+
+@Composable
+internal fun RouteAlertsCard(alerts: RouteAlerts) {
+    var editing by rememberSaveable { mutableIntStateOf(NOT_EDITING) }  // the alert being changed, or a new one
+    Section(R.string.route_alerts_title, R.string.route_alerts_explain) {
+        SwitchRow(
+            label = stringResource(R.string.route_alerts_on),
+            checked = alerts.enabled,
+            onChange = { Radar.setRouteAlerts(alerts.copy(enabled = it)) },
+        )
+        alerts.rules.forEachIndexed { index, rule ->
+            RouteAlertRow(
+                rule,
+                onChange = { editing = index },
+                onDelete = { Radar.setRouteAlerts(alerts.copy(rules = alerts.rules.filterIndexed { i, _ -> i != index })) },
+            )
+        }
+        if (alerts.rules.size < Proto.MAX_ROUTE_ALERTS) {
+            TextButton(onClick = { editing = NEW_ALERT }) { Text(stringResource(R.string.route_alerts_add)) }
+        }
+    }
+
+    if (editing != NOT_EDITING) {
+        val index = editing
+        RouteAlertDialog(
+            current = alerts.rules.getOrNull(index),
+            onDismiss = { editing = NOT_EDITING },
+            onSave = { rule ->
+                editing = NOT_EDITING
+                val rules = if (index in alerts.rules.indices) alerts.rules.mapIndexed { i, r -> if (i == index) rule else r }
+                else alerts.rules + rule
+                Radar.setRouteAlerts(alerts.copy(rules = rules.take(Proto.MAX_ROUTE_ALERTS)))
+            },
+        )
+    }
+}
+
+@Composable
+private fun RouteAlertRow(rule: RouteAlertRule, onChange: () -> Unit, onDelete: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(rule.icon.drawable), null, Modifier.padding(end = 12.dp).size(32.dp))
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(rule.label.uppercase(Locale.ROOT), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (rule.isRoute) stringResource(R.string.route_alert_route_explain, rule.from, rule.to)
+                else stringResource(R.string.route_alert_city_explain, rule.from),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onChange) {
+            Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.route_alert_change))
+        }
+        IconButton(onClick = onDelete) {
+            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete))
+        }
     }
 }
 

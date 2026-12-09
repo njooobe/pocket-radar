@@ -77,10 +77,17 @@ View Ui::view() const {
 }
 
 float Ui::queryRadiusKm() const {
+    if (routeAlertsWatchAsleep()) return float(RouteAlertWatch::kRadiusAsleepKm);
     const float kmPerPx = zoomWidthKm(s_.zoom) / float(kScreenW);
     const float halfW = kScreenW / 2.0f * kmPerPx;
     const float halfH = (kScreenH - theme::kMapCy) * kmPerPx;
-    return std::sqrt(halfW * halfW + halfH * halfH) * 1.05f;
+    const float screen = std::sqrt(halfW * halfW + halfH * halfH) * 1.05f;
+    // The route alerts look 10 km around the user, at any zoom and wherever the map is.
+    if (alerts_ && alerts_->active()) {
+        const float alerts = float(distanceKm(center(), alertHere()) + RouteAlertWatch::kRadiusKm);
+        if (alerts > screen) return alerts;
+    }
+    return screen;
 }
 
 void Ui::setPhoneLocation(const LatLon& p) {
@@ -276,6 +283,38 @@ void Ui::lookForAlerts(uint32_t nowMs) {
     toast(text, nowMs);
     toastUntil_ = nowMs + (kind == Alert::Emergency ? 6000 : 3000);
     host_.alert(kind);
+}
+
+// ---------------------------------------------------------- route alerts ------
+
+LatLon Ui::queryCenter() const {
+    return routeAlertsWatchAsleep() ? alertHere() : center();
+}
+
+LatLon Ui::alertHere() const {
+    return phoneConnected_ && followingPhone() && havePhonePos_ ? phonePos_ : center();
+}
+
+void Ui::askAlertRoute(void* ctx, const char* callsign) {
+    static_cast<Ui*>(ctx)->host_.requestAlertRoute(callsign);
+}
+
+// Once per snapshot, like the other alerts. A new note lights the display up,
+// asleep too: it stays until a key closes it, and if the display goes back to
+// sleep first (its Sleep timer starts again now; Auto off does not) it is there
+// at the next look.
+void Ui::lookForRouteAlerts(uint32_t nowMs) {
+    if (traffic_.generation() == routeAlertGeneration_) return;
+    routeAlertGeneration_ = traffic_.generation();
+    if (!alerts_) return;
+    if (!alerts_->enabled) routeWatch_.clearNotes();  // switched off: what was waiting goes too
+    const double radiusKm = asleep_ ? RouteAlertWatch::kRadiusAsleepKm : RouteAlertWatch::kRadiusKm;
+    if (!routeWatch_.look(*alerts_, traffic_, routes_, alertHere(), radiusKm, nowMs, askAlertRoute, this)) return;
+    if (asleep_ || dimmed_) {
+        asleep_ = dimmed_ = false;
+        alertWokeMs_ = nowMs ? nowMs : 1;  // not a key: Auto off keeps counting from the last one
+        host_.setBacklight(s_.brightness);
+    }
 }
 
 void Ui::toast(const char* text, uint32_t nowMs) {
@@ -476,6 +515,10 @@ void Ui::key(Key k, uint32_t nowMs) {
         host_.setBacklight(s_.brightness);
     }
     if (updating_) return;  // nothing to do but wait
+    if (routeAlertOnScreen()) {  // the press only closes the note; the next one waiting comes
+        routeWatch_.dismiss();
+        return;
+    }
     if (k == Key::Sides) {  // both side keys: into moving the map from the map, and out of it
         if (screen_ == Screen::Map) startMove();
         else if (screen_ == Screen::Move) endMove();
@@ -706,6 +749,8 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         host_.setBacklight(s_.brightness);
     }
     lookForAlerts(nowMs);  // also with the display dark: the sound still tells
+    pairing_ = st.passkey != 0;
+    lookForRouteAlerts(nowMs);
     if (settleAtMs_ && int32_t(nowMs - settleAtMs_) >= 0) settle();
     // Left on with nobody at the keys: off, as with the key held, to spare the
     // battery. Not in the middle of what would be lost: a firmware being
@@ -717,14 +762,14 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         offAskedForMs_ = lastKeyMs_;
         host_.powerOff();
     }
-    if (!asleep_ && s_.screenTimeoutSec && nowMs - lastKeyMs_ > uint32_t(s_.screenTimeoutSec) * 1000u) {
+    if (!asleep_ && s_.screenTimeoutSec && nowMs - awakeSinceMs() > uint32_t(s_.screenTimeoutSec) * 1000u) {
         asleep_ = true;
         dimmed_ = false;
         host_.setBacklight(0);
     }
     if (asleep_) return;
     // The light is what draws most: lowered when nobody has touched a key for a while.
-    const bool idle = s_.dimAfterSec && nowMs - lastKeyMs_ > uint32_t(s_.dimAfterSec) * 1000u && !st.passkey && !updating_;
+    const bool idle = s_.dimAfterSec && nowMs - awakeSinceMs() > uint32_t(s_.dimAfterSec) * 1000u && !st.passkey && !updating_;
     if (idle != dimmed_) {
         dimmed_ = idle;
         host_.setBacklight(backlightNow());
@@ -774,6 +819,8 @@ void Ui::render(Canvas& fb, const Status& st, uint32_t nowMs) {
         }
         fb.resetClip();
         if (toastUntil_ && int32_t(nowMs - toastUntil_) <= 0) drawToast(fb);
+        fb.resetClip();
+        if (routeAlertOnScreen()) drawRouteAlert(fb);
     }
     fb.resetClip();
     drawStatusBar(fb, st);

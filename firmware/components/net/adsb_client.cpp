@@ -150,4 +150,34 @@ bool fetchRoute(const char* callsign, pr::Route& out) {
     return pr::parseRouteJson(body, len, out);
 }
 
+bool fetchAlertRoute(const char* callsign, pr::Route& out, bool& tooMany, uint32_t& waitSec) {
+    tooMany = false;
+    waitSec = 0;
+    out = pr::Route();
+    snprintf(out.callsign, sizeof out.callsign, "%s", callsign);
+    for (const char* p = callsign; *p; ++p) {
+        const bool alnum = (*p >= '0' && *p <= '9') || (*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z');
+        if (!alnum) {
+            out.state = pr::Route::State::NotFound;
+            return true;
+        }
+    }
+    char url[96];
+    snprintf(url, sizeof url, "https://api.adsbdb.com/v0/callsign/%s", callsign);
+    const char* body;
+    size_t len;
+    const int status = s_routes.get(url, body, len);
+    if (status == 404) {
+        out.state = pr::Route::State::NotFound;
+        return true;
+    }
+    if (status == 429) {
+        tooMany = true;
+        waitSec = pr::waitFromHeaders(s_routes.retryAfter(), s_routes.rateLimitReset(), nowUnix());
+        return false;
+    }
+    if (status != 200) return false;
+    return pr::parseRouteJson(body, len, out);
+}
+
 }  // namespace net

@@ -45,7 +45,7 @@ const ble_uuid128_t kTxUuid = PR_UUID(0x03);
 constexpr uint16_t kNoConn = BLE_HS_CONN_HANDLE_NONE;
 // Work for the sender task.
 constexpr uint32_t kSendStatus = 1, kSendView = 2, kSendConfig = 4, kSendRoutes = 8, kSendFileState = 16,
-                   kSendCardInfo = 32, kSendDataState = 64;
+                   kSendCardInfo = 32, kSendDataState = 64, kSendRouteAlerts = 128;
 // How quick the link should be (see setLinkPace).
 enum class Pace : uint8_t { Idle, Traffic, Files };
 void setLinkPace(uint16_t conn, Pace pace);
@@ -143,11 +143,12 @@ void sendView() {
     {
         State& st = state();
         std::lock_guard<std::mutex> lock(st.mutex);
-        v.center = st.ui->center();
+        v.center = st.ui->queryCenter();
         v.radiusNm = uint16_t(std::ceil(st.ui->queryRadiusKm() / pr::kKmPerNm));
         v.refreshSec = st.settings.refreshSec;
         if (st.ui->followingPhone()) v.flags |= proto::kViewFollowPhone;
-        if (!st.ui->displayOn()) v.refreshSec = 0;  // screen off: nothing to send
+        if (st.ui->routeAlertsWatchAsleep()) v.refreshSec = pr::RouteAlertWatch::kAsleepEverySec;  // only the route alerts look
+        else if (!st.ui->displayOn()) v.refreshSec = 0;  // screen off: nothing to send
     }
     if (sourcesWantPhoneTraffic() && v.refreshSec) v.flags |= proto::kViewWantTraffic;
     uint8_t buf[24];
@@ -249,6 +250,17 @@ void sendCardInfo() {
     sendMessage(buf, proto::encodeCardInfo(c, buf));
 }
 
+void sendRouteAlerts() {
+    uint8_t buf[proto::kRouteAlertsMsgMax];
+    size_t n;
+    {
+        State& st = state();
+        std::lock_guard<std::mutex> lock(st.mutex);
+        n = proto::encodeRouteAlertsMsg(proto::Msg::RouteAlerts, st.routeAlerts, buf);
+    }
+    sendMessage(buf, n);
+}
+
 void senderTask(void*) {
     uint32_t lastStatusMs = 0;
     bool lastDisplayOn = true;
@@ -309,6 +321,7 @@ void senderTask(void*) {
         if (dataState().fileNo) what |= kSendDataState;
         if (what & kSendDataState) sendDataState();
         if (what & kSendCardInfo) sendCardInfo();
+        if (what & kSendRouteAlerts) sendRouteAlerts();
         // The view says whether the phone has to deliver the aircraft, and a file
         // on its way wants the link as quick as it gets: pace it to match. Asked
         // again with every view, in case the phone did not agree the first time.
@@ -462,7 +475,7 @@ void handleMessage(const uint8_t* msg, size_t len) {
             ESP_LOGI(TAG, "app connected, protocol %u", h.version);
             if (h.unixTime) net::clockSetUnix(h.unixTime);
             s_hello = true;
-            wake(kSendStatus | kSendConfig | kSendView);
+            wake(kSendStatus | kSendConfig | kSendView | kSendRouteAlerts);
             break;
         }
         case proto::Msg::Traffic:
@@ -499,6 +512,18 @@ void handleMessage(const uint8_t* msg, size_t len) {
         case proto::Msg::ConfigGet:
             wake(kSendConfig);
             break;
+        case proto::Msg::RouteAlertsSet: {
+            pr::RouteAlerts a;
+            if (!proto::decodeRouteAlertsMsg(msg, len, proto::Msg::RouteAlertsSet, a)) break;
+            {
+                std::lock_guard<std::mutex> lock(st.mutex);
+                st.routeAlerts = a;
+                routeAlertsSave();
+            }
+            sourcesViewChanged();  // the area to download follows whether the alerts are on
+            wake(kSendRouteAlerts);
+            break;
+        }
         case proto::Msg::FileBegin: {
             proto::FileBeginMsg f;
             if (proto::decodeFileBegin(msg, len, f)) cardFileBegin(f);
