@@ -28,6 +28,7 @@ step "documents"
 quiet python3 tools/dev/check_docs.py
 quiet python3 tools/dev/data_list.py --check
 quiet python3 tools/dev/schematic.py --check
+quiet python3 tools/dev/case_layout.py --check
 
 step "portable part and protocol vectors"
 quiet cmake -S tools/sim -B build -G Ninja

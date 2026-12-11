@@ -81,7 +81,7 @@ codice del dispositivo.
 | Inglese e italiano | dispositivo, app e nomi sulla mappa. Sulla scheda: il menu cambia lingua e la scelta resta dopo un riavvio; i nomi sulla mappa sono controllati nel simulatore e dai test. L'app in italiano è **da provare** sul telefono |
 | Altoparlante | firmware pronto, **da provare** quando c'è l'amplificatore |
 | Batteria | [docs/power.it.md](docs/power.it.md) dice quale batteria, e [hardware/wiring.it.md](hardware/wiring.it.md) ha il suo circuito, ora costruito: a batteria ● accende il dispositivo, che resta acceso. Lo spegnimento, la USB collegata insieme e la misura della batteria sono **da provare** |
-| Contenitore | da fare |
+| Contenitore | c'è una disposizione disegnata in scala, come proposta da concordare: [hardware/case.it.md](hardware/case.it.md). Diversi pezzi sono **da misurare**; niente è modellato o stampato |
 
 ## Come si usa il dispositivo
 
@@ -182,7 +182,7 @@ tools/dev/radarctl.py wifi add "nome della rete" "password"
 | `android/` | App Android (Kotlin, Jetpack Compose): impostazioni e ponte dati via Bluetooth. |
 | `protocol/` | Il protocollo Bluetooth, unico per firmware e app, con i vettori di prova condivisi. |
 | `tools/` | `basemap` costruisce la mappa, `fontgen` il font, `sim` è il simulatore, `dev/radarctl.py` parla con la scheda via USB, `fakephone` fa la parte del telefono dal PC. |
-| `hardware/` | Collegamenti, con lo schema. |
+| `hardware/` | [Collegamenti](hardware/wiring.it.md), con lo schema, e la disposizione del [contenitore](hardware/case.it.md). |
 | `docs/` | [Architettura](docs/architecture.it.md), [scheda SD](docs/sd-card.it.md), [consumi e batteria](docs/power.it.md), la pagina di progetto (`docs/index.it.html`). |
 
 Ogni documento è in inglese, con accanto il gemello in italiano (`.it.md`).

@@ -77,7 +77,7 @@ same code as the device.
 | English and Italian | device, app and map names. On the board: the menu switches language and the choice survives a restart; the map names are checked in the simulator and by the tests. The Italian app is **still to try** on the phone |
 | Speaker | firmware ready, **still to try** when the amplifier arrives |
 | Battery | [docs/power.md](docs/power.md) says which battery, and [hardware/wiring.md](hardware/wiring.md) has its circuit, now built: from the battery, ● switches the device on and it stays on. Switching off, USB plugged in as well and the battery reading are **still to try** |
-| Case | to do |
+| Case | a layout is drawn to scale, as a proposal to agree on: [hardware/case.md](hardware/case.md). Several parts are **still to measure**; nothing is modelled or printed |
 
 ## Using the device
 
@@ -177,7 +177,7 @@ tools/dev/radarctl.py wifi add "network name" "password"
 | `android/` | Android app (Kotlin, Jetpack Compose): settings, and a data bridge over Bluetooth. |
 | `protocol/` | The Bluetooth protocol, one for firmware and app, with shared test vectors. |
 | `tools/` | `basemap` builds the map, `fontgen` the font, `sim` is the simulator, `dev/radarctl.py` talks to the board over USB, `fakephone` plays the phone from the computer. |
-| `hardware/` | Wiring, with the schematic. |
+| `hardware/` | [Wiring](hardware/wiring.md), with the schematic, and the [case](hardware/case.md)'s layout. |
 | `docs/` | [Architecture](docs/architecture.md), [SD card](docs/sd-card.md), [power and battery](docs/power.md), the project page (`docs/index.html`). |
 
 Every document is in English, with its Italian twin next to it (`.it.md`).

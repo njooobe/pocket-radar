@@ -26,6 +26,8 @@ jobs:
         run: python3 tools/dev/data_list.py --check
       - name: The schematic's pictures are the ones the script draws
         run: python3 tools/dev/schematic.py --check
+      - name: The case's pictures are the ones the script draws
+        run: python3 tools/dev/case_layout.py --check
 
   changes:
     runs-on: ubuntu-latest
