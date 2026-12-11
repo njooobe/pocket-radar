@@ -75,10 +75,15 @@ menu "Pocket Radar: board"
 
     config PR_BATTERY_PIN
         int "ADC input of the battery (-1 = no battery)"
-        default -1
+        default 1
         help
             The GPIO wired to the middle of a divider between the battery and
-            GND. On the ESP32-S3 it must be one of GPIO 1..10 (ADC1).
+            GND. On the ESP32-S3 it must be one of GPIO 1..10 (ADC1). With
+            nothing on the pin the reading wanders and the battery shown means
+            nothing: -1 for a device without the divider.
+
+            The pin that keeps the power on is under "Pocket Radar: power
+            switch".
     config PR_BATTERY_DIVIDER_X100
         int "Divider ratio x100 (200 = two equal resistors)"
         default 200

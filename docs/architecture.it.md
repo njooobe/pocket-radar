@@ -52,6 +52,8 @@ firmware/
     board/     display, tasti, retroilluminazione, batteria, scheda SD, altoparlante, spegnimento
     storage/   impostazioni e reti Wi-Fi (NVS), mappa (partizione mappata in memoria)
     net/       Wi-Fi, HTTPS, servizi degli aerei, orologio
+  bootloader_components/
+    power_hold/  il pin che tiene accesa l'alimentazione, portato alto prima che parta il firmware
   main/        mette insieme i pezzi: interfaccia, sorgenti dati, Bluetooth, console USB
 ```
 
@@ -159,5 +161,5 @@ dell'app e del telefono finto verificano di produrre gli stessi byte.
 | una nuova lingua | `Language` in `strings.h` e una tabella in `strings.cpp` (un test controlla che ogni testo ci stia), `res/values-xx` nell'app; la mappa porta due nomi, inglese e italiano (`build_basemap.py`) |
 | un altro servizio per gli aerei | `net/adsb_client.cpp` sul dispositivo, `AdsbApi.kt` nell'app |
 | mappe più ricche | `tools/basemap/build_basemap.py`: il formato lascia spazio a più dettagli ([formato](../tools/basemap/FORMAT.it.md)) |
-| un'altra scheda o un altro display | solo `components/board` |
-| la batteria | `board/battery.cpp` c'è già: basta indicare il pin nel menuconfig |
+| un'altra scheda o un altro display | solo `components/board`, e il pin in `bootloader_components/power_hold` |
+| la batteria | `board/battery.cpp` e `board/power.cpp` ci sono già: i pin sono nel menuconfig, il circuito in [hardware/wiring.it.md](../hardware/wiring.it.md) |

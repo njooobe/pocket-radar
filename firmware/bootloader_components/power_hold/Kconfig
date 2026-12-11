@@ -1,0 +1,18 @@
+menu "Pocket Radar: power switch"
+
+    config PR_PWR_PIN_HOLD
+        int "Pin that keeps the power on (-1 = no switch circuit)"
+        range -1 21
+        default 2
+        help
+            The GPIO that holds the 3.3 V regulator's enable line up once the
+            middle key has switched the device on (through D3 in
+            hardware/wiring.md). The firmware raises it as it starts and lets
+            it go to switch off. It must be one of GPIO 0..21: those keep
+            their level through a restart and while the chip sleeps.
+
+            With nothing wired to the pin the device behaves as with -1,
+            sleeping when it is switched off, except that it wakes for a
+            moment every ten minutes to see whether USB still feeds it.
+
+endmenu

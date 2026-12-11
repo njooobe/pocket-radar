@@ -230,10 +230,10 @@ is set from the menu (*Sound*) and from the app; to try it:
 
 ## Power: battery, charger and switch
 
-**Designed, not built yet.** This circuit comes from the parts' datasheets and
-has not been soldered or tried on the device it was drawn for: its parts are on
-their way. The firmware's side of it is also missing (see the end of the
-section). Which battery, and how long it lasts:
+**Built, and tried only in part.** The circuit is on the device, and from the
+battery the ● key switches it on and it stays on. Switching off, what happens
+with USB plugged in and the battery reading are still to try: the list is at
+the end of the section. Which battery, and how long it lasts:
 [docs/power.md](../docs/power.md).
 
 ![Power: battery, charger, the switch on the middle key, the 3.3 V regulator and the battery reading](img/power.svg)
@@ -258,7 +258,8 @@ regulator's VIN. It must never reach the 3V3 pin, a GPIO or the amplifier.
 3. **Staying on.** The firmware puts GPIO 2 high, and through D3 that holds EN
    up when the key is let go.
 4. **● held for three seconds.** The firmware lets GPIO 2 go; when the key is
-   released EN falls and the power is cut.
+   released EN falls and the power is cut. Switched off from the menu, or by
+   *Auto off*, the power goes at once: no key is holding EN up.
 
 D2 lets GPIO 5 read the same key without the battery's voltage reaching the
 pin. D1 keeps the board's 3.3 V out of Q1 when there is no battery.
@@ -338,20 +339,56 @@ Three AA cells stand in for the battery and the charger.
 The board's own regulator feeds the same 3V3 from USB. Switched off, the
 AP2112 connects its output to ground through 60 Ω (it is in its datasheet):
 with the board running from USB and the AP2112 off, about 55 mA go to waste
-there and the chip warms up. So the firmware is to keep EN high whenever it
-runs, on USB too; the two regulators then feed 3V3 side by side, and the one
-set a little higher does the work.
+there and the chip warms up. So the firmware keeps EN high whenever it runs,
+on USB too; the two regulators then feed 3V3 side by side, and the one set a
+little higher does the work.
 
-### Still to write in the firmware
+Two things follow:
 
-- GPIO 2 put high as early as possible, and kept high through restarts and
-  while the device rests.
-- The battery reading: *ADC input of the battery* set to 1 in menuconfig, with
-  the ratio left at 200 (two equal resistors). Until then `status` says the
-  battery is not measured.
+- **Plugging USB into the board switches the device on.** The chip starts
+  and raises GPIO 2, as after a press of ●.
+- **Switched off on USB, the device sleeps.** The power cannot be cut while
+  USB feeds the board: the display goes dark and the chip sleeps, with GPIO 2
+  still high, until ● is pressed. Every ten minutes it wakes and lets GPIO 2
+  go for a third of a second: if USB has been unplugged since, that cuts the
+  power. A device switched off on USB and then unplugged can therefore go on
+  drawing from the battery, asleep, for up to ten minutes.
 
-Until the first is done, on the battery the device stays on only while ● is
-held.
+The board's RST button, on the battery alone, switches the device off: the
+reset lets GPIO 2 go, and the regulator stops before the chip has started
+again.
+
+### The firmware's side
+
+- **GPIO 2** is raised by the bootloader, as the first thing it does, so that
+  ● need not be kept down while the chip starts. It then stays high through
+  restarts, crashes and sleep, until the firmware lets it go to switch off.
+  In menuconfig it is *Pin that keeps the power on*, under *Pocket Radar:
+  power switch*; -1 there is for a device without this circuit.
+- **The bootloader is written by `idf.py flash`**, not by a firmware
+  installed from the card or the app. A device that got this firmware that
+  way keeps its old bootloader until it is loaded over USB once: until then
+  ● has to be kept down until the display lights up.
+- **The battery reading** is on GPIO 1 (*ADC input of the battery*), with the
+  ratio at 200 for two equal resistors. Until the divider is on the pin the
+  reading wanders (between 1.9 and 4.1 V in a few seconds, on the bench) and
+  the battery shown means nothing.
+
+### First time on the battery
+
+Only the first of these has been tried on the device so far. With the
+firmware loaded over USB, and then USB unplugged:
+
+1. **● pressed and let go.** The device starts and stays on.
+2. **● held for three seconds.** The display goes dark; with the key let go,
+   the 3V3 pin reads 0 V.
+3. ***Auto off* at 5 minutes**, and the keys left alone: the same, by itself.
+4. **With USB in the board.** Holding ● darkens the display and 3V3 stays at
+   3.3 V; ● switches on again. Unplugged while it is dark, 3V3 falls to 0 V
+   within ten minutes.
+5. **The battery reading.** `tools/dev/radarctl.py status` shows the
+   battery's voltage: compare it with a multimeter on `OUT+`. *Divider ratio*
+   in menuconfig corrects a steady difference.
 
 ## First power-on
 

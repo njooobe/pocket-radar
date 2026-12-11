@@ -52,6 +52,8 @@ firmware/
     board/     display, keys, backlight, battery, SD card, speaker, power off
     storage/   settings and Wi-Fi networks (NVS), the map (a partition mapped into memory)
     net/       Wi-Fi, HTTPS, the aircraft services, the clock
+  bootloader_components/
+    power_hold/  the pin that keeps the power on, raised before the firmware starts
   main/        puts the pieces together: interface, data sources, Bluetooth, USB console
 ```
 
@@ -159,5 +161,5 @@ of the fake phone check that they produce the same bytes.
 | a new language | `Language` in `strings.h` and a table in `strings.cpp` (a test checks that every text fits), `res/values-xx` in the app; the map carries two names, English and Italian (`build_basemap.py`) |
 | another aircraft service | `net/adsb_client.cpp` on the device, `AdsbApi.kt` in the app |
 | richer maps | `tools/basemap/build_basemap.py`: the format leaves room for more detail ([format](../tools/basemap/FORMAT.md)) |
-| another board or display | only `components/board` |
-| the battery | `board/battery.cpp` is already there: set the pin in menuconfig |
+| another board or display | only `components/board`, and the pin in `bootloader_components/power_hold` |
+| the battery | `board/battery.cpp` and `board/power.cpp` are already there: the pins are in menuconfig, the circuit in [hardware/wiring.md](../hardware/wiring.md) |

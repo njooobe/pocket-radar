@@ -313,6 +313,7 @@ void wifiListChanged() {
 
 extern "C" void app_main(void) {
     using namespace app;
+    board::powerStart();  // before anything else: on the battery the power stays on from here
     journalInit();
     ESP_LOGI(TAG, "Pocket Radar %s", version());
 

@@ -231,10 +231,10 @@ volume si regola dal menu (*Suono*) e dall'app; per provarlo:
 
 ## Alimentazione: batteria, caricatore e interruttore
 
-**Progettato, non ancora costruito.** Questo circuito viene dalle schede
-tecniche dei componenti e non è stato saldato né provato sul dispositivo per
-cui è stato disegnato: i pezzi stanno arrivando. Manca anche la sua parte nel
-firmware (vedi la fine della sezione). Quale batteria, e quanto dura:
+**Costruito, e provato solo in parte.** Il circuito è sul dispositivo, e a
+batteria il tasto ● lo accende e resta acceso. Lo spegnimento, quello che
+succede con la USB collegata e la misura della batteria sono ancora da
+provare: l'elenco è alla fine della sezione. Quale batteria, e quanto dura:
 [docs/power.it.md](../docs/power.it.md).
 
 ![Alimentazione: batteria, caricatore, l'interruttore sul tasto centrale, il regolatore a 3,3 V e la misura della batteria](img/power.it.svg)
@@ -261,7 +261,8 @@ all'amplificatore.
 3. **Resta acceso.** Il firmware porta alto il GPIO 2, che attraverso D3 tiene
    su EN quando il tasto viene lasciato.
 4. **● tenuto per tre secondi.** Il firmware lascia andare il GPIO 2; quando il
-   tasto viene rilasciato EN scende e la corrente è tolta.
+   tasto viene rilasciato EN scende e la corrente è tolta. Spento dal menu, o
+   da *Spegni dopo*, la corrente va via subito: nessun tasto tiene su EN.
 
 D2 permette al GPIO 5 di leggere lo stesso tasto senza che la tensione della
 batteria arrivi al pin. D1 tiene i 3,3 V della scheda fuori da Q1 quando la
@@ -345,20 +346,58 @@ Tre pile AA fanno da batteria e da caricatore.
 Il regolatore della scheda alimenta lo stesso 3V3 dalla USB. Da spento,
 l'AP2112 collega la sua uscita a massa attraverso 60 Ω (è nella sua scheda
 tecnica): con la scheda che va dalla USB e l'AP2112 spento, circa 55 mA si
-perdono lì e il chip si scalda. Per questo il firmware deve tenere alto EN
-ogni volta che gira, anche sulla USB; i due regolatori alimentano allora il
-3V3 fianco a fianco, e lavora quello regolato un po' più in alto.
+perdono lì e il chip si scalda. Per questo il firmware tiene alto EN ogni
+volta che gira, anche sulla USB; i due regolatori alimentano allora il 3V3
+fianco a fianco, e lavora quello regolato un po' più in alto.
 
-### Ancora da scrivere nel firmware
+Ne seguono due cose:
 
-- Il GPIO 2 portato alto il prima possibile, e tenuto alto attraverso i riavvii
-  e mentre il dispositivo riposa.
-- La misura della batteria: *ADC input of the battery* a 1 nel menuconfig, con
-  il rapporto lasciato a 200 (due resistenze uguali). Fino ad allora `status`
-  dice che la batteria non è misurata.
+- **Collegare la USB alla scheda accende il dispositivo.** Il chip parte e
+  porta alto il GPIO 2, come dopo una pressione di ●.
+- **Spento sulla USB, il dispositivo dorme.** La corrente non si può togliere
+  finché la USB alimenta la scheda: il display si spegne e il chip dorme, con
+  il GPIO 2 ancora alto, finché non si preme ●. Ogni dieci minuti si sveglia e
+  lascia andare il GPIO 2 per un terzo di secondo: se nel frattempo la USB è
+  stata staccata, questo toglie la corrente. Un dispositivo spento sulla USB
+  e poi staccato può quindi continuare a prendere corrente dalla batteria,
+  dormendo, fino a dieci minuti.
 
-Finché la prima non è fatta, a batteria il dispositivo resta acceso solo
-mentre ● è tenuto premuto.
+Il pulsante RST della scheda, con la sola batteria, spegne il dispositivo: il
+reset lascia andare il GPIO 2, e il regolatore si ferma prima che il chip sia
+ripartito.
+
+### La parte del firmware
+
+- **Il GPIO 2** lo porta alto il bootloader, come prima cosa che fa, così ●
+  non va tenuto premuto mentre il chip parte. Resta poi alto attraverso
+  riavvii, blocchi e sonno, finché il firmware non lo lascia andare per
+  spegnere. Nel menuconfig è *Pin that keeps the power on*, sotto *Pocket
+  Radar: power switch*; lì -1 è per un dispositivo senza questo circuito.
+- **Il bootloader lo scrive `idf.py flash`**, non un firmware installato dalla
+  scheda SD o dall'app. Un dispositivo che ha ricevuto questo firmware in quel
+  modo tiene il suo vecchio bootloader finché non viene caricato una volta
+  dalla USB: fino ad allora ● va tenuto premuto finché il display non si
+  accende.
+- **La misura della batteria** è sul GPIO 1 (*ADC input of the battery*), con
+  il rapporto a 200 per due resistenze uguali. Finché il partitore non è sul
+  pin la misura vaga (tra 1,9 e 4,1 V in pochi secondi, sul banco) e la
+  batteria mostrata non significa niente.
+
+### La prima volta a batteria
+
+Di questi, finora sul dispositivo è stato provato solo il primo. Con il
+firmware caricato dalla USB, e poi la USB staccata:
+
+1. **● premuto e lasciato.** Il dispositivo parte e resta acceso.
+2. **● tenuto per tre secondi.** Il display si spegne; lasciato il tasto, il
+   pin 3V3 segna 0 V.
+3. ***Spegni dopo* a 5 minuti**, e i tasti lasciati stare: lo stesso, da solo.
+4. **Con la USB nella scheda.** Tenendo ● il display si spegne e il 3V3 resta
+   a 3,3 V; ● riaccende. Staccata mentre è spento, il 3V3 scende a 0 V entro
+   dieci minuti.
+5. **La misura della batteria.** `tools/dev/radarctl.py status` mostra la
+   tensione della batteria: confrontala con un multimetro su `OUT+`. *Divider
+   ratio* nel menuconfig corregge una differenza costante.
 
 ## Prima accensione
 

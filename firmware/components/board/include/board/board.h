@@ -145,12 +145,19 @@ int batteryMillivolts();
 
 // ---- power -----------------------------------------------------------------
 
+// The first thing to call: takes over the pin that keeps the power on once
+// the OK key has been let go (the switch in hardware/wiring.md). It may not
+// return: a device that was switched off while USB fed the board wakes now
+// and then to see whether it still does, and goes back to sleep from here.
+void powerStart();
 // From here on the processor runs fast only while there is work, and idles
 // slowly. Sleeping between one thing and the next is a separate permission,
 // because it stops the USB port: powerAllowSleep().
 void powerSaveInit();
 void powerAllowSleep(bool allow);
-// Turns everything off and sleeps until the OK key is pressed. Does not return.
+// Turns everything off and cuts the power; the OK key switches on again. With
+// USB feeding the board, or without the switch's circuit, it sleeps until the
+// key is pressed instead. Does not return.
 [[noreturn]] void powerOff();
 
 // ---- speaker: a digital (I2S) amplifier ------------------------------------------

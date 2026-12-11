@@ -202,7 +202,8 @@ scheda.
 
 Il circuito, disegnato e spiegato pezzo per pezzo, è in
 [hardware/wiring.it.md](../hardware/wiring.it.md), con quello che succede
-quando è collegata anche la USB. È progettato e ancora da costruire.
+quando è collegata anche la USB. È costruito e accende il dispositivo; lo
+spegnimento e la misura della batteria sono ancora da provare.
 
 ## Rifare le prove
 

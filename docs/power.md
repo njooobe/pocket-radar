@@ -194,7 +194,8 @@ board.
 
 The circuit, drawn and explained part by part, is in
 [hardware/wiring.md](../hardware/wiring.md), with what happens when USB is
-plugged in as well. It is designed and still to build.
+plugged in as well. It is built and switches the device on; switching off and
+the battery reading are still to try.
 
 ## Running the tests again
 
