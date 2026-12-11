@@ -1,199 +1,191 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1108 596" width="277mm" height="149mm" role="img" aria-label="L&#x27;interno del contenitore in tre strati: il display e i tasti, la scheda ESP32 e il caricatore, la batteria e l&#x27;adattatore della scheda">
-<title>L&#x27;interno del contenitore in tre strati: il display e i tasti, la scheda ESP32 e il caricatore, la batteria e l&#x27;adattatore della scheda</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1450 520" width="362.5mm" height="130mm" role="img" aria-label="L&#x27;interno del contenitore in quattro strati: il display e i tasti, la scheda ESP32, la batteria, il caricatore con il circuito di accensione e l&#x27;adattatore della scheda">
+<title>L&#x27;interno del contenitore in quattro strati: il display e i tasti, la scheda ESP32, la batteria, il caricatore con il circuito di accensione e l&#x27;adattatore della scheda</title>
 <style>.case{fill:#d3d9d2;stroke:#17211e;stroke-width:1.6}.room{fill:#fbfcfa;stroke:#17211e;stroke-width:1}.hole{fill:#fbfcfa;stroke:none}.part{fill:#f1f4f0;stroke:#17211e;stroke-width:1.4}.metal{fill:#c3cbc8;stroke:#17211e;stroke-width:1.2}.glass{fill:#dcecee;stroke:#17211e;stroke-width:1.4}.pic{fill:#b9dade;stroke:#0a6c7c;stroke-width:1.2}.cell{fill:#f6e3dc;stroke:#17211e;stroke-width:1.4}.maybe{fill:#f1f4f0;fill-opacity:.55;stroke:#17211e;stroke-width:1.2;stroke-dasharray:5 3}.behind{fill:none;stroke:#5a6763;stroke-width:1.2}.air{fill:#b23a1c;fill-opacity:.13;stroke:none}.pad{fill:#fbfcfa;stroke:#17211e;stroke-width:.8}.line{fill:none;stroke:#17211e;stroke-width:1.2}.open{fill:none;stroke:#17211e;stroke-width:1.2;stroke-dasharray:5 3}.dim{fill:none;stroke:#5a6763;stroke-width:.9}.cut{fill:none;stroke:#b23a1c;stroke-width:1.1;stroke-dasharray:12 3 2 3}.lead{fill:none;stroke:#5a6763;stroke-width:.8}.dot{fill:#17211e}.bar{fill:none;stroke:#17211e;stroke-width:2}text{fill:#17211e;font:400 12px Helvetica,Arial,sans-serif}.t-b{font-weight:700}.t-h{font-weight:700;font-size:13.5px}.t-m{fill:#5a6763}.t-d{fill:#17211e;font-size:11.5px}.t-red{fill:#b23a1c}.t-teal{fill:#0a6c7c}</style>
-<rect width="1108" height="596" fill="#fbfcfa"/>
-<text class="t-h" x="182.4" y="34.0" text-anchor="middle">1 Dietro la parete davanti</text>
-<rect class="case" x="104.0" y="96.0" width="156.8" height="396.0" rx="12.0"/>
-<rect class="room" x="110.4" y="102.4" width="144.0" height="383.2" rx="5.6"/>
-<rect class="part" x="113.4" y="104.4" width="138.0" height="232.0"/>
-<rect class="glass" x="113.0" y="127.0" width="138.8" height="186.8"/>
-<rect class="pic" x="126.3" y="139.0" width="112.1" height="140.2"/>
-<text class="t-b t-teal" x="182.4" y="205.1" text-anchor="middle">Display</text>
-<text class="t-teal" x="182.4" y="221.1" text-anchor="middle">128×160</text>
-<circle class="pad" cx="125.4" cy="116.4" r="6.4"/>
-<circle class="pad" cx="125.4" cy="324.4" r="6.4"/>
-<circle class="pad" cx="239.4" cy="116.4" r="6.4"/>
-<circle class="pad" cx="239.4" cy="324.4" r="6.4"/>
-<rect class="pad" x="164.2" y="113.6" width="5.6" height="5.6"/>
-<rect class="pad" x="174.4" y="113.6" width="5.6" height="5.6"/>
-<rect class="pad" x="184.6" y="113.6" width="5.6" height="5.6"/>
-<rect class="pad" x="194.7" y="113.6" width="5.6" height="5.6"/>
-<rect class="pad" x="144.1" y="323.6" width="5.6" height="5.6"/>
-<rect class="pad" x="154.2" y="323.6" width="5.6" height="5.6"/>
-<rect class="pad" x="164.4" y="323.6" width="5.6" height="5.6"/>
-<rect class="pad" x="174.6" y="323.6" width="5.6" height="5.6"/>
-<rect class="pad" x="184.7" y="323.6" width="5.6" height="5.6"/>
-<rect class="pad" x="194.9" y="323.6" width="5.6" height="5.6"/>
-<rect class="pad" x="205.0" y="323.6" width="5.6" height="5.6"/>
-<rect class="pad" x="215.2" y="323.6" width="5.6" height="5.6"/>
-<text class="t-m" x="203.8" y="120.4" text-anchor="start">J4</text>
-<circle class="maybe" cx="182.4" cy="437.6" r="46.0"/>
-<text class="t-m" x="182.4" y="435.6" text-anchor="middle">altoparlante</text>
-<text class="t-d" x="182.4" y="449.6" text-anchor="middle">Ø23,0*</text>
-<rect class="part" x="126.4" y="361.2" width="24.0" height="24.0" rx="1.6"/>
-<circle class="pad" cx="138.4" cy="373.2" r="6.8"/>
-<rect class="part" x="170.4" y="361.2" width="24.0" height="24.0" rx="1.6"/>
-<circle class="pad" cx="182.4" cy="373.2" r="6.8"/>
-<rect class="part" x="214.4" y="361.2" width="24.0" height="24.0" rx="1.6"/>
-<circle class="pad" cx="226.4" cy="373.2" r="6.8"/>
-<path class="dim" d="M113.4,93.0V62.0M251.4,93.0V62.0M113.4,66.0H251.4M110.4,69.0l6,-6M248.4,69.0l6,-6"/>
-<text class="t-d" x="182.4" y="62.0" text-anchor="middle">34,5</text>
-<path class="dim" d="M125.4,93.0V80.0M239.4,93.0V80.0M125.4,84.0H239.4M122.4,87.0l6,-6M236.4,87.0l6,-6"/>
-<text class="t-d" x="182.4" y="80.0" text-anchor="middle">28,5</text>
+<rect width="1450" height="520" fill="#fbfcfa"/>
+<text class="t-h" x="186.4" y="34.0" text-anchor="middle">1 Dietro la parete davanti</text>
+<rect class="case" x="104.0" y="96.0" width="164.8" height="317.6" rx="12.0"/>
+<rect class="room" x="110.4" y="102.4" width="152.0" height="304.8" rx="5.6"/>
+<rect class="part" x="117.4" y="104.4" width="138.0" height="232.0"/>
+<rect class="glass" x="117.0" y="127.0" width="138.8" height="186.8"/>
+<rect class="pic" x="130.3" y="139.0" width="112.1" height="140.2"/>
+<text class="t-b t-teal" x="186.4" y="205.1" text-anchor="middle">Display</text>
+<text class="t-teal" x="186.4" y="221.1" text-anchor="middle">128×160</text>
+<circle class="pad" cx="129.4" cy="116.4" r="6.4"/>
+<circle class="pad" cx="129.4" cy="324.4" r="6.4"/>
+<circle class="pad" cx="243.4" cy="116.4" r="6.4"/>
+<circle class="pad" cx="243.4" cy="324.4" r="6.4"/>
+<rect class="pad" x="168.2" y="113.6" width="5.6" height="5.6"/>
+<rect class="pad" x="178.4" y="113.6" width="5.6" height="5.6"/>
+<rect class="pad" x="188.6" y="113.6" width="5.6" height="5.6"/>
+<rect class="pad" x="198.7" y="113.6" width="5.6" height="5.6"/>
+<rect class="pad" x="148.1" y="323.6" width="5.6" height="5.6"/>
+<rect class="pad" x="158.2" y="323.6" width="5.6" height="5.6"/>
+<rect class="pad" x="168.4" y="323.6" width="5.6" height="5.6"/>
+<rect class="pad" x="178.6" y="323.6" width="5.6" height="5.6"/>
+<rect class="pad" x="188.7" y="323.6" width="5.6" height="5.6"/>
+<rect class="pad" x="198.9" y="323.6" width="5.6" height="5.6"/>
+<rect class="pad" x="209.0" y="323.6" width="5.6" height="5.6"/>
+<rect class="pad" x="219.2" y="323.6" width="5.6" height="5.6"/>
+<text class="t-m" x="207.8" y="120.4" text-anchor="start">J4</text>
+<rect class="part" x="130.4" y="361.2" width="24.0" height="24.0" rx="1.6"/>
+<circle class="pad" cx="142.4" cy="373.2" r="6.8"/>
+<rect class="part" x="174.4" y="361.2" width="24.0" height="24.0" rx="1.6"/>
+<circle class="pad" cx="186.4" cy="373.2" r="6.8"/>
+<rect class="part" x="218.4" y="361.2" width="24.0" height="24.0" rx="1.6"/>
+<circle class="pad" cx="230.4" cy="373.2" r="6.8"/>
+<path class="dim" d="M117.4,93.0V62.0M255.4,93.0V62.0M117.4,66.0H255.4M114.4,69.0l6,-6M252.4,69.0l6,-6"/>
+<text class="t-d" x="186.4" y="62.0" text-anchor="middle">34,5</text>
+<path class="dim" d="M129.4,93.0V80.0M243.4,93.0V80.0M129.4,84.0H243.4M126.4,87.0l6,-6M240.4,87.0l6,-6"/>
+<text class="t-d" x="186.4" y="80.0" text-anchor="middle">28,5</text>
 <path class="dim" d="M101.0,96.0H78.0M101.0,104.4H78.0M82.0,96.0V104.4M79.0,99.0l6,-6M79.0,107.4l6,-6"/>
 <text class="t-d" x="78.0" y="90.0" text-anchor="start" transform="rotate(-90 78.0 90.0)">2,1</text>
 <path class="dim" d="M101.0,104.4H78.0M101.0,336.4H78.0M82.0,104.4V336.4M79.0,107.4l6,-6M79.0,339.4l6,-6"/>
 <text class="t-d" x="78.0" y="220.4" text-anchor="middle" transform="rotate(-90 78.0 220.4)">58,0</text>
 <path class="dim" d="M101.0,336.4H78.0M101.0,373.2H78.0M82.0,336.4V373.2M79.0,339.4l6,-6M79.0,376.2l6,-6"/>
 <text class="t-d" x="78.0" y="354.8" text-anchor="middle" transform="rotate(-90 78.0 354.8)">9,2</text>
-<path class="dim" d="M101.0,373.2H78.0M101.0,492.0H78.0M82.0,373.2V492.0M79.0,376.2l6,-6M79.0,495.0l6,-6"/>
-<text class="t-d" x="78.0" y="432.6" text-anchor="middle" transform="rotate(-90 78.0 432.6)">29,7</text>
+<path class="dim" d="M101.0,373.2H78.0M101.0,413.6H78.0M82.0,373.2V413.6M79.0,376.2l6,-6M79.0,416.6l6,-6"/>
+<text class="t-d" x="78.0" y="393.4" text-anchor="middle" transform="rotate(-90 78.0 393.4)">10,1</text>
 <path class="dim" d="M101.0,116.4H48.0M101.0,324.4H48.0M52.0,116.4V324.4M49.0,119.4l6,-6M49.0,327.4l6,-6"/>
 <text class="t-d" x="48.0" y="220.4" text-anchor="middle" transform="rotate(-90 48.0 220.4)">52,0</text>
-<path class="dim" d="M263.8,104.4H286.8M263.8,127.0H286.8M282.8,104.4V127.0M279.8,107.4l6,-6M279.8,130.0l6,-6"/>
-<text class="t-d" x="278.8" y="98.4" text-anchor="start" transform="rotate(-90 278.8 98.4)">5,65*</text>
-<path class="dim" d="M263.8,127.0H286.8M263.8,313.8H286.8M282.8,127.0V313.8M279.8,130.0l6,-6M279.8,316.8l6,-6"/>
-<text class="t-d" x="278.8" y="220.4" text-anchor="middle" transform="rotate(-90 278.8 220.4)">46,7</text>
-<path class="dim" d="M263.8,127.0H316.8M263.8,139.0H316.8M312.8,127.0V139.0M309.8,130.0l6,-6M309.8,142.0l6,-6"/>
-<text class="t-d" x="308.8" y="121.0" text-anchor="start" transform="rotate(-90 308.8 121.0)">3,0</text>
-<path class="dim" d="M263.8,139.0H316.8M263.8,279.2H316.8M312.8,139.0V279.2M309.8,142.0l6,-6M309.8,282.2l6,-6"/>
-<text class="t-d" x="308.8" y="209.1" text-anchor="middle" transform="rotate(-90 308.8 209.1)">35,04</text>
-<path class="dim" d="M138.4,358.2V348.2M182.4,358.2V348.2M138.4,352.2H182.4M135.4,355.2l6,-6M179.4,355.2l6,-6"/>
-<text class="t-d" x="160.4" y="348.2" text-anchor="middle">11,0</text>
-<path class="dim" d="M182.4,358.2V348.2M226.4,358.2V348.2M182.4,352.2H226.4M179.4,355.2l6,-6M223.4,355.2l6,-6"/>
-<text class="t-d" x="204.4" y="348.2" text-anchor="middle">11,0</text>
-<circle class="dot" cx="218.0" cy="326.4" r="1.8"/>
-<path class="lead" d="M218.0,326.4L278.8,332.0"/>
-<text class="" x="282.8" y="336.0" text-anchor="start">J2</text>
-<circle class="dot" cx="244.2" cy="328.4" r="1.8"/>
-<path class="lead" d="M244.2,328.4L278.8,356.0"/>
-<text class="" x="282.8" y="360.0" text-anchor="start">4 fori Ø3,2,</text>
-<text class="" x="282.8" y="374.0" text-anchor="start">a 3,0 dai bordi</text>
-<circle class="dot" cx="238.4" cy="373.2" r="1.8"/>
-<path class="lead" d="M238.4,373.2L278.8,400.0"/>
-<text class="" x="282.8" y="404.0" text-anchor="start">tasti, 6 × 6</text>
-<text class="t-h" x="524.4" y="34.0" text-anchor="middle">2 Lo strato della scheda</text>
-<rect class="case" x="446.0" y="96.0" width="156.8" height="396.0" rx="12.0"/>
-<rect class="room" x="452.4" y="102.4" width="144.0" height="383.2" rx="5.6"/>
-<rect class="air" x="452.4" y="333.0" width="144.0" height="40.6"/>
-<rect class="part" x="468.5" y="104.4" width="111.8" height="228.6"/>
-<rect class="pad" x="471.2" y="109.6" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="119.8" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="129.9" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="140.1" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="150.3" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="160.4" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="170.6" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="180.7" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="190.9" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="201.1" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="211.2" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="221.4" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="231.5" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="241.7" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="251.9" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="262.0" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="272.2" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="282.3" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="292.5" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="302.7" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="312.8" width="4.8" height="4.8"/>
-<rect class="pad" x="471.2" y="323.0" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="109.6" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="119.8" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="129.9" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="140.1" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="150.3" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="160.4" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="170.6" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="180.7" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="190.9" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="201.1" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="211.2" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="221.4" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="231.5" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="241.7" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="251.9" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="262.0" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="272.2" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="282.3" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="292.5" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="302.7" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="312.8" width="4.8" height="4.8"/>
-<rect class="pad" x="572.8" y="323.0" width="4.8" height="4.8"/>
-<rect class="maybe" x="480.4" y="104.4" width="36.0" height="29.2"/>
-<rect class="maybe" x="532.4" y="104.4" width="36.0" height="29.2"/>
-<rect class="part" x="488.4" y="256.0" width="72.0" height="102.0"/>
-<rect class="metal" x="492.4" y="260.0" width="64.0" height="73.2"/>
-<text class="t-b" x="524.4" y="164.4" text-anchor="middle">Scheda</text>
-<text class="t-b" x="524.4" y="179.4" text-anchor="middle">ESP32-S3</text>
-<text class="t-red" x="524.4" y="353.2" text-anchor="middle">antenna</text>
-<rect class="maybe" x="489.8" y="373.6" width="69.2" height="112.0"/>
-<rect class="metal" x="506.4" y="457.6" width="36.0" height="31.2"/>
-<text class="t-b" x="524.4" y="413.6" text-anchor="middle">Caricatore</text>
-<path class="dim" d="M468.5,93.0V62.0M580.3,93.0V62.0M468.5,66.0H580.3M465.5,69.0l6,-6M577.3,69.0l6,-6"/>
-<text class="t-d" x="524.4" y="62.0" text-anchor="middle">27,94</text>
-<path class="dim" d="M473.6,93.0V80.0M575.2,93.0V80.0M473.6,84.0H575.2M470.6,87.0l6,-6M572.2,87.0l6,-6"/>
-<text class="t-d" x="524.4" y="80.0" text-anchor="middle">25,4</text>
+<path class="dim" d="M271.8,104.4H294.8M271.8,127.0H294.8M290.8,104.4V127.0M287.8,107.4l6,-6M287.8,130.0l6,-6"/>
+<text class="t-d" x="286.8" y="98.4" text-anchor="start" transform="rotate(-90 286.8 98.4)">5,65*</text>
+<path class="dim" d="M271.8,127.0H294.8M271.8,313.8H294.8M290.8,127.0V313.8M287.8,130.0l6,-6M287.8,316.8l6,-6"/>
+<text class="t-d" x="286.8" y="220.4" text-anchor="middle" transform="rotate(-90 286.8 220.4)">46,7</text>
+<path class="dim" d="M271.8,127.0H324.8M271.8,139.0H324.8M320.8,127.0V139.0M317.8,130.0l6,-6M317.8,142.0l6,-6"/>
+<text class="t-d" x="316.8" y="121.0" text-anchor="start" transform="rotate(-90 316.8 121.0)">3,0</text>
+<path class="dim" d="M271.8,139.0H324.8M271.8,279.2H324.8M320.8,139.0V279.2M317.8,142.0l6,-6M317.8,282.2l6,-6"/>
+<text class="t-d" x="316.8" y="209.1" text-anchor="middle" transform="rotate(-90 316.8 209.1)">35,04</text>
+<path class="dim" d="M142.4,358.2V348.2M186.4,358.2V348.2M142.4,352.2H186.4M139.4,355.2l6,-6M183.4,355.2l6,-6"/>
+<text class="t-d" x="164.4" y="348.2" text-anchor="middle">11,0</text>
+<path class="dim" d="M186.4,358.2V348.2M230.4,358.2V348.2M186.4,352.2H230.4M183.4,355.2l6,-6M227.4,355.2l6,-6"/>
+<text class="t-d" x="208.4" y="348.2" text-anchor="middle">11,0</text>
+<circle class="dot" cx="222.0" cy="326.4" r="1.8"/>
+<path class="lead" d="M222.0,326.4L286.8,332.0"/>
+<text class="" x="290.8" y="336.0" text-anchor="start">J2</text>
+<circle class="dot" cx="248.2" cy="328.4" r="1.8"/>
+<path class="lead" d="M248.2,328.4L286.8,356.0"/>
+<text class="" x="290.8" y="360.0" text-anchor="start">4 fori Ø3,2,</text>
+<text class="" x="290.8" y="374.0" text-anchor="start">a 3,0 dai bordi</text>
+<circle class="dot" cx="242.4" cy="373.2" r="1.8"/>
+<path class="lead" d="M242.4,373.2L286.8,400.0"/>
+<text class="" x="290.8" y="404.0" text-anchor="start">tasti, 6 × 6</text>
+<text class="t-h" x="528.4" y="34.0" text-anchor="middle">2 Lo strato della scheda</text>
+<rect class="case" x="446.0" y="96.0" width="164.8" height="317.6" rx="12.0"/>
+<rect class="room" x="452.4" y="102.4" width="152.0" height="304.8" rx="5.6"/>
+<rect class="air" x="452.4" y="333.0" width="152.0" height="74.2"/>
+<rect class="part" x="472.5" y="104.4" width="111.8" height="228.6"/>
+<rect class="pad" x="475.2" y="109.6" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="119.8" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="129.9" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="140.1" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="150.3" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="160.4" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="170.6" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="180.7" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="190.9" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="201.1" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="211.2" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="221.4" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="231.5" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="241.7" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="251.9" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="262.0" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="272.2" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="282.3" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="292.5" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="302.7" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="312.8" width="4.8" height="4.8"/>
+<rect class="pad" x="475.2" y="323.0" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="109.6" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="119.8" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="129.9" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="140.1" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="150.3" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="160.4" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="170.6" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="180.7" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="190.9" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="201.1" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="211.2" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="221.4" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="231.5" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="241.7" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="251.9" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="262.0" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="272.2" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="282.3" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="292.5" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="302.7" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="312.8" width="4.8" height="4.8"/>
+<rect class="pad" x="576.8" y="323.0" width="4.8" height="4.8"/>
+<rect class="maybe" x="484.4" y="104.4" width="36.0" height="29.2"/>
+<rect class="maybe" x="536.4" y="104.4" width="36.0" height="29.2"/>
+<rect class="part" x="492.4" y="256.0" width="72.0" height="102.0"/>
+<rect class="metal" x="496.4" y="260.0" width="64.0" height="73.2"/>
+<text class="t-b" x="528.4" y="164.4" text-anchor="middle">Scheda</text>
+<text class="t-b" x="528.4" y="179.4" text-anchor="middle">ESP32-S3</text>
+<text class="t-red" x="528.4" y="353.2" text-anchor="middle">antenna</text>
+<path class="dim" d="M472.5,93.0V62.0M584.3,93.0V62.0M472.5,66.0H584.3M469.5,69.0l6,-6M581.3,69.0l6,-6"/>
+<text class="t-d" x="528.4" y="62.0" text-anchor="middle">27,94</text>
+<path class="dim" d="M477.6,93.0V80.0M579.2,93.0V80.0M477.6,84.0H579.2M474.6,87.0l6,-6M576.2,87.0l6,-6"/>
+<text class="t-d" x="528.4" y="80.0" text-anchor="middle">25,4</text>
 <path class="dim" d="M443.0,104.4H420.0M443.0,333.0H420.0M424.0,104.4V333.0M421.0,107.4l6,-6M421.0,336.0l6,-6"/>
 <text class="t-d" x="420.0" y="218.7" text-anchor="middle" transform="rotate(-90 420.0 218.7)">57,15</text>
 <path class="dim" d="M443.0,104.4H390.0M443.0,358.0H390.0M394.0,104.4V358.0M391.0,107.4l6,-6M391.0,361.0l6,-6"/>
 <text class="t-d" x="390.0" y="231.2" text-anchor="middle" transform="rotate(-90 390.0 231.2)">63,39</text>
-<path class="dim" d="M443.0,358.0H420.0M443.0,373.6H420.0M424.0,358.0V373.6M421.0,361.0l6,-6M421.0,376.6l6,-6"/>
-<text class="t-d" x="420.0" y="379.6" text-anchor="end" transform="rotate(-90 420.0 379.6)">3,91*</text>
-<path class="dim" d="M605.8,373.6H628.8M605.8,485.6H628.8M624.8,373.6V485.6M621.8,376.6l6,-6M621.8,488.6l6,-6"/>
-<text class="t-d" x="620.8" y="429.6" text-anchor="middle" transform="rotate(-90 620.8 429.6)">28,0*</text>
-<path class="dim" d="M489.8,495.0V512.0M559.0,495.0V512.0M489.8,508.0H559.0M486.8,511.0l6,-6M556.0,511.0l6,-6"/>
-<text class="t-d" x="524.4" y="504.0" text-anchor="middle">17,3*</text>
-<path class="dim" d="M488.4,253.0V242.0M560.4,253.0V242.0M488.4,246.0H560.4M485.4,249.0l6,-6M557.4,249.0l6,-6"/>
-<text class="t-d" x="524.4" y="242.0" text-anchor="middle">18,0</text>
-<circle class="dot" cx="590.4" cy="343.0" r="1.8"/>
-<path class="lead" d="M590.4,343.0L620.8,318.0"/>
-<text class="t-red" x="624.8" y="322.0" text-anchor="start">niente metallo</text>
-<text class="t-red" x="624.8" y="336.0" text-anchor="start">in questa fascia</text>
-<text class="t-h" x="866.4" y="34.0" text-anchor="middle">3 Contro la parete dietro</text>
-<rect class="case" x="788.0" y="96.0" width="156.8" height="396.0" rx="12.0"/>
-<rect class="room" x="794.4" y="102.4" width="144.0" height="383.2" rx="5.6"/>
-<rect class="cell" x="796.4" y="104.4" width="140.0" height="210.0" rx="4.0"/>
-<line class="line" x1="796.4" y1="306.4" x2="936.4" y2="306.4"/>
-<text class="t-b" x="866.4" y="209.4" text-anchor="middle">Batteria</text>
-<rect class="behind" x="802.4" y="387.6" width="128.0" height="96.0"/>
-<rect class="maybe" x="798.4" y="406.0" width="71.2" height="77.6"/>
-<rect class="maybe" x="873.6" y="371.6" width="62.8" height="112.0"/>
-<text class="t-m" x="831.0" y="444.8" text-anchor="middle" transform="rotate(-90 831.0 444.8)">amplificatore</text>
-<text class="t-m" x="845.0" y="444.8" text-anchor="middle" transform="rotate(-90 845.0 444.8)">facoltativo</text>
-<text class="t-m" x="902.0" y="427.6" text-anchor="middle" transform="rotate(-90 902.0 427.6)">interruttore</text>
-<text class="t-m" x="916.0" y="427.6" text-anchor="middle" transform="rotate(-90 916.0 427.6)">e regolatore</text>
-<path class="dim" d="M796.4,93.0V80.0M936.4,93.0V80.0M796.4,84.0H936.4M793.4,87.0l6,-6M933.4,87.0l6,-6"/>
-<text class="t-d" x="866.4" y="80.0" text-anchor="middle">35,0</text>
+<path class="dim" d="M492.4,253.0V242.0M564.4,253.0V242.0M492.4,246.0H564.4M489.4,249.0l6,-6M561.4,249.0l6,-6"/>
+<text class="t-d" x="528.4" y="242.0" text-anchor="middle">18,0</text>
+<circle class="dot" cx="598.4" cy="343.0" r="1.8"/>
+<path class="lead" d="M598.4,343.0L628.8,318.0"/>
+<text class="t-red" x="632.8" y="322.0" text-anchor="start">niente metallo</text>
+<text class="t-red" x="632.8" y="336.0" text-anchor="start">in questa fascia</text>
+<text class="t-h" x="870.4" y="34.0" text-anchor="middle">3 Lo strato della batteria</text>
+<rect class="case" x="788.0" y="96.0" width="164.8" height="317.6" rx="12.0"/>
+<rect class="room" x="794.4" y="102.4" width="152.0" height="304.8" rx="5.6"/>
+<rect class="cell" x="800.4" y="104.4" width="140.0" height="210.0" rx="4.0"/>
+<line class="line" x1="800.4" y1="306.4" x2="940.4" y2="306.4"/>
+<text class="t-b" x="870.4" y="209.4" text-anchor="middle">Batteria</text>
+<path class="dim" d="M800.4,93.0V80.0M940.4,93.0V80.0M800.4,84.0H940.4M797.4,87.0l6,-6M937.4,87.0l6,-6"/>
+<text class="t-d" x="870.4" y="80.0" text-anchor="middle">35,0</text>
 <path class="dim" d="M785.0,104.4H762.0M785.0,306.4H762.0M766.0,104.4V306.4M763.0,107.4l6,-6M763.0,309.4l6,-6"/>
 <text class="t-d" x="762.0" y="205.4" text-anchor="middle" transform="rotate(-90 762.0 205.4)">50,5</text>
 <path class="dim" d="M785.0,104.4H732.0M785.0,314.4H732.0M736.0,104.4V314.4M733.0,107.4l6,-6M733.0,317.4l6,-6"/>
 <text class="t-d" x="732.0" y="209.4" text-anchor="middle" transform="rotate(-90 732.0 209.4)">52,5</text>
-<path class="dim" d="M947.8,371.6H970.8M947.8,483.6H970.8M966.8,371.6V483.6M963.8,374.6l6,-6M963.8,486.6l6,-6"/>
-<text class="t-d" x="962.8" y="427.6" text-anchor="middle" transform="rotate(-90 962.8 427.6)">28,0*</text>
-<path class="dim" d="M947.8,387.6H1000.8M947.8,483.6H1000.8M996.8,387.6V483.6M993.8,390.6l6,-6M993.8,486.6l6,-6"/>
-<text class="t-d" x="992.8" y="435.6" text-anchor="middle" transform="rotate(-90 992.8 435.6)">24,0</text>
-<path class="dim" d="M785.0,406.0H762.0M785.0,483.6H762.0M766.0,406.0V483.6M763.0,409.0l6,-6M763.0,486.6l6,-6"/>
-<text class="t-d" x="762.0" y="444.8" text-anchor="middle" transform="rotate(-90 762.0 444.8)">19,4*</text>
-<path class="dim" d="M798.4,495.0V512.0M869.6,495.0V512.0M798.4,508.0H869.6M795.4,511.0l6,-6M866.6,511.0l6,-6"/>
-<text class="t-d" x="834.0" y="504.0" text-anchor="middle">17,8*</text>
-<path class="dim" d="M873.6,495.0V512.0M936.4,495.0V512.0M873.6,508.0H936.4M870.6,511.0l6,-6M933.4,511.0l6,-6"/>
-<text class="t-d" x="905.0" y="504.0" text-anchor="middle">15,7*</text>
-<path class="dim" d="M802.4,495.0V534.0M930.4,495.0V534.0M802.4,530.0H930.4M799.4,533.0l6,-6M927.4,533.0l6,-6"/>
-<text class="t-d" x="866.4" y="526.0" text-anchor="middle">32,0</text>
-<circle class="dot" cx="902.4" cy="310.4" r="1.8"/>
-<path class="lead" d="M902.4,310.4L962.8,288.0"/>
-<text class="" x="966.8" y="292.0" text-anchor="start">circuito di protezione</text>
-<text class="" x="966.8" y="306.0" text-anchor="start">e fili</text>
-<circle class="dot" cx="822.4" cy="394.0" r="1.8"/>
-<path class="lead" d="M822.4,394.0L776.0,344.0"/>
-<text class="" x="772.0" y="348.0" text-anchor="end">adattatore microSD,</text>
-<text class="" x="772.0" y="362.0" text-anchor="end">dietro gli altri due</text>
-<path class="bar" d="M104,561V571M104,566H304M304,561V571"/>
-<text class="t-m" x="314.0" y="570.0" text-anchor="start">50 mm se stampato al 100%</text>
-<text class="t-m" x="480.0" y="562.0" text-anchor="start">Misure in millimetri.</text>
-<text class="t-m" x="480.0" y="578.0" text-anchor="start">Tutti e tre visti da davanti.</text>
-<text class="t-m" x="730.0" y="562.0" text-anchor="start">* non ancora misurato</text>
-<text class="t-m" x="730.0" y="578.0" text-anchor="start">tratteggiato: misura non certa</text>
+<circle class="dot" cx="906.4" cy="310.4" r="1.8"/>
+<path class="lead" d="M906.4,310.4L970.8,288.0"/>
+<text class="" x="974.8" y="292.0" text-anchor="start">circuito di protezione</text>
+<text class="" x="974.8" y="306.0" text-anchor="start">e fili</text>
+<text class="t-h" x="1212.4" y="34.0" text-anchor="middle">4 Contro la parete dietro</text>
+<rect class="case" x="1130.0" y="96.0" width="164.8" height="317.6" rx="12.0"/>
+<rect class="room" x="1136.4" y="102.4" width="152.0" height="304.8" rx="5.6"/>
+<rect class="air" x="1136.4" y="333.0" width="152.0" height="25.0"/>
+<rect class="maybe" x="1176.4" y="104.4" width="112.0" height="69.2"/>
+<rect class="metal" x="1260.4" y="121.0" width="31.2" height="36.0"/>
+<text class="t-b" x="1216.4" y="143.0" text-anchor="middle">Caricatore</text>
+<rect class="maybe" x="1156.4" y="175.6" width="112.0" height="62.8"/>
+<text class="t-m" x="1212.4" y="204.0" text-anchor="middle">interruttore</text>
+<text class="t-m" x="1212.4" y="218.0" text-anchor="middle">e regolatore</text>
+<rect class="part" x="1148.4" y="240.4" width="128.0" height="96.0"/>
+<text class="t-m" x="1212.4" y="292.4" text-anchor="middle">adattatore microSD</text>
+<path class="dim" d="M1176.4,93.0V80.0M1288.4,93.0V80.0M1176.4,84.0H1288.4M1173.4,87.0l6,-6M1285.4,87.0l6,-6"/>
+<text class="t-d" x="1232.4" y="80.0" text-anchor="middle">28,0*</text>
+<path class="dim" d="M1127.0,104.4H1104.0M1127.0,173.6H1104.0M1108.0,104.4V173.6M1105.0,107.4l6,-6M1105.0,176.6l6,-6"/>
+<text class="t-d" x="1104.0" y="139.0" text-anchor="middle" transform="rotate(-90 1104.0 139.0)">17,3*</text>
+<path class="dim" d="M1127.0,175.6H1104.0M1127.0,238.4H1104.0M1108.0,175.6V238.4M1105.0,178.6l6,-6M1105.0,241.4l6,-6"/>
+<text class="t-d" x="1104.0" y="207.0" text-anchor="middle" transform="rotate(-90 1104.0 207.0)">15,7*</text>
+<path class="dim" d="M1127.0,240.4H1104.0M1127.0,336.4H1104.0M1108.0,240.4V336.4M1105.0,243.4l6,-6M1105.0,339.4l6,-6"/>
+<text class="t-d" x="1104.0" y="288.4" text-anchor="middle" transform="rotate(-90 1104.0 288.4)">24,0</text>
+<path class="dim" d="M1156.4,416.6V433.6M1268.4,416.6V433.6M1156.4,429.6H1268.4M1153.4,432.6l6,-6M1265.4,432.6l6,-6"/>
+<text class="t-d" x="1212.4" y="425.6" text-anchor="middle">28,0*</text>
+<path class="dim" d="M1148.4,416.6V455.6M1276.4,416.6V455.6M1148.4,451.6H1276.4M1145.4,454.6l6,-6M1273.4,454.6l6,-6"/>
+<text class="t-d" x="1212.4" y="447.6" text-anchor="middle">32,0</text>
+<circle class="dot" cx="1293.6" cy="139.0" r="1.8"/>
+<path class="lead" d="M1293.6,139.0L1312.8,152.0"/>
+<text class="" x="1316.8" y="156.0" text-anchor="start">USB-C: ricarica</text>
+<path class="bar" d="M104,485V495M104,490H304M304,485V495"/>
+<text class="t-m" x="314.0" y="494.0" text-anchor="start">50 mm se stampato al 100%</text>
+<text class="t-m" x="480.0" y="486.0" text-anchor="start">Misure in millimetri.</text>
+<text class="t-m" x="480.0" y="502.0" text-anchor="start">Tutti e quattro visti da davanti.</text>
+<text class="t-m" x="730.0" y="486.0" text-anchor="start">* non ancora misurato</text>
+<text class="t-m" x="730.0" y="502.0" text-anchor="start">tratteggiato: misura non certa</text>
 </svg>

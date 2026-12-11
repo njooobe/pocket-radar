@@ -6,9 +6,9 @@ in Italian, in hardware/img/.
     tools/dev/case_layout.py --check    fails if the ones in the repo are not
                                         the ones this script draws
 
-    case         the outside (front and the two ends), a section along the
-                 length and two across
-    case-inside  what is inside, in three layers seen from the front
+    case         the outside (front, right side and top end), a section along
+                 the length and two across
+    case-inside  what is inside, in four layers seen from the front
 
 The sizes are written here once, in millimetres: the parts' own at the top,
 then where each one sits. Change them here and run the script again, so that
@@ -48,52 +48,57 @@ USB_W, USB_H = 9.0, 3.4             # the opening for a USB-C socket
 SD_W, SD_L, SD_T = 24.0, 32.0, 2.1
 # Keys: 6 mm tactile switches. Their height is not measured.
 KEY, KEY_T, KEY_CAP = 6.0, 3.5, 7.0
-# Speaker and amplifier: optional, none chosen yet.
-SPEAKER_D, SPEAKER_T = 23.0, 5.0
-AMP_W, AMP_L, AMP_T = 17.8, 19.4, 3.0
 # The switch and regulator circuit: built, not measured. The room kept for it.
 POWER_W, POWER_L, POWER_T = 15.7, 28.0, 4.0
 
 # ---- the case ---------------------------------------------------------
 WALL = 1.6      # every wall
 PLAY = 0.5      # between a part and a wall
-CASE_W = CELL_W + 2 * PLAY + 2 * WALL
-CASE_L = 99.0
+GAP = 0.5       # between two parts side by side
+# Slack for the free-wired circuit and its wires, which take room no drawing
+# can tell: beside the battery, in front of the fourth layer, under the keys.
+SIDE = 1.5      # between the battery and each side wall
+REAR_ROOM = 2.0 # in front of the parts of the fourth layer
+KEY_ROOM = 5.0  # between the keys' caps and the bottom wall
+CASE_W = CELL_W + 2 * SIDE + 2 * WALL
 WIRES = 1.5     # between the display's board and the ESP32's
 SHEET = 0.5     # insulation between the ESP32's board and the battery
 SWELL = 0.5     # room for the battery
 KEY_PITCH = 11.0
 
-# Depths, from the outside of the front: where each layer starts.
+# Depths, from the outside of the front: where each layer starts. Four
+# layers: the display, the board, the battery, and behind the battery the
+# charger, the power circuit and the card's adapter, each against the back.
 Z_PANEL = WALL
 Z_DISP = Z_PANEL + PANEL_T
 Z_BOARD = Z_DISP + DISP_T + WIRES
 Z_CELL = Z_BOARD + BOARD_T + SHEET
-CASE_T = Z_CELL + CELL_T + SWELL + WALL
+Z_REAR = Z_CELL + CELL_T + SWELL
+CASE_T = Z_REAR + REAR_ROOM + CHARGER_T + WALL
 Z_BACK = CASE_T - WALL
-# In the bottom end: the speaker, the charger, the amplifier beside the power
-# circuit, and the card's adapter against the back.
-Z_CHARGER = WALL + SPEAKER_T + 1.0
+Z_CHARGER = Z_BACK - CHARGER_T
+Z_POWER = Z_BACK - POWER_T
 Z_SD = Z_BACK - SD_T
-Z_POWER = Z_SD - 0.3 - POWER_T
-Z_AMP = Z_POWER + (POWER_T - AMP_T) / 2
+Z_USB = Z_CHARGER + 0.4             # the charger's socket, in the right wall
 
-# Along the length, from the top end.
+# Along the length, from the top end: the case ends just below the keys.
 MID = CASE_W / 2
 TOP = WALL + PLAY                   # where the display, the board and the battery start
+KEY_Y = 69.3
+CASE_L = KEY_Y + KEY_CAP / 2 + KEY_ROOM + WALL
 END = CASE_L - WALL                 # the inside of the bottom wall
 PANEL_Y = TOP + (DISP_L - PANEL_L) / 2    # the panel centred on its board: not measured
 ACTIVE_X = MID - ACTIVE_W / 2
 ACTIVE_Y = PANEL_Y + ACTIVE_IN
 BOARD_END = TOP + BOARD_L
 ANTENNA_END = TOP + BOARD_L_ANTENNA
-CHARGER_Y = END - CHARGER_L
-SPEAKER_Y = END - PLAY - SPEAKER_D / 2
-KEY_Y = 69.3
-SD_Y = END - PLAY - SD_W            # the adapter lies across the case
-AMP_X, AMP_Y = WALL + 1.0, END - PLAY - AMP_L
-POWER_X, POWER_Y = AMP_X + AMP_W + 1.0, END - PLAY - POWER_L
-CUT_A, CUT_B = 45.0, SPEAKER_Y      # where the two sections across are taken
+# Behind the battery, each one across the case, from the top: the charger
+# with its socket through the right wall, the power circuit, the card's adapter.
+CHARGER_X, CHARGER_Y = CASE_W - WALL - CHARGER_L, TOP
+USB_Y = CHARGER_Y + CHARGER_W / 2   # the middle of the charger's socket
+POWER_X, POWER_Y = MID - POWER_L / 2, CHARGER_Y + CHARGER_W + GAP
+SD_X, SD_Y = MID - SD_L / 2, POWER_Y + POWER_W + GAP
+CUT_A, CUT_B = 45.0, USB_Y          # where the two sections across are taken
 
 # What the pictures say in Italian; the names of the parts' pins stay as they are.
 ITALIAN = {
@@ -102,12 +107,10 @@ ITALIAN = {
     "front": "davanti",
     "back": "dietro",
     "Section A–A, through the display, twice the size": "Sezione A–A, attraverso il display, al doppio",
-    "Section B–B, through the bottom end, twice the size": "Sezione B–B, attraverso il fondo, al doppio",
-    "Bottom end": "Lato inferiore",
+    "Section B–B, through the charger, twice the size": "Sezione B–B, attraverso il caricatore, al doppio",
+    "Right side": "Fianco destro",
     "Top end": "Lato superiore",
     "the picture, 128×160": "l'immagine, 128×160",
-    "speaker": "altoparlante",
-    "optional": "facoltativo",
     "window": "finestra",
     "display's panel": "pannello del display",
     "display's board": "scheda del display",
@@ -117,7 +120,6 @@ ITALIAN = {
     "● key": "tasto ●",
     "charger": "caricatore",
     "USB-C: charging": "USB-C: ricarica",
-    "amplifier": "amplificatore",
     "microSD adapter": "adattatore microSD",
     "front wall and window": "parete davanti e finestra",
     "front wall": "parete davanti",
@@ -125,22 +127,22 @@ ITALIAN = {
     "wires": "fili",
     "insulating sheet": "foglio isolante",
     "room for it to swell": "spazio se si gonfia",
-    "speaker (optional)": "altoparlante (facoltativo)",
     "free": "libero",
-    "amplifier (optional)": "amplificatore (facoltativo)",
     "switch and regulator": "interruttore e regolatore",
     "the charger's USB-C": "USB-C del caricatore",
     "the board's two USB-C sockets:": "le due prese USB-C della scheda:",
     "an opening here is still to decide": "un'apertura qui è ancora da decidere",
     "The back is a plain wall.": "Il retro è una parete liscia.",
     "Across and at the ends, the front is up.": "Di traverso e ai lati corti, il davanti è in alto.",
+    "The right side has the top end on the left.": "Nel fianco destro il lato superiore è a sinistra.",
     "* not measured yet": "* non ancora misurato",
     "dashed: size not known for sure": "tratteggiato: misura non certa",
     "Sizes in millimetres.": "Misure in millimetri.",
     "50 mm when printed at 100%": "50 mm se stampato al 100%",
     "1 Behind the front wall": "1 Dietro la parete davanti",
     "2 The board's layer": "2 Lo strato della scheda",
-    "3 Against the back wall": "3 Contro la parete dietro",
+    "3 The battery's layer": "3 Lo strato della batteria",
+    "4 Against the back wall": "4 Contro la parete dietro",
     "Display": "Display",
     "Battery": "Batteria",
     "4 holes Ø3.2,": "4 fori Ø3,2,",
@@ -154,16 +156,14 @@ ITALIAN = {
     "and wires": "e fili",
     "switch and": "interruttore",
     "regulator": "e regolatore",
-    "microSD adapter,": "adattatore microSD,",
-    "behind the other two": "dietro gli altri due",
-    "All three seen from the front.": "Tutti e tre visti da davanti.",
+    "All four seen from the front.": "Tutti e quattro visti da davanti.",
     # what a reader without the picture is told
     "The case from outside, a section along its length and two across it, with the sizes":
         "Il contenitore da fuori, una sezione per il lungo e due di traverso, con le misure",
-    "The inside of the case in three layers: the display and the keys, the ESP32 board and the charger, "
-    "the battery and the card's adapter":
-        "L'interno del contenitore in tre strati: il display e i tasti, la scheda ESP32 e il caricatore, "
-        "la batteria e l'adattatore della scheda",
+    "The inside of the case in four layers: the display and the keys, the ESP32 board, the battery, "
+    "the charger with the power circuit and the card's adapter":
+        "L'interno del contenitore in quattro strati: il display e i tasti, la scheda ESP32, la batteria, "
+        "il caricatore con il circuito di accensione e l'adattatore della scheda",
 }
 
 STYLE = """
@@ -324,7 +324,7 @@ def shell(v: View, width: float, height: float, round_: float = 3.0) -> None:
 
 
 def case(italian: bool) -> str:
-    s = Sheet(1108, 728, "The case from outside, a section along its length and two across it, with the sizes", italian)
+    s = Sheet(1180, 880, "The case from outside, a section along its length and two across it, with the sizes", italian)
     tr, num = s.tr, s.num
 
     # ---- front --------------------------------------------------------
@@ -333,9 +333,6 @@ def case(italian: bool) -> str:
     v.rect(0, 0, CASE_W, CASE_L, "part", 3)
     v.rect(ACTIVE_X, ACTIVE_Y, ACTIVE_W, ACTIVE_L, "pic")
     v.word(MID, ACTIVE_Y + ACTIVE_L / 2, "the picture, 128×160", "t-teal", dy=4, turned=True)
-    v.circle(MID, SPEAKER_Y, SPEAKER_D, "maybe")
-    v.word(MID, SPEAKER_Y, "speaker", "t-m", dy=-24)
-    v.word(MID, SPEAKER_Y, "optional", "t-m", dy=-10)
     for i, sign in enumerate("◀●▶"):
         x = MID + (i - 1) * KEY_PITCH
         v.circle(x, KEY_Y, KEY_CAP, "part")
@@ -344,7 +341,7 @@ def case(italian: bool) -> str:
     v.dim_h(ACTIVE_X, ACTIVE_X + ACTIVE_W, 0, -12)
     v.dim_v(0, CASE_L, 0, -52)
     for a, b, unsure in ((0, ACTIVE_Y, True), (ACTIVE_Y, ACTIVE_Y + ACTIVE_L, False),
-                         (ACTIVE_Y + ACTIVE_L, KEY_Y, True), (KEY_Y, SPEAKER_Y, False), (SPEAKER_Y, CASE_L, False)):
+                         (ACTIVE_Y + ACTIVE_L, KEY_Y, True), (KEY_Y, CASE_L, False)):
         v.dim_v(a, b, 0, -22, unsure)
     for name, y in (("A", CUT_A), ("B", CUT_B)):
         v.line(-2.5, y, CASE_W + 4.5, y, "cut")
@@ -358,7 +355,6 @@ def case(italian: bool) -> str:
     shell(v, CASE_T, CASE_L, 1.5)
     v.rect(-0.3, ACTIVE_Y, WALL + 0.6, ACTIVE_L, "hole")                          # the window
     v.rect(-0.3, KEY_Y - KEY_CAP / 2 - 0.2, WALL + 0.6, KEY_CAP + 0.4, "hole")    # the key's hole
-    v.rect(Z_CHARGER + 0.4, END - 0.3, USB_H, WALL + 0.6, "hole")                 # the charger's socket
     v.rect(Z_PANEL, PANEL_Y, PANEL_T, PANEL_L, "glass")
     v.rect(Z_DISP, TOP, DISP_T, DISP_L, "part")
     z_pcb = Z_BOARD + BOARD_T - 1.6
@@ -371,35 +367,37 @@ def case(italian: bool) -> str:
     v.line(Z_CELL, TOP + CELL_L, Z_CELL + CELL_T, TOP + CELL_L)
     v.rect(WALL + 0.4, KEY_Y - KEY / 2, KEY_T, KEY, "part")
     v.rect(-0.8, KEY_Y - KEY_CAP / 2, WALL + 1.2, KEY_CAP, "part", 0.5)
-    v.rect(WALL, SPEAKER_Y - SPEAKER_D / 2, SPEAKER_T, SPEAKER_D, "maybe")
-    v.rect(Z_CHARGER, CHARGER_Y, CHARGER_T, CHARGER_L, "maybe")
-    v.rect(Z_CHARGER + 0.4, END - 7.0, USB_H, 7.8, "metal")
-    v.rect(Z_AMP, AMP_Y, AMP_T, AMP_L, "maybe")
+    v.rect(Z_CHARGER, CHARGER_Y, CHARGER_T, CHARGER_W, "maybe")
+    v.rect(Z_USB, USB_Y - USB_W / 2, USB_H, USB_W, "metal")
+    v.rect(Z_POWER, POWER_Y, POWER_T, POWER_W, "maybe")
     v.rect(Z_SD, SD_Y, SD_T, SD_W, "part")
     v.dim_h(0, CASE_T, 0, -12)
     right = CASE_T * SCALE + 24
     for z, y, at, text, unsure in (
-            (WALL / 2, ACTIVE_Y + 9, 28, "window", False),
-            (Z_PANEL + PANEL_T / 2, PANEL_Y + 16, 58, "display's panel", False),
-            (Z_DISP + DISP_T / 2, TOP + 26, 88, "display's board", False),
-            (Z_BOARD + 1.2, TOP + 36, 118, "ESP32-S3 board", False),
-            (Z_CELL + CELL_T / 2, TOP + 42, 148, "battery", False),
-            (z_pcb - 0.4, ANTENNA_END - 2.5, 246, "antenna", False),
-            (WALL + 0.4 + KEY_T / 2, KEY_Y, 276, "● key", False),
-            (WALL + SPEAKER_T / 2, SPEAKER_Y - 6, 306, "speaker", True),
-            (Z_CHARGER + CHARGER_T / 2, SPEAKER_Y - 2, 328, "charger", True),
-            (Z_AMP + AMP_T / 2, SPEAKER_Y + 2, 350, "amplifier", True),
-            (Z_SD + SD_T / 2, SPEAKER_Y + 6, 372, "microSD adapter", False),
-            (Z_CHARGER + 0.4 + USB_H / 2, CASE_L - 0.3, 398, "USB-C: charging", False)):
+            (Z_CHARGER + 0.6, CHARGER_Y + 3, 18, "charger", True),
+            (WALL / 2, ACTIVE_Y + 9, 46, "window", False),
+            (Z_PANEL + PANEL_T / 2, PANEL_Y + 16, 74, "display's panel", False),
+            (Z_DISP + DISP_T / 2, TOP + 26, 102, "display's board", False),
+            (Z_POWER + POWER_T / 2, POWER_Y + 10, 130, "switch and regulator", True),
+            (Z_BOARD + 1.2, TOP + 36, 158, "ESP32-S3 board", False),
+            (Z_CELL + CELL_T / 2, TOP + 42, 186, "battery", False),
+            (Z_SD + SD_T / 2, SD_Y + 14, 214, "microSD adapter", False),
+            (z_pcb - 0.4, ANTENNA_END - 2.5, 252, "antenna", False),
+            (WALL + 0.4 + KEY_T / 2, KEY_Y, 284, "● key", False)):
         v.leader(z, y, right, at, tr(text) + ("*" if unsure else ""), "t-red" if text == "antenna" else "")
 
     # ---- the two sections across, twice the size: the front is up ------
     def across(y0: float, title: str, up: float) -> View:
-        v = View(s, 556, y0, 2 * SCALE)
+        v = View(s, 620, y0, 2 * SCALE)
         v.title(title, CASE_W, up)
         shell(v, CASE_W, CASE_T, 1.5)
         v.dim_h(0, CASE_W, 0, -12)
         v.dim_v(0, CASE_T, 0, -14)
+        v.rect(ACTIVE_X, -0.2, ACTIVE_W, WALL + 0.4, "hole")
+        v.rect(MID - PANEL_W / 2, Z_PANEL, PANEL_W, PANEL_T, "glass")
+        v.rect(MID - DISP_W / 2, Z_DISP, DISP_W, DISP_T, "part")
+        v.rect(MID - BOARD_W / 2, z_pcb, BOARD_W, 1.6, "part")
+        v.rect(MID - CELL_W / 2, Z_CELL, CELL_W, CELL_T, "cell", 0.8)
         return v
 
     def layers(v: View, rows) -> None:
@@ -408,57 +406,47 @@ def case(italian: bool) -> str:
             v.leader(x, z, CASE_W * v.k + 26, 22 + i * 15.5, num(thick, unsure), "t-d")
             s.text(v.px(CASE_W) + 62, v.y0 + 22 + i * 15.5, tr(text))
 
+    front = ((36.5, WALL / 2, WALL, "front wall and window", False),
+             (36.0, Z_PANEL + PANEL_T / 2, PANEL_T, "display's panel", False),
+             (35.5, Z_DISP + DISP_T / 2, DISP_T, "display's board", True),
+             (31.0, Z_BOARD - WIRES / 2, WIRES, "wires", True),
+             (32.0, z_pcb + 0.8, BOARD_T, "ESP32-S3 board", False),
+             (34.5, Z_CELL - SHEET / 2, SHEET, "insulating sheet", True),
+             (35.5, Z_CELL + CELL_T / 2, CELL_T, "battery", False),
+             (34.5, Z_REAR - SWELL / 2, SWELL, "room for it to swell", False))
+
     v = across(96, "Section A–A, through the display, twice the size", 58)
-    v.rect(ACTIVE_X, -0.2, ACTIVE_W, WALL + 0.4, "hole")
-    v.rect(MID - PANEL_W / 2, Z_PANEL, PANEL_W, PANEL_T, "glass")
-    v.rect(MID - DISP_W / 2, Z_DISP, DISP_W, DISP_T, "part")
-    v.rect(MID - BOARD_W / 2, z_pcb, BOARD_W, 1.6, "part")
     v.rect(MID - MODULE_W / 2, z_pcb - 0.8, MODULE_W, 0.8, "part")
     v.rect(MID - MODULE_W / 2 + 1.0, Z_BOARD, MODULE_W - 2.0, BOARD_T - 2.4, "metal")
-    v.rect(MID - CELL_W / 2, Z_CELL, CELL_W, CELL_T, "cell", 0.8)
+    v.rect(SD_X, Z_SD, SD_L, SD_T, "part")
     v.dim_h(ACTIVE_X, ACTIVE_X + ACTIVE_W, CASE_T, 14)
-    layers(v, (
-        (36.5, WALL / 2, WALL, "front wall and window", False),
-        (36.0, Z_PANEL + PANEL_T / 2, PANEL_T, "display's panel", False),
-        (35.5, Z_DISP + DISP_T / 2, DISP_T, "display's board", True),
-        (31.0, Z_BOARD - WIRES / 2, WIRES, "wires", True),
-        (32.0, z_pcb + 0.8, BOARD_T, "ESP32-S3 board", False),
-        (34.5, Z_CELL - SHEET / 2, SHEET, "insulating sheet", True),
-        (35.5, Z_CELL + CELL_T / 2, CELL_T, "battery", False),
-        (34.5, Z_BACK - SWELL / 2, SWELL, "room for it to swell", False),
+    layers(v, front + (
+        (36.0, (Z_REAR + Z_SD) / 2, Z_SD - Z_REAR, "free", False),
+        (SD_X + SD_L - 1.0, Z_SD + SD_T / 2, SD_T, "microSD adapter", False),
         (36.0, Z_BACK + WALL / 2, WALL, "back wall", False)))
 
-    v = across(356, "Section B–B, through the bottom end, twice the size", 38)
-    v.rect(MID - SPEAKER_D / 2, WALL, SPEAKER_D, SPEAKER_T, "maybe")
-    v.rect(MID - CHARGER_W / 2, Z_CHARGER, CHARGER_W, CHARGER_T, "maybe")
-    v.rect(AMP_X, Z_AMP, AMP_W, AMP_T, "maybe")
-    v.rect(POWER_X, Z_POWER, POWER_W, POWER_T, "maybe")
-    v.rect(MID - SD_L / 2, Z_SD, SD_L, SD_T, "part")
-    layers(v, (
-        (36.0, WALL / 2, WALL, "front wall", False),
-        (MID + SPEAKER_D / 2 - 1.0, WALL + SPEAKER_T / 2, SPEAKER_T, "speaker (optional)", True),
-        (33.5, Z_CHARGER - 0.5, Z_CHARGER - WALL - SPEAKER_T, "free", False),
-        (MID + CHARGER_W / 2 - 1.0, Z_CHARGER + CHARGER_T / 2, CHARGER_T, "charger", True),
-        (32.0, (Z_CHARGER + CHARGER_T + Z_POWER) / 2, Z_POWER - Z_CHARGER - CHARGER_T, "free", False),
-        (AMP_X + AMP_W - 1.0, Z_AMP + AMP_T / 2, AMP_T, "amplifier (optional)", True),
-        (POWER_X + POWER_W - 1.0, Z_POWER + POWER_T / 2 + 0.6, POWER_T, "switch and regulator", True),
-        (33.5, (Z_POWER + POWER_T + Z_SD) / 2, Z_SD - Z_POWER - POWER_T, "free", False),
-        (MID + SD_L / 2 - 1.0, Z_SD + SD_T / 2, SD_T, "microSD adapter", False),
+    v = across(420, "Section B–B, through the charger, twice the size", 38)
+    v.rect(CHARGER_X, Z_CHARGER, CHARGER_L, CHARGER_T, "maybe")
+    v.rect(CASE_W - WALL - 0.3, Z_USB, WALL + 0.6, USB_H, "hole")
+    v.rect(CASE_W - WALL - 7.0, Z_USB, 7.8, USB_H, "metal")
+    layers(v, front + (
+        (36.0, (Z_REAR + Z_CHARGER) / 2, Z_CHARGER - Z_REAR, "free", False),
+        (CHARGER_X + 3.0, Z_CHARGER + CHARGER_T / 2, CHARGER_T, "charger", True),
         (36.0, Z_BACK + WALL / 2, WALL, "back wall", False)))
 
-    # ---- the two ends, seen from outside: the front is up --------------
-    v = View(s, 556, 610)
-    v.title("Bottom end", CASE_W, 30)
-    v.rect(0, 0, CASE_W, CASE_T, "part", 1.5)
-    v.rect(MID - USB_W / 2, Z_CHARGER + 0.4, USB_W, USB_H, "room", 1.6)
-    v.dim_h(0, MID, 0, -12, True)
-    v.dim_v(0, Z_CHARGER + 0.4 + USB_H / 2, 0, -14, True)
-    v.line(MID, -0.5, MID, Z_CHARGER + 0.4, "lead")
-    v.line(-0.5, Z_CHARGER + 0.4 + USB_H / 2, MID - USB_W / 2, Z_CHARGER + 0.4 + USB_H / 2, "lead")
-    s.text(v.px(MID), v.py(CASE_T) + 16, tr("the charger's USB-C") + f", {num(USB_W, True)} × {num(USB_H, True)}",
+    # ---- two sides, seen from outside ---------------------------------
+    v = View(s, 620, 726)
+    v.title("Right side", CASE_L, 30)
+    v.rect(0, 0, CASE_L, CASE_T, "part", 1.5)
+    v.rect(USB_Y - USB_W / 2, Z_USB, USB_W, USB_H, "room", 1.6)
+    v.dim_h(0, USB_Y, 0, -12, True)
+    v.dim_v(0, Z_USB + USB_H / 2, CASE_L, 14, True)
+    v.line(USB_Y, -0.5, USB_Y, Z_USB, "lead")
+    v.line(USB_Y + USB_W / 2, Z_USB + USB_H / 2, CASE_L + 0.5, Z_USB + USB_H / 2, "lead")
+    s.text(v.px(CASE_L / 2), v.py(CASE_T) + 16, tr("the charger's USB-C") + f", {num(USB_W, True)} × {num(USB_H, True)}",
            "", "middle")
 
-    v = View(s, 826, 610)
+    v = View(s, 990, 726)
     v.title("Top end", CASE_W, 30)
     v.rect(0, 0, CASE_W, CASE_T, "part", 1.5)
     v.rect(MID - 11.5, Z_BOARD, 23.0, BOARD_T - 1.6, "open", 1.2)
@@ -466,16 +454,17 @@ def case(italian: bool) -> str:
     s.text(v.px(MID), v.py(CASE_T) + 30, tr("an opening here is still to decide"), "", "middle")
 
     # ---- what the marks mean ------------------------------------------
-    s.scale_bar(88, 592)
+    s.scale_bar(88, 500)
     for i, text in enumerate(("Sizes in millimetres.", "* not measured yet", "dashed: size not known for sure",
-                              "Across and at the ends, the front is up.", "The back is a plain wall.")):
-        s.text(88, 622 + i * 16, tr(text), "t-m")
+                              "Across and at the ends, the front is up.",
+                              "The right side has the top end on the left.", "The back is a plain wall.")):
+        s.text(88, 530 + i * 16, tr(text), "t-m")
     return s.svg()
 
 
 def inside(italian: bool) -> str:
-    s = Sheet(1108, 596, "The inside of the case in three layers: the display and the keys, the ESP32 board and the "
-                         "charger, the battery and the card's adapter", italian)
+    s = Sheet(1450, 520, "The inside of the case in four layers: the display and the keys, the ESP32 board, the "
+                         "battery, the charger with the power circuit and the card's adapter", italian)
     tr, num = s.tr, s.num
 
     def layer(x: float, title: str) -> View:
@@ -485,7 +474,7 @@ def inside(italian: bool) -> str:
         v.rect(WALL, WALL, CASE_W - 2 * WALL, CASE_L - 2 * WALL, "room", 1.4)
         return v
 
-    # ---- 1: the display, the keys, the speaker ------------------------
+    # ---- 1: the display and the keys ---------------------------------
     v = layer(104, "1 Behind the front wall")
     left = MID - DISP_W / 2
     v.rect(left, TOP, DISP_W, DISP_L, "part")
@@ -501,9 +490,6 @@ def inside(italian: bool) -> str:
     for i in range(8):      # J2, the display's pins
         v.rect(left + 8.37 + i * PITCH - 0.7, TOP + DISP_L - HEADER_IN - 0.7, 1.4, 1.4, "pad")
     s.text(v.px(left + 22.6), v.py(TOP + HOLE_IN) + 4, "J4", "t-m")
-    v.circle(MID, SPEAKER_Y, SPEAKER_D, "maybe")
-    v.word(MID, SPEAKER_Y, "speaker", "t-m", dy=-2)
-    s.text(v.px(MID), v.py(SPEAKER_Y) + 12, "Ø" + num(SPEAKER_D, True), "t-d", "middle")
     for i, sign in enumerate("◀●▶"):
         x = MID + (i - 1) * KEY_PITCH
         v.rect(x - KEY / 2, KEY_Y - KEY / 2, KEY, KEY, "part", 0.4)
@@ -526,10 +512,10 @@ def inside(italian: bool) -> str:
              (tr("4 holes Ø3.2,"), tr("3.0 from the edges")))
     v.leader(MID + KEY_PITCH + KEY / 2, KEY_Y, CASE_W * SCALE + 22, 308, tr("keys, 6 × 6"))
 
-    # ---- 2: the board and the charger ---------------------------------
+    # ---- 2: the board ------------------------------------------------
     v = layer(446, "2 The board's layer")
     left = MID - BOARD_W / 2
-    v.rect(WALL, BOARD_END, CASE_W - 2 * WALL, CHARGER_Y - BOARD_END, "air")
+    v.rect(WALL, BOARD_END, CASE_W - 2 * WALL, END - BOARD_END, "air")
     v.rect(left, TOP, BOARD_W, BOARD_L, "part")
     first = TOP + (BOARD_L - (BOARD_PINS - 1) * PITCH) / 2
     for x in (MID - BOARD_ROWS / 2, MID + BOARD_ROWS / 2):
@@ -542,50 +528,48 @@ def inside(italian: bool) -> str:
     for i, line in enumerate(tr("ESP32-S3/board").split("/")):
         s.text(v.px(MID), v.py(TOP + 15) + i * 15, line, "t-b", "middle")
     v.word(MID, ANTENNA_END - 2.2, "antenna", "t-red", dy=4)
-    v.rect(MID - CHARGER_W / 2, CHARGER_Y, CHARGER_W, CHARGER_L, "maybe")
-    v.rect(MID - USB_W / 2, END - 7.0, USB_W, 7.8, "metal")
-    v.word(MID, CHARGER_Y + 9, "Charger", "t-b", dy=4)
     v.dim_h(left, left + BOARD_W, 0, -30)
     v.dim_h(MID - BOARD_ROWS / 2, MID + BOARD_ROWS / 2, 0, -12)
     v.dim_v(TOP, BOARD_END, 0, -22)
     v.dim_v(TOP, ANTENNA_END, 0, -52)
-    v.dim_v(ANTENNA_END, CHARGER_Y, 0, -22, True, put="below")
-    v.dim_v(CHARGER_Y, END, CASE_W, 22, True)
-    v.dim_h(MID - CHARGER_W / 2, MID + CHARGER_W / 2, CASE_L, 16, True)
     v.dim_h(MID - MODULE_W / 2, MID + MODULE_W / 2, ANTENNA_END - MODULE_L, -10)
     v.leader(CASE_W - WALL - 1.5, BOARD_END + 2.5, CASE_W * SCALE + 22, 226,
              (tr("keep metal"), tr("away from here")), "t-red")
 
-    # ---- 3: the battery and what is behind the charger ----------------
-    v = layer(788, "3 Against the back wall")
+    # ---- 3: the battery ----------------------------------------------
+    v = layer(788, "3 The battery's layer")
     left = MID - CELL_W / 2
     v.rect(left, TOP, CELL_W, PACK_L, "cell", 1.0)
     v.line(left, TOP + CELL_L, left + CELL_W, TOP + CELL_L)
     v.word(MID, TOP + CELL_L / 2, "Battery", "t-b", dy=4)
-    v.rect(MID - SD_L / 2, SD_Y, SD_L, SD_W, "behind")
-    v.rect(AMP_X, AMP_Y, AMP_W, AMP_L, "maybe")
-    v.rect(POWER_X, POWER_Y, POWER_W, POWER_L, "maybe")
-    v.word(AMP_X + AMP_W / 2, AMP_Y + AMP_L / 2, "amplifier", "t-m", dx=-3, turned=True)
-    v.word(AMP_X + AMP_W / 2, AMP_Y + AMP_L / 2, "optional", "t-m", dx=11, turned=True)
-    v.word(POWER_X + POWER_W / 2, POWER_Y + POWER_L / 2, "switch and", "t-m", dx=-3, turned=True)
-    v.word(POWER_X + POWER_W / 2, POWER_Y + POWER_L / 2, "regulator", "t-m", dx=11, turned=True)
     v.dim_h(left, left + CELL_W, 0, -12)
     v.dim_v(TOP, TOP + CELL_L, 0, -22)
     v.dim_v(TOP, TOP + PACK_L, 0, -52)
-    v.dim_v(POWER_Y, POWER_Y + POWER_L, CASE_W, 22, True)
-    v.dim_v(SD_Y, SD_Y + SD_W, CASE_W, 52)
-    v.dim_v(AMP_Y, AMP_Y + AMP_L, 0, -22, True)
-    v.dim_h(AMP_X, AMP_X + AMP_W, CASE_L, 16, True)
-    v.dim_h(POWER_X, POWER_X + POWER_W, CASE_L, 16, True)
-    v.dim_h(MID - SD_L / 2, MID + SD_L / 2, CASE_L, 38)
     v.leader(MID + 9, TOP + CELL_L + 1.0, CASE_W * SCALE + 22, 196, (tr("protection circuit"), tr("and wires")))
-    v.leader(MID - SD_L / 2 + 5, SD_Y + 1.6, -16, 252, (tr("microSD adapter,"), tr("behind the other two")),
-             anchor="end")
 
-    s.scale_bar(104, 566)
-    for i, text in enumerate(("Sizes in millimetres.", "All three seen from the front.", "* not measured yet",
+    # ---- 4: behind the battery ---------------------------------------
+    v = layer(1130, "4 Against the back wall")
+    v.rect(WALL, BOARD_END, CASE_W - 2 * WALL, ANTENNA_END - BOARD_END, "air")
+    v.rect(CHARGER_X, CHARGER_Y, CHARGER_L, CHARGER_W, "maybe")
+    v.rect(CASE_W - WALL - 7.0, USB_Y - USB_W / 2, 7.8, USB_W, "metal")
+    v.word(CHARGER_X + 10, USB_Y, "Charger", "t-b", dy=4)
+    v.rect(POWER_X, POWER_Y, POWER_L, POWER_W, "maybe")
+    v.word(MID, POWER_Y + POWER_W / 2, "switch and", "t-m", dy=-3)
+    v.word(MID, POWER_Y + POWER_W / 2, "regulator", "t-m", dy=11)
+    v.rect(SD_X, SD_Y, SD_L, SD_W, "part")
+    v.word(MID, SD_Y + SD_W / 2, "microSD adapter", "t-m", dy=4)
+    v.dim_h(CHARGER_X, CHARGER_X + CHARGER_L, 0, -12, True)
+    v.dim_v(CHARGER_Y, CHARGER_Y + CHARGER_W, 0, -22, True)
+    v.dim_v(POWER_Y, POWER_Y + POWER_W, 0, -22, True)
+    v.dim_v(SD_Y, SD_Y + SD_W, 0, -22)
+    v.dim_h(POWER_X, POWER_X + POWER_L, CASE_L, 16, True)
+    v.dim_h(SD_X, SD_X + SD_L, CASE_L, 38)
+    v.leader(CASE_W - 0.3, USB_Y, CASE_W * SCALE + 22, 60, tr("USB-C: charging"))
+
+    s.scale_bar(104, 490)
+    for i, text in enumerate(("Sizes in millimetres.", "All four seen from the front.", "* not measured yet",
                               "dashed: size not known for sure")):
-        s.text(480 + (i // 2) * 250, 562 + (i % 2) * 16, tr(text), "t-m")
+        s.text(480 + (i // 2) * 250, 486 + (i % 2) * 16, tr(text), "t-m")
     return s.svg()
 
 
