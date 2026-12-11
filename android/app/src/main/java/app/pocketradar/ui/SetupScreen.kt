@@ -3,8 +3,11 @@ package app.pocketradar.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,24 +93,32 @@ fun SetupScreen() {
         if (failed && step == SetupStep.Scanning) step = SetupStep.Failed
     }
 
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.safeDrawingPadding().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(24.dp))
-            Icon(
-                painterResource(R.drawable.ic_plane), contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp),
-            )
+            // The app's mark on a radar's glow.
+            Box(
+                Modifier.size(80.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_plane), contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp),
+                )
+            }
             Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyLarge)
 
             when (step) {
                 SetupStep.Intro -> Unit
-                SetupStep.Denied -> Notice(stringResource(R.string.setup_denied))
-                SetupStep.BluetoothOff -> Notice(stringResource(R.string.setup_bluetooth_off))
-                SetupStep.Failed -> Notice(stringResource(R.string.setup_failed))
+                SetupStep.Denied -> Notice(stringResource(R.string.setup_denied), error = true)
+                SetupStep.BluetoothOff -> Notice(stringResource(R.string.setup_bluetooth_off), error = true)
+                SetupStep.Failed -> Notice(stringResource(R.string.setup_failed), error = true)
                 SetupStep.Scanning, SetupStep.Done -> {
                     if (step == SetupStep.Scanning) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,20 +135,28 @@ fun SetupScreen() {
                         Text(stringResource(R.string.setup_choose), style = MaterialTheme.typography.bodyMedium)
                     }
                     found.forEach { device ->
-                        Card(
-                            Modifier.fillMaxWidth().clickable {
+                        Surface(
+                            onClick = {
                                 scanner.stop()
                                 Radar.saveDevice(context, device.address, device.name)
                                 GatewayService.start(context)
                             },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = CardShape,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                         ) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text(device.name, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    stringResource(R.string.setup_signal, signalWord(device.rssi)),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                StatusLight(MaterialTheme.colorScheme.primary, busy = false)
+                                Spacer(Modifier.width(14.dp))
+                                Column {
+                                    Text(device.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        stringResource(R.string.setup_signal, signalWord(device.rssi)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -157,7 +176,8 @@ fun SetupScreen() {
                         if (Permissions.hasBluetooth(context)) step = SetupStep.Scanning
                         else permissions.launch(Permissions.bluetooth)
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(if (step == SetupStep.Intro) R.string.setup_search else R.string.retry))
                 }
@@ -180,7 +200,3 @@ private fun signalWord(rssi: Int) = stringResource(
     }
 )
 
-@Composable
-internal fun Notice(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-}

@@ -48,10 +48,10 @@ import app.pocketradar.ui.CardSection
 import app.pocketradar.ui.DisplayCard
 import app.pocketradar.ui.MapCard
 import app.pocketradar.ui.HomeScreen
+import app.pocketradar.ui.HomeTab
 import app.pocketradar.ui.PlacesCard
 import app.pocketradar.ui.RadarTheme
 import app.pocketradar.ui.SetupScreen
-import app.pocketradar.ui.SoundCard
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +72,11 @@ import org.robolectric.annotation.GraphicsMode
  * simulation; on a tablet the platform gives dialogs a fixed width.
  */
 private const val WITH_DIALOG = "w800dp-h900dp-xhdpi"
+
+// The screens in the dark, as a phone with a dark system theme shows them.
+private const val DARK = "w360dp-h780dp-night-xhdpi"
+private const val TALL = "w360dp-h2000dp-xhdpi"
+private const val TALL_DARK = "w360dp-h2000dp-night-xhdpi"
 
 /**
  * Draws the screens on the PC, without a phone, once for each language of the
@@ -118,6 +123,10 @@ class ScreensTest(private val language: String) {
     // The picture is as tall as what was drawn: a whole screen, or a few cards.
     private fun draw(name: String, content: @Composable () -> Unit) {
         show(content)
+        capture(name)
+    }
+
+    private fun capture(name: String) {
         val suffix = if (language == "en") "" else ".$language"
         compose.onNodeWithTag("picture").captureRoboImage("build/screens/$name$suffix.png")
     }
@@ -126,7 +135,10 @@ class ScreensTest(private val language: String) {
     fun home() {
         Radar.startDemo()
         val state = Radar.state.value
-        draw("app-home") { HomeScreen(state) }
+        show { HomeScreen(state) }
+        compose.onNodeWithText(text(R.string.link_connected)).assertExists()  // the Status tab comes first
+        compose.onNodeWithText(text(R.string.tab_device)).performClick()
+        capture("app-home")
         compose.onNodeWithText("ROME").assertExists()
         compose.onNodeWithText(text(R.string.places_title)).assertExists()
     }
@@ -240,12 +252,11 @@ class ScreensTest(private val language: String) {
 
     @Test
     @Config(qualifiers = "w360dp-h1600dp-xhdpi")
-    fun soundAndBattery() {
+    fun battery() {
         Radar.startDemo()
         val config = Radar.state.value.config!!
-        draw("app-sound") {
+        draw("app-battery") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SoundCard(config)
                 BatteryCard(config)
             }
         }
@@ -474,14 +485,44 @@ class ScreensTest(private val language: String) {
         compose.onNodeWithText(text(R.string.setup_title)).assertExists()
     }
 
-    /** The whole list on a screen tall enough to hold it: every card gets drawn. */
+    /** Every tab on a screen tall enough to hold it: every card gets drawn. */
     @Test
     @Config(qualifiers = "w360dp-h4200dp-xhdpi")
     fun everyCard() {
         Radar.startDemo()
         val state = Radar.state.value
-        draw("app-everything") { HomeScreen(state) }
-        compose.onNodeWithText(text(R.string.sound_title)).assertExists()
+        show { HomeScreen(state) }
+        compose.onNodeWithText(text(R.string.credits)).assertExists()
+        compose.onNodeWithText(text(R.string.tab_alerts)).performClick()
+        compose.onNodeWithText(text(R.string.route_alerts_title)).assertExists()
+        compose.onNodeWithText(text(R.string.tab_device)).performClick()
+        capture("app-everything")
         compose.onNodeWithText(text(R.string.saving_title)).assertExists()
+        compose.onNodeWithText(text(R.string.sound_title)).assertDoesNotExist()  // the speaker is gone from the device
+        compose.onNodeWithText(text(R.string.tab_card)).performClick()
+        compose.onNodeWithText(text(R.string.card_eject)).assertExists()  // the card's own section (its title is the tab's)
+    }
+
+    // Each tab, and the first start, as the light and the dark theme draw them.
+    private fun tab(tab: HomeTab, name: String) {
+        Radar.startDemo()
+        val state = Radar.state.value
+        draw(name) { HomeScreen(state, tab) }
+    }
+
+    @Test fun tabStatus() = tab(HomeTab.Status, "app-tab-status")
+    @Test @Config(qualifiers = DARK) fun tabStatusDark() = tab(HomeTab.Status, "app-tab-status-dark")
+    @Test fun tabAlerts() = tab(HomeTab.Alerts, "app-tab-alerts")
+    @Test @Config(qualifiers = DARK) fun tabAlertsDark() = tab(HomeTab.Alerts, "app-tab-alerts-dark")
+    @Test @Config(qualifiers = TALL) fun tabDevice() = tab(HomeTab.Device, "app-tab-device")
+    @Test @Config(qualifiers = TALL_DARK) fun tabDeviceDark() = tab(HomeTab.Device, "app-tab-device-dark")
+    @Test fun tabCard() = tab(HomeTab.Card, "app-tab-card")
+    @Test @Config(qualifiers = DARK) fun tabCardDark() = tab(HomeTab.Card, "app-tab-card-dark")
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun firstStartDark() {
+        draw("app-first-start-dark") { SetupScreen() }
+        compose.onNodeWithText(text(R.string.setup_title)).assertExists()
     }
 }

@@ -27,6 +27,12 @@
     <string name="signal_good">buono</string>
     <string name="signal_weak">debole</string>
 
+    <!-- Tabs -->
+    <string name="tab_status">Stato</string>
+    <string name="tab_alerts">Avvisi</string>
+    <string name="tab_device">Dispositivo</string>
+    <string name="tab_card">Scheda SD</string>
+
     <!-- Common -->
     <string name="retry">Riprova</string>
     <string name="cancel">Annulla</string>

@@ -29,6 +29,12 @@
     <string name="signal_good">good</string>
     <string name="signal_weak">weak</string>
 
+    <!-- Tabs -->
+    <string name="tab_status">Status</string>
+    <string name="tab_alerts">Alerts</string>
+    <string name="tab_device">Device</string>
+    <string name="tab_card">SD card</string>
+
     <!-- Common -->
     <string name="retry">Try again</string>
     <string name="cancel">Cancel</string>
