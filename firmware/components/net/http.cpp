@@ -121,7 +121,7 @@ int HttpSession::get(const char* url, const char*& body, size_t& len) {
             cfg.timeout_ms = 12000;
             cfg.keep_alive_enable = true;
             cfg.buffer_size = 4096;
-            cfg.user_agent = "pocket-radar/0.2";
+            cfg.user_agent = "pocket-radar/0.4.0";
             client_ = esp_http_client_init(&cfg);
             if (!client_) return 0;
             esp_http_client_set_header(static_cast<esp_http_client_handle_t>(client_), "Accept-Encoding", "gzip");
@@ -156,7 +156,7 @@ bool download(const char* url, bool (*sink)(void* ctx, const uint8_t* data, size
     // The request line has to fit: a file of a GitHub release is sent from an
     // address of some 900 characters, the default leaves room for 512.
     cfg.buffer_size_tx = 2048;
-    cfg.user_agent = "pocket-radar/0.2";
+    cfg.user_agent = "pocket-radar/0.4.0";
     esp_http_client_handle_t h = esp_http_client_init(&cfg);
     if (!h) return false;
     bool ok = false;
